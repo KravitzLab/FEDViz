@@ -72,7 +72,7 @@ function updateDatasetButtons(){
  $('clearBtn').hidden=!files.length;
  $('uploadActionsDivider').hidden=!files.length&&!datasetAvailable;
 }
-function datasetNotice(message){const el=$('datasetCacheStatus');el.textContent=message;el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
+function datasetNotice(message,state=null){const el=$('datasetCacheStatus');el.textContent=message;if(state?.sessionName&&message.startsWith('Saved analysis: '+state.sessionName)){const name=document.createElement('span');name.style.color='var(--ink)';name.textContent=state.sessionName;el.replaceChildren(document.createTextNode('Saved analysis: '),name,document.createTextNode(message.slice(('Saved analysis: '+state.sessionName).length)));}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
 function describeLastDataset(state){const sources=state.sources?.length?state.sources:state.meta?.map(m=>m.name)||[];const names=sources.map(n=>String(n).split(/[\\/]/).pop());const name=names[0]||'Dataset';return (state.sessionName?'Saved analysis: '+state.sessionName+' · ':'Unsaved: ')+name+(names.length>1?' + '+(names.length-1)+' more':'')+', '+state.count+' '+(state.count===1?'file':'files')+'.';}
 // Old session files did not distinguish inferred IDs from confirmed IDs.
 // Conservatively mark filename-derived legacy IDs as inferred unless supported by explicit metadata.
@@ -97,7 +97,7 @@ async function rememberDataset(sessionName=''){
  const state=metadataSnapshot(id);
  try{
   await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.put({id,recordings},'recordings');store.put(state,'state')}));
-  datasetAvailable=true;datasetNotice(describeLastDataset(state));
+  datasetAvailable=true;datasetNotice(describeLastDataset(state),state);
  }catch(e){if(currentDatasetId===id)currentDatasetId=null;datasetNotice('Could not save dataset locally (storage unavailable or full).');try{datasetAvailable=!!(await readDatasetState())}catch{}}
  updateDatasetButtons();
 }
@@ -124,7 +124,7 @@ async function loadLastDataset(){
   files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
-  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();datasetNotice(describeLastDataset(state));
+  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();datasetNotice(describeLastDataset(state),state);
  }catch(e){datasetNotice('Could not restore saved dataset. Please choose the original files.')}
  finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
@@ -142,7 +142,7 @@ bind('assignGroup',()=>{const name=$('groupName').value.trim();if(name)applyQuic
 bind('groupByFolder',()=>applyQuickGroup(selectedFiles().filter(f=>groupFolder(f)),groupFolder));
 bind('clearGroupSelection',()=>{quickGroupSelection.clear();quickGroupAnchor=null;quickGroupUI()});
 bind('loadLastDataset',loadLastDataset);bind('forgetLastDataset',forgetLastDataset);
-readDatasetState().then(state=>{datasetAvailable=!!state;if(state)datasetNotice(describeLastDataset(state));updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
+readDatasetState().then(state=>{datasetAvailable=!!state;if(state)datasetNotice(describeLastDataset(state),state);updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
 
 
 const VIZ_FORMAT='FEDViz-session',VIZ_SCHEMA=1;
