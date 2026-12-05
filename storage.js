@@ -41,7 +41,7 @@ function resetPreferences(){
 }
 
 const DATASET_DB='fedviz-last-dataset-v1';
-let lastDatasetSessionName='',lastDatasetSessionBytes=null,currentDatasetId=null,datasetAvailable=false,datasetBusy=false,datasetQueue=Promise.resolve(),datasetDB=null;
+let lastDatasetSessionName='',lastDatasetSessionBytes=null,lastDatasetSessionOrigin=null,currentDatasetId=null,datasetAvailable=false,datasetBusy=false,datasetQueue=Promise.resolve(),datasetDB=null;
 function openDatasetDB(){
  if(!datasetDB)datasetDB=new Promise((resolve,reject)=>{
   if(!window.indexedDB){reject(Error('Browser storage unavailable'));return}
@@ -85,14 +85,14 @@ function restoredGeneratedMouseID(r,m){
  return v===inferredMouseID(r.name)||v===r.name.replace(/\.csv$/i,'')?v:undefined;
 }
 function metadataSnapshot(id){
- return {id,sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
+ return {id,sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
 function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
 }
-async function rememberDataset(sessionName='',sessionBytes=null){
+async function rememberDataset(sessionName='',sessionBytes=null,origin=null){
  if(!files.length||demoMode)return;
- lastDatasetSessionName=typeof sessionName==='string'?sessionName:'';
+ lastDatasetSessionName=typeof sessionName==='string'?sessionName:'';lastDatasetSessionOrigin=origin;
  const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  const recordings=files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}));
  currentDatasetId=id;
@@ -127,7 +127,7 @@ async function loadLastDataset(){
   files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
-  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();datasetNotice(describeLastDataset(state),state);
+  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionOrigin=state.sessionOrigin||null;lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();datasetNotice(describeLastDataset(state),state);
  }catch(e){datasetNotice('Could not restore saved dataset. Please choose the original files.')}
  finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
@@ -150,7 +150,7 @@ readDatasetState().then(async state=>{datasetAvailable=!!state;if(state){if(!Num
 
 const VIZ_FORMAT='FEDViz-session',VIZ_SCHEMA=1;
 function sessionSnapshot(){
- return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:metadataSnapshot(null),recordings:files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}))};
+ return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:{...metadataSnapshot(null),sessionOrigin:undefined},recordings:files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}))};
 }
 async function saveVizSession(){
  if(!files.length)return;
@@ -205,7 +205,7 @@ async function decodeVizSessionWithProgress(d){
  }
  return restored;
 }
-async function loadVizSession(file,row=null,sessionName=file?.name||''){
+async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=null){
  if(!file||datasetBusy)return;
  if(files.length&&!confirm('Replace current recordings and settings with this saved session?'))return;
  sessionLoadingRow=row;datasetBusy=true;updateDatasetButtons();
@@ -227,7 +227,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||''){
   if(Array.isArray(d.picked))picked=d.picked.filter(m=>typeof m==='string'&&allNames().includes(m));
   view=['Data Slicer','Data Selection','Quality Control','Analysis','Circadian','Daily Analysis','Meal analysis','Correlational analyses','PCA','Behavioral Variability','Learning','Stats'].includes(d.view)?(d.view==='Data Slicer'?'Data Selection':d.view):'Data Selection';page=d.page===2?2:d.page===1?1:0;
   if(['light','dark'].includes(d.theme)&&document.documentElement.dataset.theme!==d.theme)$('themeToggle').click();
-  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size);return true;
+  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size,origin);return true;
  }catch(e){alert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 
@@ -277,7 +277,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||''){
     const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(e.count,e.size);
     if(!Number.isInteger(e.count))void (async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;const data=JSON.parse(await blob.text());if(data.format!==VIZ_FORMAT||!Array.isArray(data.recordings))return;const count=data.recordings.length;if(generation===sessionListGeneration&&detail.isConnected)detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(count,e.size);if(!e.handle)await datasetTransaction('readwrite',store=>{const req=store.get(sessionPrefix+e.name);req.onsuccess=()=>{const old=req.result;if(old&&old.modified===e.modified&&old.size===e.size)store.put({...old,count},sessionPrefix+e.name)}})}catch{}})();
     info.append(name,detail);
-    info.onclick=async()=>{try{if(await loadVizSession(e.handle?await e.handle.getFile():e.blob,block,e.name)){await recordSessionAccess(e);await refreshRecentSessions()}}catch(err){sessionStatus('Could not open session: '+err.message)}};
+    info.onclick=async()=>{try{if(await loadVizSession(e.handle?await e.handle.getFile():e.blob,block,e.name,{location:e.location,...(e.folder?{folder:e.folder}:{})})){await recordSessionAccess(e);await refreshRecentSessions()}}catch(err){sessionStatus('Could not open session: '+err.message)}};
     const del=document.createElement('button');del.type='button';del.textContent='Delete';del.onclick=async()=>{
      if(!confirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
      try{
@@ -290,11 +290,44 @@ async function loadVizSession(file,row=null,sessionName=file?.name||''){
    }
   }catch(err){if(generation===sessionListGeneration)sessionStatus('Could not list local sessions: '+err.message)}
  }
+ function sessionSaveChoice(name,canOverwrite){
+  return new Promise(resolve=>{
+   const dialog=document.createElement('dialog');dialog.style.cssText='max-width:min(420px,90vw);padding:20px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--ink)';
+   const title=document.createElement('h3');title.textContent='Save session';title.style.marginTop='0';
+   const message=document.createElement('p');message.textContent=canOverwrite?'Overwrite '+name+' or save a copy with a new name?':'Save a new copy of '+name+' (original location unavailable for overwrite).';
+   const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
+   for(const [label,value] of [['Cancel','cancel'],['Rename','rename'],...(canOverwrite?[['Overwrite','overwrite']]:[])]){
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>dialog.close(value);actions.append(b);
+   }
+   dialog.append(title,message,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{const result=dialog.returnValue||'cancel';dialog.remove();resolve(result)},{once:true});dialog.showModal();actions.firstElementChild.focus();
+  });
+ }
  async function saveRecentSession(blob,suggested){
-  const answer=prompt('Save session as:',suggested);if(answer===null||!answer.trim())return;
-  const name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
-  if(sessionFolder){if(!await folderPermission(true))throw Error('Folder access denied. Reconnect the folder or choose browser storage.');let exists=false;try{await sessionFolder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!confirm('Replace existing session '+name+'?'))return;await writeSessionFile(sessionFolder,name,blob)}else{const entries=await sessionCacheEntries();if(entries.some(e=>e.name===name)&&!confirm('Replace existing session '+name+'?'))return;await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size,count:files.length},sessionPrefix+name))}
-  await rememberDataset(name,blob.size);sessionStatus('');await refreshRecentSessions();
+  let origin=lastDatasetSessionOrigin,name='',overwrite=false;
+  if(lastDatasetSessionName){
+   // Older cached sessions lack origin metadata. Offer overwrite only when the name has one unambiguous local match.
+   if(!origin){const matches=[];if((await sessionCacheEntries()).some(e=>e.name===lastDatasetSessionName))matches.push({location:'browser'});if(sessionFolder&&await folderPermission())try{await sessionFolder.getFileHandle(lastDatasetSessionName);matches.push({location:'folder',folder:sessionFolder})}catch{}if(matches.length===1)origin=matches[0]}
+   const choice=await sessionSaveChoice(lastDatasetSessionName,!!origin);if(choice==='cancel')return;
+   if(choice==='overwrite'){name=lastDatasetSessionName;overwrite=true}
+  }
+  if(!overwrite){
+   const answer=prompt('Save session as:',lastDatasetSessionName?lastDatasetSessionName.replace(/\.(viz|json)$/i,'')+'_copy.json':suggested);if(answer===null||!answer.trim())return;
+   name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
+   origin=sessionFolder?{location:'folder',folder:sessionFolder}:{location:'browser'};
+  }
+  if(origin.location==='folder'){
+   const folder=origin.folder,options={mode:'readwrite'};if(!folder||!(await folder.queryPermission(options)==='granted'||await folder.requestPermission(options)==='granted'))throw Error('Folder access denied.');
+   let exists=false;try{await folder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}
+   if(!overwrite&&exists&&!confirm('Replace existing session '+name+'?'))return;
+   if(overwrite&&!exists&&!confirm('Original session no longer exists. Save it again?'))return;
+   await writeSessionFile(folder,name,blob);
+  }else{
+   const entries=await sessionCacheEntries(),exists=entries.some(e=>e.name===name);
+   if(!overwrite&&exists&&!confirm('Replace existing session '+name+'?'))return;
+   if(overwrite&&!exists&&!confirm('Original session no longer exists. Save it again?'))return;
+   await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size,count:files.length},sessionPrefix+name));
+  }
+  await rememberDataset(name,blob.size,origin);sessionStatus('');await refreshRecentSessions();
  }
  function initRecentSessions(){
   if(!$('recentSessions'))return;
