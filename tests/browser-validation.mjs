@@ -125,6 +125,7 @@ try{
   const name='same-name.json',copy='imported-copy.json';
   try{
    await page.getByRole('heading',{name:'Load a locally saved session',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Import session',exact:true}).waitFor();
    const payload=await page.evaluate(async name=>{
     const make=filename=>{const f=parse(filename,'DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');files=[f];selectedProtocol='FR1';return JSON.stringify(sessionSnapshot())};
     const blob=new Blob([make('original.csv')],{type:'application/json'});
@@ -140,8 +141,8 @@ try{
    assert.equal(await page.locator('.active-session-prefix').textContent(),'Current session:');
    assert.equal(await page.locator('#saveSession').textContent(),'Save');
    await page.setViewportSize({width:360,height:844});
-   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),prefix=label.querySelector('.active-session-prefix');const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,visiblePrefix:prefix.getBoundingClientRect().right<=label.getBoundingClientRect().right,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
-   assert.ok(width.label<=114&&width.visibleFilename>0&&width.visibleFilename<width.fullFilename&&width.visiblePrefix&&!width.hasOverflow,JSON.stringify(width));
+   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),prefix=label.querySelector('.active-session-prefix');const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,visiblePrefix:prefix.getBoundingClientRect().right<=label.getBoundingClientRect().right,stacked:prefix.getBoundingClientRect().bottom<=filename.getBoundingClientRect().top,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
+   assert.ok(width.label<=87&&width.visibleFilename>0&&width.visibleFilename<width.fullFilename&&width.visiblePrefix&&width.stacked&&!width.hasOverflow,JSON.stringify(width));
    await page.setViewportSize({width:1440,height:1000});
    await page.locator('#saveSession').click();
    const dialog=page.getByRole('dialog',{name:'Save session'});
