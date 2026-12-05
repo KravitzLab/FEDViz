@@ -292,7 +292,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  }
  function sessionSaveChoice(name,canOverwrite){
   return new Promise(resolve=>{
-   const dialog=document.createElement('dialog');dialog.style.cssText='max-width:min(420px,90vw);padding:20px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--ink)';
+   const dialog=document.createElement('dialog');dialog.className='session-save-dialog';dialog.setAttribute('aria-label','Save session');
    const title=document.createElement('h3');title.textContent='Save session';title.style.marginTop='0';
    const message=document.createElement('p');message.textContent=canOverwrite?'Overwrite '+name+' or save a copy with a new name?':'Save a new copy of '+name+' (original location unavailable for overwrite).';
    const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
