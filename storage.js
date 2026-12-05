@@ -65,7 +65,7 @@ function updateDatasetButtons(){
  if(!load||!forget)return;
  load.disabled=datasetBusy||!!files.length||!datasetAvailable;
  const loaded=files.length>0;
- const sessionLabel=$('activeSessionName');if(sessionLabel){const name=loaded&&!demoMode?lastDatasetSessionName:'';sessionLabel.hidden=!name;sessionLabel.textContent=name;sessionLabel.title=name?'Current session: '+name:'';}
+ const sessionLabel=$('activeSessionName');if(sessionLabel){const name=loaded&&!demoMode?lastDatasetSessionName:'';sessionLabel.hidden=!name;$('activeSessionFilename').textContent=name;sessionLabel.title=name?'Current session: '+name:'';}
  $('lastDatasetRow').hidden=loaded||(!datasetAvailable&&!$('datasetCacheStatus').textContent);load.hidden=loaded; $('loadSampleData').hidden=loaded;
  $('alternateLoaders').hidden=loaded;
  forget.hidden=loaded||!datasetAvailable;forget.disabled=datasetBusy;
@@ -306,9 +306,10 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  async function saveRecentSession(blob,suggested){
   let origin=lastDatasetSessionOrigin,name='',overwrite=false,progress=null;
   if(lastDatasetSessionName){
-   // Older cached sessions lack origin metadata. Offer overwrite only when the name has one unambiguous local match.
-   if(!origin){const matches=[];if((await sessionCacheEntries()).some(e=>e.name===lastDatasetSessionName))matches.push({location:'browser'});if(sessionFolder&&await folderPermission())try{await sessionFolder.getFileHandle(lastDatasetSessionName);matches.push({location:'folder',folder:sessionFolder})}catch{}if(matches.length===1)origin=matches[0]}
-   const decision=await sessionSaveChoice(lastDatasetSessionName,!!origin),choice=decision.choice;if(choice==='cancel')return;progress=decision.dialog?decision:null;
+   // A filename is not proof of origin: imported copies can have the same
+   // name as an unrelated session in the configured folder or browser.
+   const canOverwrite=origin?.location==='browser'||(origin?.location==='folder'&&!!origin.folder);
+   const decision=await sessionSaveChoice(lastDatasetSessionName,canOverwrite),choice=decision.choice;if(choice==='cancel')return;progress=decision.dialog?decision:null;
    if(choice==='overwrite'){name=lastDatasetSessionName;overwrite=true}
   }
   if(!overwrite){

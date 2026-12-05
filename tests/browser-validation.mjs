@@ -120,6 +120,51 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Local session overwrite requires a known origin',async()=>{
+  const {page,context,errors}=await fresh();
+  const name='same-name.json',copy='imported-copy.json';
+  try{
+   await page.getByRole('heading',{name:'Load a locally saved session',exact:true}).waitFor();
+   const payload=await page.evaluate(async name=>{
+    const make=filename=>{const f=parse(filename,'DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');files=[f];selectedProtocol='FR1';return JSON.stringify(sessionSnapshot())};
+    const blob=new Blob([make('original.csv')],{type:'application/json'});
+    await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size,count:1},sessionPrefix+name));
+    await refreshRecentSessions();
+    const imported=make('imported.csv');files=[];return imported;
+   },name);
+   const stored=filename=>page.evaluate(async filename=>{const e=(await sessionCacheEntries()).find(e=>e.name===filename);return e?JSON.parse(await e.blob.text()).recordings[0].name:null},filename);
+   await page.locator('#vizInput').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(payload)});
+   await page.waitForFunction(name=>lastDatasetSessionName===name&&!datasetBusy,name);
+   assert.equal(await page.evaluate(()=>lastDatasetSessionOrigin),null);
+   assert.equal(await page.locator('#activeSessionName').getAttribute('title'),'Current session: '+name);
+   assert.equal(await page.locator('.active-session-prefix').textContent(),'Current session:');
+   assert.equal(await page.locator('#saveSession').textContent(),'Save');
+   await page.setViewportSize({width:360,height:844});
+   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),prefix=label.querySelector('.active-session-prefix');const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,visiblePrefix:prefix.getBoundingClientRect().right<=label.getBoundingClientRect().right,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
+   assert.ok(width.label<=114&&width.visibleFilename>0&&width.visibleFilename<width.fullFilename&&width.visiblePrefix&&!width.hasOverflow,JSON.stringify(width));
+   await page.setViewportSize({width:1440,height:1000});
+   await page.locator('#saveSession').click();
+   const dialog=page.getByRole('dialog',{name:'Save session'});
+   await dialog.getByRole('button',{name:'Rename',exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Overwrite',exact:true}).count(),0);
+   page.once('dialog',d=>d.accept(copy));
+   await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+   await page.waitForFunction(copy=>lastDatasetSessionName===copy&&lastDatasetSessionOrigin?.location==='browser',copy);
+   assert.equal(await stored(name),'original.csv');
+   assert.equal(await stored(copy),'imported.csv');
+   await tab(page,'Upload');
+   page.once('dialog',d=>d.accept());
+   await page.locator('.session-open-link').filter({hasText:name}).click();
+   await page.waitForFunction(name=>lastDatasetSessionName===name&&lastDatasetSessionOrigin?.location==='browser'&&!datasetBusy,name);
+   await page.evaluate(()=>{files[0].name='edited-original.csv'});
+   await page.locator('#saveSession').click();
+   const overwrite=dialog.getByRole('button',{name:'Overwrite',exact:true});
+   await overwrite.click();await dialog.waitFor({state:'hidden'});
+   assert.equal(await stored(name),'edited-original.csv');
+   assert.equal(await stored(copy),'imported.csv');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Partial block help opens on tap and keyboard',async()=>{
   const {page,context,errors}=await fresh(390,844);
   try{
