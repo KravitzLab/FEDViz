@@ -41,7 +41,7 @@ function resetPreferences(){
 }
 
 const DATASET_DB='fedviz-last-dataset-v1';
-let lastDatasetSessionName='',currentDatasetId=null,datasetAvailable=false,datasetBusy=false,datasetQueue=Promise.resolve(),datasetDB=null;
+let lastDatasetSessionName='',lastDatasetSessionBytes=null,currentDatasetId=null,datasetAvailable=false,datasetBusy=false,datasetQueue=Promise.resolve(),datasetDB=null;
 function openDatasetDB(){
  if(!datasetDB)datasetDB=new Promise((resolve,reject)=>{
   if(!window.indexedDB){reject(Error('Browser storage unavailable'));return}
@@ -72,8 +72,10 @@ function updateDatasetButtons(){
  $('clearBtn').hidden=!files.length;
  $('uploadActionsDivider').hidden=!files.length&&!datasetAvailable;
 }
-function datasetNotice(message,state=null){const el=$('datasetCacheStatus');el.textContent=message;if(state?.sessionName&&message.startsWith('Saved analysis: '+state.sessionName)){const name=document.createElement('span');name.style.color='var(--ink)';name.textContent=state.sessionName;el.replaceChildren(document.createTextNode('Saved analysis: '),name,document.createTextNode(message.slice(('Saved analysis: '+state.sessionName).length)));}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
-function describeLastDataset(state){const sources=state.sources?.length?state.sources:state.meta?.map(m=>m.name)||[];const names=sources.map(n=>String(n).split(/[\\/]/).pop());const name=names[0]||'Dataset';return (state.sessionName?'Saved analysis: '+state.sessionName+' · ':'Unsaved: ')+name+(names.length>1?' + '+(names.length-1)+' more':'')+', '+state.count+' '+(state.count===1?'file':'files')+'.';}
+function sessionDetail(count,size){return (Number.isInteger(count)?count+' '+(count===1?'recording':'recordings'):'Recording count unavailable')+' · '+(Number.isFinite(size)?(size/1048576).toFixed(2)+' MB':'Size unavailable')}
+function lastDatasetTitle(state){const sources=state.sources?.length?state.sources:state.meta?.map(m=>m.name)||[];const names=sources.map(n=>String(n).split(/[\\/]/).pop());return state.sessionName||('Unsaved: '+(names[0]||'Dataset')+(names.length>1?' + '+(names.length-1)+' more':''))}
+function describeLastDataset(state){return lastDatasetTitle(state)+' · '+sessionDetail(state.count,state.sessionBytes)}
+function datasetNotice(message,state=null){const el=$('datasetCacheStatus');el.textContent=message;if(state){const name=document.createElement('strong');name.style.cssText='display:block;color:var(--ink);font-weight:700';name.textContent=lastDatasetTitle(state);const detail=document.createElement('span');detail.textContent=sessionDetail(state.count,state.sessionBytes);el.replaceChildren(name,detail)}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
 // Old session files did not distinguish inferred IDs from confirmed IDs.
 // Conservatively mark filename-derived legacy IDs as inferred unless supported by explicit metadata.
 function restoredGeneratedMouseID(r,m){
@@ -83,17 +85,18 @@ function restoredGeneratedMouseID(r,m){
  return v===inferredMouseID(r.name)||v===r.name.replace(/\.csv$/i,'')?v:undefined;
 }
 function metadataSnapshot(id){
- return {id,sessionName:lastDatasetSessionName,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
+ return {id,sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
 function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
 }
-async function rememberDataset(sessionName=''){
+async function rememberDataset(sessionName='',sessionBytes=null){
  if(!files.length||demoMode)return;
  lastDatasetSessionName=typeof sessionName==='string'?sessionName:'';
  const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  const recordings=files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}));
  currentDatasetId=id;
+ lastDatasetSessionBytes=Number.isFinite(sessionBytes)?sessionBytes:new Blob([JSON.stringify(recordings)]).size;
  const state=metadataSnapshot(id);
  try{
   await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.put({id,recordings},'recordings');store.put(state,'state')}));
@@ -124,7 +127,7 @@ async function loadLastDataset(){
   files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
-  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();datasetNotice(describeLastDataset(state),state);
+  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();datasetNotice(describeLastDataset(state),state);
  }catch(e){datasetNotice('Could not restore saved dataset. Please choose the original files.')}
  finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
@@ -142,7 +145,7 @@ bind('assignGroup',()=>{const name=$('groupName').value.trim();if(name)applyQuic
 bind('groupByFolder',()=>applyQuickGroup(selectedFiles().filter(f=>groupFolder(f)),groupFolder));
 bind('clearGroupSelection',()=>{quickGroupSelection.clear();quickGroupAnchor=null;quickGroupUI()});
 bind('loadLastDataset',loadLastDataset);bind('forgetLastDataset',forgetLastDataset);
-readDatasetState().then(state=>{datasetAvailable=!!state;if(state)datasetNotice(describeLastDataset(state),state);updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
+readDatasetState().then(async state=>{datasetAvailable=!!state;if(state){if(!Number.isFinite(state.sessionBytes)){const data=await datasetTransaction('readonly',(store,done)=>{const req=store.get('recordings');req.onsuccess=()=>done(req.result)});if(data?.id===state.id&&Array.isArray(data.recordings))state.sessionBytes=new Blob([JSON.stringify(data.recordings)]).size;}datasetNotice(describeLastDataset(state),state)}updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
 
 
 const VIZ_FORMAT='FEDViz-session',VIZ_SCHEMA=1;
@@ -224,7 +227,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||''){
   if(Array.isArray(d.picked))picked=d.picked.filter(m=>typeof m==='string'&&allNames().includes(m));
   view=['Data Slicer','Data Selection','Quality Control','Analysis','Circadian','Daily Analysis','Meal analysis','Correlational analyses','PCA','Behavioral Variability','Learning','Stats'].includes(d.view)?(d.view==='Data Slicer'?'Data Selection':d.view):'Data Selection';page=d.page===2?2:d.page===1?1:0;
   if(['light','dark'].includes(d.theme)&&document.documentElement.dataset.theme!==d.theme)$('themeToggle').click();
-  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName);return true;
+  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size);return true;
  }catch(e){alert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 
@@ -271,7 +274,8 @@ async function loadVizSession(file,row=null,sessionName=file?.name||''){
     const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border,#8884)';
     const info=document.createElement('button');info.type='button';info.className='session-open-link';info.title='Open '+e.name;
     const name=document.createElement('strong');name.textContent=e.name;
-    const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=new Date(e.modified).toLocaleString()+' · '+(e.size/1048576).toFixed(2)+' MB';
+    const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(e.count,e.size);
+    if(!Number.isInteger(e.count))void (async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;const data=JSON.parse(await blob.text());if(data.format!==VIZ_FORMAT||!Array.isArray(data.recordings))return;const count=data.recordings.length;if(generation===sessionListGeneration&&detail.isConnected)detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(count,e.size);if(!e.handle)await datasetTransaction('readwrite',store=>{const req=store.get(sessionPrefix+e.name);req.onsuccess=()=>{const old=req.result;if(old&&old.modified===e.modified&&old.size===e.size)store.put({...old,count},sessionPrefix+e.name)}})}catch{}})();
     info.append(name,detail);
     info.onclick=async()=>{try{if(await loadVizSession(e.handle?await e.handle.getFile():e.blob,block,e.name)){await recordSessionAccess(e);await refreshRecentSessions()}}catch(err){sessionStatus('Could not open session: '+err.message)}};
     const del=document.createElement('button');del.type='button';del.textContent='Delete';del.onclick=async()=>{
@@ -289,8 +293,8 @@ async function loadVizSession(file,row=null,sessionName=file?.name||''){
  async function saveRecentSession(blob,suggested){
   const answer=prompt('Save session as:',suggested);if(answer===null||!answer.trim())return;
   const name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
-  if(sessionFolder){if(!await folderPermission(true))throw Error('Folder access denied. Reconnect the folder or choose browser storage.');let exists=false;try{await sessionFolder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!confirm('Replace existing session '+name+'?'))return;await writeSessionFile(sessionFolder,name,blob)}else{const entries=await sessionCacheEntries();if(entries.some(e=>e.name===name)&&!confirm('Replace existing session '+name+'?'))return;await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size},sessionPrefix+name))}
-  await rememberDataset(name);sessionStatus('');await refreshRecentSessions();
+  if(sessionFolder){if(!await folderPermission(true))throw Error('Folder access denied. Reconnect the folder or choose browser storage.');let exists=false;try{await sessionFolder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!confirm('Replace existing session '+name+'?'))return;await writeSessionFile(sessionFolder,name,blob)}else{const entries=await sessionCacheEntries();if(entries.some(e=>e.name===name)&&!confirm('Replace existing session '+name+'?'))return;await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size,count:files.length},sessionPrefix+name))}
+  await rememberDataset(name,blob.size);sessionStatus('');await refreshRecentSessions();
  }
  function initRecentSessions(){
   if(!$('recentSessions'))return;
