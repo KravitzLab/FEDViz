@@ -65,6 +65,7 @@ function updateDatasetButtons(){
  if(!load||!forget)return;
  load.disabled=datasetBusy||!!files.length||!datasetAvailable;
  const loaded=files.length>0;
+ const sessionLabel=$('activeSessionName');if(sessionLabel){const name=loaded&&!demoMode?lastDatasetSessionName:'';sessionLabel.hidden=!name;sessionLabel.textContent=name;sessionLabel.title=name?'Current session: '+name:'';}
  $('lastDatasetRow').hidden=loaded||(!datasetAvailable&&!$('datasetCacheStatus').textContent);load.hidden=loaded; $('loadSampleData').hidden=loaded;
  $('alternateLoaders').hidden=loaded;
  forget.hidden=loaded||!datasetAvailable;forget.disabled=datasetBusy;
