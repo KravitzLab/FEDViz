@@ -97,6 +97,29 @@ try{
   }catch(e){await page.screenshot({path:'test-results/tasks-failure.png',fullPage:true});throw e}
   finally{await context.close()}
  });
+ await check('PRExp import, chart, metrics CSV, and legacy session',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const lines=['DateTime,Event,Session_Type,Active_Poke,Block_Pellet_Count,FR'];
+   let i=0;
+   const add=(e,b,fr)=>lines.push([new Date(Date.UTC(2025,0,1,18)+1000*i++).toISOString().slice(0,19),e,'PRExp','Left',b,fr].join(','));
+   add('Startup',0,1);
+   for(const n of [2,3,4,5,5,6]){for(let j=0;j<n;j++)add('Pellet',j+1,[1,1,2,2,3,4][j]);add('Status',0,99);}
+   await page.locator('#fileInput').setInputFiles({name:'pr-exp-fixture.csv',mimeType:'text/csv',buffer:Buffer.from(lines.join('\n'))});
+   await page.waitForFunction(()=>files.length===1&&!importingFED);
+   await tab(page,'Analysis');
+   const actual=await page.evaluate(()=>{
+    const chart=$('prDemand'),f=files[0],snapshot=JSON.parse(JSON.stringify(sessionSnapshot())),restored=decodeVizSession(snapshot)[0];
+    snapshot.recordings[0].rows.forEach(r=>delete r.fr);
+    const old=decodeVizSession(snapshot)[0];
+    return {prices:chart.data[0].x,reach:chart.data[0].y,maxPrice:restored.m.PRExp_max_breakpoint_FR,maxPellets:restored.m.PRExp_max_run_pellets,oldPellets:old.m.PRExp_max_run_pellets,oldPriceMissing:Number.isNaN(old.m.PRExp_max_breakpoint_FR),legacyDataset:restoredProtocol('PR1')};
+   });
+   assert.deepEqual(actual,{prices:[1,2,3,4],reach:[100,500/6,50,100/6],maxPrice:4,maxPellets:6,oldPellets:6,oldPriceMissing:true,legacyDataset:'PRExp'});
+   const download=page.waitForEvent('download');await page.locator('#metricsCSV').click();
+   const file=await download;await file.saveAs('test-results/prexp-metrics.csv');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Partial block help opens on tap and keyboard',async()=>{
   const {page,context,errors}=await fresh(390,844);
   try{

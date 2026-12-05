@@ -3,7 +3,7 @@ let circLightsOff=18;
 
 const circCountMetrics=new Set(['Total_pokes','Total_pellets','Active_Pokes','Inactive_Pokes','LeftinTimeOut','Left Poke with Pellet','Right_Poke','Left_Poke','Numberofblocks','Meal_count','Meal_pellets_within','Meal_pellets_outside']);
 const circBehaviorMetrics=new Set(['Accuracy','PeakAccuracy','Win-stay','Lose-shift','PokesPerPellet','RetrievalTime','PokeTime']);
-const circPRMetrics=new Set(['MedianBreakPoint','MaxBreakPoint','Numberofblocks','Demand_Q0_raw','Demand_alpha_raw','Demand_beta_raw','Demand_alpha_FR','Demand_beta_FR']);
+const circPRMetrics=new Set(['MedianBreakPoint','MaxBreakPoint','Numberofblocks','Demand_Q0_raw','Demand_alpha_raw','Demand_beta_raw','Demand_alpha_FR','Demand_beta_FR','PRExp_median_breakpoint_FR','PRExp_max_breakpoint_FR','PRExp_alpha_FR','PRExp_beta_FR','PRExp_median_run_pellets','PRExp_max_run_pellets','PRExp_priced_runs','PRExp_fit_R2']);
 function circMetricSupported(m){return circCountMetrics.has(m)||circBehaviorMetrics.has(m)||mealKeys.includes(m)}
 function circMetricLabel(m,phase=false){return axisLabel(m)+(circCountMetrics.has(m)?phase?' / 12 h':' / hour':'')}
 const circProfileCache=new WeakMap();
@@ -42,7 +42,7 @@ function computeCircProfile(f,metrics){
   const a=b.rows,p=a.filter(choice),target=p.filter(r=>r.rich==='Left'||r.rich==='Right'),correct=target.filter(r=>r.e===r.rich).length;
   const count=e=>a.reduce((n,r)=>n+(r.e===e),0),pellets=count('Pellet'),v={Total_pokes:p.length+count('Poke'),Total_pellets:pellets,Active_Pokes:target.length?correct:NaN,Inactive_Pokes:target.length?target.length-correct:NaN,Accuracy:target.length?correct/target.length:NaN,PokesPerPellet:pellets?(p.length+count('Poke'))/pellets:NaN,...timingMetrics(a),LeftinTimeOut:count('LeftinTimeOut'),'Left Poke with Pellet':count('LeftWithPellet'),Right_Poke:count('Right'),Left_Poke:count('Left')};
   const z=behaviorHours.get(h);if(needBehavior&&z)Object.assign(v,{'Win-stay':z.wins?z.stays/z.wins:NaN,'Lose-shift':z.loss?z.shifts/z.loss:NaN,PeakAccuracy:mean(z.peak)});
-  if(needPR&&isPR1(f))Object.assign(v,prMetrics(a));
+  if(needPR&&isPR1(f))Object.assign(v,isPRExp(f)?prExpSummary(a).metrics:prMetrics(a));
   const meal=needMeal&&secondsOK(f)?(mealHours.get(h)||{inside:0,outside:0,sizes:[],durations:[],ipi:[]}):null;
   if(meal){const z=meal,n=z.inside+z.outside;Object.assign(v,{Meal_count:z.sizes.length,Meal_mean_size:mean(z.sizes),Meal_mean_duration_s:mean(z.durations),Meal_pellets_within:z.inside,Meal_pellets_outside:z.outside,Meal_pct_within:n?100*z.inside/n:NaN,Meal_pct_outside:n?100*z.outside/n:NaN,Meal_mean_IPI_s:mean(z.ipi),Meal_median_IPI_s:median(z.ipi)})}
   const out=clock[((h%24)+24)%24];out.exposure+=b.exposure;

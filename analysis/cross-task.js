@@ -3,7 +3,7 @@ let crossPCAGroup='Group';
 let crossTaskMode='Correlations',crossTaskPicked=null,crossTaskPair=null,crossTaskData=null,crossTaskSelected=null;
 function crossSelectedTasks(){const options=crossTaskProtocols();return crossTaskSelected===null?options:options.filter(p=>crossTaskSelected.has(p))}
 function toggleCrossTask(task){if(!crossTaskProtocols().includes(task))return;if(crossTaskSelected===null)crossTaskSelected=new Set(crossTaskProtocols());if(crossTaskSelected.has(task))crossTaskSelected.delete(task);else crossTaskSelected.add(task);render()}
-function crossTaskProtocols(){return [...protocolCounts().keys()].filter(p=>['BEAM','FR1','PR1','FREE_FEED'].includes(p)||(/^Bandit/i.test(p)&&(!p.startsWith('Bandit mixed')||approvedMixed.has(p)))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))}
+function crossTaskProtocols(){return [...protocolCounts().keys()].filter(p=>['BEAM','FR1','PR1','PRExp','FREE_FEED'].includes(p)||(/^Bandit/i.test(p)&&(!p.startsWith('Bandit mixed')||approvedMixed.has(p)))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))}
 function crossMouseID(f){const m=String(f.meta.Mouse_ID||'').trim(),id=String(f.meta.id||'').trim();return m&&m!==f.generatedMouseID?m:id||''}
 function crossMerge(tasks){
  const mice=new Map(),coverage=[];
@@ -28,7 +28,7 @@ function crossTaskCollect(){
   applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
   const values=task==='BEAM'?retained.map(f=>({f,v:beamStatsValues(f)})):correlationMetricRows(retained);
   const keys=new Set([...corePlotMetrics,...Object.keys(correlationExtraLabels),'BEAM_activity_Light','BEAM_activity_Dark','BEAM_inactivity_Light','BEAM_inactivity_Dark','BEAM_cosinor_mesor','BEAM_cosinor_range','BEAM_cosinor_R2']);
-  tasks.push({task,total:fs.length,records:values.map(({f,v})=>({id:crossMouseID(f),group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_'))&&!/peak_ZT|lights_off/.test(k)))}))});
+  tasks.push({task,total:fs.length,records:values.map(({f,v})=>({id:crossMouseID(f),group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))}))});
  }}finally{selectedProtocol=original.protocol;Object.assign(slice,original.settings.slice);Object.assign(qc,original.qc);gx=original.gx;gh=original.gh;autoGroup=original.autoGroup;autoSex=original.autoSex;circLightsOff=original.settings.circLightsOff;view=original.view;banditSwitchMin=original.banditSwitchMin;alignmentDatasetRows=original.alignmentDatasetRows;alignmentDatasetProtocol=original.alignmentDatasetProtocol;invalidateMetadataMetrics();resetColorLookup()}
  return crossMerge(tasks);
 }
@@ -37,7 +37,7 @@ function crossTaskExport(d){save('FEDViz_cross_task_mice',d.rows.map(r=>({Mouse_
 function crossTaskView(){
  const d=crossTaskData=crossTaskCollect();const shared=d.rows.filter(r=>r.tasks.size>=2).length;
  $('summary').textContent=d.rows.length+' unique mice · '+shared+' matched across tasks';
- const defaults=['Total_pellets','Accuracy','Learning_index_pp_per_100_trials','MedianBreakPoint','Meal_pct_outside','BEAM_activity_Dark'];
+ const defaults=['Total_pellets','Accuracy','Learning_index_pp_per_100_trials','MedianBreakPoint','PRExp_median_breakpoint_FR','Meal_pct_outside','BEAM_activity_Dark'];
  if(crossTaskPicked===null)crossTaskPicked=new Set(d.metrics.filter(m=>defaults.includes(m.split(' · ')[1])).slice(0,12));
  const body=$('body');body.innerHTML='<h2>Cross-task analysis <small style="color:var(--mute)">Beta</small></h2><p class="stats-compact-note">Exact Mouse_ID matching; inferred IDs and repeated IDs within FED tasks are omitted. Eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC settings. Group labels use the Key Group column.</p>'+table(d.coverage)+'<div class="actions" style="margin:12px 0"><button id="crossExport">Download merged metrics CSV</button><label><input type="radio" name="crossMode" value="Correlations" '+(crossTaskMode==='Correlations'?'checked':'')+'> Correlations</label><label><input type="radio" name="crossMode" value="Discovery" '+(crossTaskMode==='Discovery'?'checked':'')+'> Discovery</label><label><input type="radio" name="crossMode" value="PCA" '+(crossTaskMode==='PCA'?'checked':'')+'> PCA</label></div><div id="crossResult"></div>';
  $('crossExport').disabled=!d.rows.length;$('crossExport').onclick=()=>crossTaskExport(d);

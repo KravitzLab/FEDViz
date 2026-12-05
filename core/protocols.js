@@ -10,7 +10,7 @@ function banditSchedule(f){
  banditScheduleCache.set(f,{label,rows:f.rows,value});return value;
 }
 function recordingProtocol(f){
- if(isBeam(f))return 'BEAM';if(isFreeFeed(f))return 'FREE_FEED';if(isBandit(f))return banditSchedule(f);if(isFR1(f))return 'FR1';if(isPR1(f))return 'PR1';
+ if(isBeam(f))return 'BEAM';if(isFreeFeed(f))return 'FREE_FEED';if(isBandit(f))return banditSchedule(f);if(isFR1(f))return 'FR1';if(isPRExp(f))return 'PRExp';if(isPR1(f))return 'PR1';
  const raw=String(f.sessionType||'').trim(),meta=String(f.meta.Session_type||'').trim(),label=[raw,meta].find(v=>v&&!/^(unknown|na|n\/a)$/i.test(v));
  if(label)return label.toUpperCase();
  const sides=new Set(f.rows.filter(choice).map(r=>r.rich).filter(v=>v==='Left'||v==='Right'));
@@ -18,7 +18,7 @@ function recordingProtocol(f){
 }
 function protocolCounts(){const counts=new Map();for(const f of files){const p=recordingProtocol(f);counts.set(p,(counts.get(p)||0)+1)}return counts}
 function selectedFiles(){return selectedProtocol?files.filter(f=>recordingProtocol(f)===selectedProtocol):[]}
-function protocolMode(){return /^Bandit/i.test(selectedProtocol)?'Bandit':selectedProtocol||'Bandit'}
+function protocolMode(){return /^Bandit/i.test(selectedProtocol)?'Bandit':selectedProtocol==='PRExp'?'PR1':selectedProtocol||'Bandit'}
 function analysisProtocolLabel(mode,recordings){
  if(mode!=='PR1')return mode;
  const labels=[...new Set(recordings.map(f=>String(effectiveSession(f)||'').trim().toLowerCase()).filter(isPRSession))];
@@ -57,8 +57,8 @@ function reconcileProtocols(){
  if(counts.size>1&&!selectedProtocol)page=0;
 }
 
-function protocolDefaults(mode){return mode==='BEAM'?['BEAM_activity_mean','BEAM_inactivity_mean','BEAM_temperature_C','BEAM_humidity_pct','BEAM_lux','BEAM_battery_V']:mode==='FREE_FEED'?['Total_pellets','Meal_count','Meal_mean_size','Meal_pct_outside']:mode==='PR1'?['Total_pokes','Total_pellets','Demand_alpha_FR','MedianBreakPoint','Accuracy','RetrievalTime','Meal_pct_outside']:(mode==='FR1'?['Left_Poke','Right_Poke','Accuracy','Total_pellets','RetrievalTime','Meal_pct_outside']:uniq([...defaultMetrics,'RetrievalTime','Meal_pct_outside']))}
-function applyProtocolPreferences(){const mode=protocolMode();picked=Array.isArray(metricPrefs[mode])?[...metricPrefs[mode]]:protocolDefaults(mode);qc.switches=selectedSwitchMinimum()}
+function protocolDefaults(mode){return mode==='BEAM'?['BEAM_activity_mean','BEAM_inactivity_mean','BEAM_temperature_C','BEAM_humidity_pct','BEAM_lux','BEAM_battery_V']:mode==='FREE_FEED'?['Total_pellets','Meal_count','Meal_mean_size','Meal_pct_outside']:mode==='PRExp'?['Total_pokes','Total_pellets','PRExp_alpha_FR','PRExp_median_breakpoint_FR','PRExp_median_run_pellets','Accuracy','RetrievalTime','Meal_pct_outside']:mode==='PR1'?['Total_pokes','Total_pellets','Demand_alpha_FR','MedianBreakPoint','Accuracy','RetrievalTime','Meal_pct_outside']:(mode==='FR1'?['Left_Poke','Right_Poke','Accuracy','Total_pellets','RetrievalTime','Meal_pct_outside']:uniq([...defaultMetrics,'RetrievalTime','Meal_pct_outside']))}
+function applyProtocolPreferences(){const mode=metricPreferenceKey();picked=Array.isArray(metricPrefs[mode])?[...metricPrefs[mode]]:protocolDefaults(mode);qc.switches=selectedSwitchMinimum()}
 
 // Remove the light exterior background while retaining the yellow indicator.
 let beamTransparentLogoPromise;

@@ -42,7 +42,7 @@ function dailyRecords(f){
 }
 function dailyDataset(fs){return fs.flatMap(dailyRecords)}
 // Daily metrics come from the daily calculation, not recording-wide metadata.
-const dailyPlotMetrics=['Pokes_per_hour','Pellets_per_hour','Meals_per_hour','PokesPerPellet','Accuracy','PeakAccuracy','Win-stay','Lose-shift','RetrievalTime','PokeTime','MedianBreakPoint','MaxBreakPoint','Demand_alpha_FR','Demand_beta_FR','Meal_mean_size','Meal_mean_duration_s','Meal_pct_outside','Meal_median_IPI_s'];
+const dailyPlotMetrics=['Pokes_per_hour','Pellets_per_hour','Meals_per_hour','PokesPerPellet','Accuracy','PeakAccuracy','Win-stay','Lose-shift','RetrievalTime','PokeTime','MedianBreakPoint','MaxBreakPoint','Demand_alpha_FR','Demand_beta_FR','PRExp_median_breakpoint_FR','PRExp_max_breakpoint_FR','PRExp_alpha_FR','PRExp_beta_FR','PRExp_median_run_pellets','PRExp_max_run_pellets','Meal_mean_size','Meal_mean_duration_s','Meal_pct_outside','Meal_median_IPI_s'];
 function dailyValues(r){const m={...r.m,...mealMetrics(r)},h=r.dailyHours;return {...m,Pokes_per_hour:h>0?m.Total_pokes/h:NaN,Pellets_per_hour:h>0?m.Total_pellets/h:NaN,Meals_per_hour:h>0?m.Meal_count/h:NaN}}
 function dailyMetricNames(records){const available=new Set();for(const r of records)for(const [m,v] of Object.entries(dailyValues(r)))if(finite(v))available.add(m);return dailyPlotMetrics.filter(m=>available.has(m)&&(!freeFeedOnly()||!/poke|accuracy|win.stay|lose.shift|breakpoint|demand/i.test(m)))}
 function dailyBuckets(records,metrics,primary,secondary){

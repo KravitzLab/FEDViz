@@ -183,6 +183,19 @@ const metricDefinitions=[
   ]
  ],
  [
+  "PRExp price reach",
+  [
+   ["PRExp_median_breakpoint_FR","median(last completed FR per priced run)","Typical highest logged poke requirement completed within a run. Runs without valid FR on every pellet are omitted."],
+   ["PRExp_max_breakpoint_FR","max(last completed FR per priced run)","Highest logged poke requirement completed across fully priced runs."],
+   ["PRExp_median_run_pellets","median(pellets per completed run)","Typical pellet count per completed run, independent of logged price."],
+   ["PRExp_max_run_pellets","max(pellets per completed run)","Largest pellet count per completed run, independent of logged price."],
+   ["PRExp_priced_runs","N(completed runs with valid logged prices)","Count of completed runs with consecutive pellet counts and valid nondecreasing FR on every pellet."],
+   ["PRExp_alpha_FR","α in reach(P) = 100 / [1 + (P/α)^β]","Fitted half-reach price in pokes. Fit requires at least five priced runs, three prices, and observed reach falling to 50% or less."],
+   ["PRExp_beta_FR","β in reach(P) = 100 / [1 + (P/α)^β]","Steepness of the fitted PRExp price-reach curve."],
+   ["PRExp_fit_R2","R² for fitted price reach","Goodness of fit to the observed percent of completed runs reaching each logged price."]
+  ]
+ ],
+ [
   "Meals & interpellet intervals",
   [
    [
@@ -284,7 +297,7 @@ function showMetricDefinitions(){
  if(!available.size)out.innerHTML='<p>No metrics have valid values in the current analysis selection. Load recordings or review data selection and exclusions.</p>';
  if(!dialog.open)dialog.showModal();
 }
-function axisLabel(m){const beamLabels={BEAM_activity_mean:'Mean activity (fraction)',BEAM_inactivity_mean:'Mean inactivity (fraction)',BEAM_temperature_C:'Temperature (°C)',BEAM_humidity_pct:'Humidity (%)',BEAM_pressure_hPa:'Pressure (hPa)',BEAM_lux:'Light (lux)',BEAM_battery_V:'Battery voltage (V)'};if(beamLabels[m])return beamLabels[m];if(m==='PeakAccuracy_Day'||m==='PeakAccuracy_Night')return 'Pre-reversal Accuracy ('+m.split('_')[1]+')';return correlationExtraLabels[m]||({ChoiceHistory_AUC:'Choice prediction AUC',Meal_count:'Meal count',Meal_mean_size:'Mean meal size (pellets)',Meal_mean_duration_s:'Mean meal duration (s)',Meal_pellets_within:'Pellets within meals',Meal_pellets_outside:'Pellets outside meals',Meal_mean_IPI_s:'Mean interpellet interval (s)',Meal_median_IPI_s:'Median interpellet interval (s)',Pokes_per_hour:'Pokes/hour',Pellets_per_hour:'Pellets/hour',Meals_per_hour:'Meals/hour',Demand_alpha_FR:'Alpha (FR)',MedianBreakPoint:'Median breakpoint',Meal_pct_within:'Pellets within meals (%)',Meal_pct_outside:'Grazing pellets (%)',Left_Poke:'Left pokes',Right_Poke:'Right pokes',Total_pokes:'Total pokes',Total_pellets:'Total pellets',Accuracy:'Total Accuracy',PeakAccuracy:'Pre-reversal Accuracy',Recording_hours:'Recording duration (hours)',Weight_Baseline:'Baseline weight',Weight_Final:'Final weight',Weight_gain:'Weight gain',Weight_gain_pct:'Weight gain (%)'})[m]||m}
+function axisLabel(m){const beamLabels={BEAM_activity_mean:'Mean activity (fraction)',BEAM_inactivity_mean:'Mean inactivity (fraction)',BEAM_temperature_C:'Temperature (°C)',BEAM_humidity_pct:'Humidity (%)',BEAM_pressure_hPa:'Pressure (hPa)',BEAM_lux:'Light (lux)',BEAM_battery_V:'Battery voltage (V)'};if(beamLabels[m])return beamLabels[m];if(m==='PeakAccuracy_Day'||m==='PeakAccuracy_Night')return 'Pre-reversal Accuracy ('+m.split('_')[1]+')';return correlationExtraLabels[m]||({ChoiceHistory_AUC:'Choice prediction AUC',Meal_count:'Meal count',Meal_mean_size:'Mean meal size (pellets)',Meal_mean_duration_s:'Mean meal duration (s)',Meal_pellets_within:'Pellets within meals',Meal_pellets_outside:'Pellets outside meals',Meal_mean_IPI_s:'Mean interpellet interval (s)',Meal_median_IPI_s:'Median interpellet interval (s)',Pokes_per_hour:'Pokes/hour',Pellets_per_hour:'Pellets/hour',Meals_per_hour:'Meals/hour',Demand_alpha_FR:'Alpha (FR)',MedianBreakPoint:'Median breakpoint',PRExp_median_breakpoint_FR:'Median breakpoint (pokes)',PRExp_max_breakpoint_FR:'Max breakpoint (pokes)',PRExp_median_run_pellets:'Median pellets per completed run',PRExp_max_run_pellets:'Max pellets per completed run',PRExp_priced_runs:'Priced runs',PRExp_alpha_FR:'Half-reach price (pokes)',PRExp_beta_FR:'Price-reach slope',PRExp_fit_R2:'Price-reach fit R²',Meal_pct_within:'Pellets within meals (%)',Meal_pct_outside:'Grazing pellets (%)',Left_Poke:'Left pokes',Right_Poke:'Right pokes',Total_pokes:'Total pokes',Total_pellets:'Total pellets',Accuracy:'Total Accuracy',PeakAccuracy:'Pre-reversal Accuracy',Recording_hours:'Recording duration (hours)',Weight_Baseline:'Baseline weight',Weight_Final:'Final weight',Weight_gain:'Weight gain',Weight_gain_pct:'Weight gain (%)'})[m]||m}
 
 const shortMetricHelp={
  Reversal_probability:'Fraction of choices directed to the currently higher-reward-probability port at each trial relative to a reversal. The red line marks the switch; 0.5 is chance performance. Shading shows the group confidence interval.',

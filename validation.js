@@ -100,7 +100,7 @@ function runScientificValidation(){
   test('Metadata literal regex punctuation matches',1,()=>keyMatches({name:'mouse.A+1.csv',meta:{}},[{Mouse_ID:'A+1'}],[]).length);
   test('Incomplete block controls can both be disabled',true,()=>trimIncompleteBlocks(rec(prRows),prRows,false,false)===prRows);
   test('PR analysis label follows session type',['PRExp','PR1','PR'],()=>{const make=s=>({...rec(prRows),meta:{Session_type:s},sessionType:s});return [analysisProtocolLabel('PR1',[make('PRexp')]),analysisProtocolLabel('PR1',[make('PR1')]),analysisProtocolLabel('PR1',[make('PRexp'),make('PR1')])]});
-  test('PR session aliases route to PR1',true,()=>['PRexp','PR1','PR','ProgRev',' preXP '].every(s=>{const f={...rec(prRows),meta:{Session_type:s},sessionType:s};return isPR1(f)&&recordingProtocol(f)==='PR1'&&minimumSwitches(f)===0}));
+  test('PRExp uses a separate dataset without changing PR switch rules',true,()=>['PRexp','PR1','PR','ProgRev',' preXP '].every(s=>{const f={...rec(prRows),meta:{Session_type:s},sessionType:s};return isPR1(f)&&recordingProtocol(f)===(isPRExp(f)?'PRExp':'PR1')&&minimumSwitches(f)===0}));
   test('PR session aliases do not match unrelated tasks',false,()=>['FR1','Bandit100','PR2'].some(isPRSession));
   test('PR1 excludes unfinished final run',2,()=>prMetrics(prRows).MaxBreakPoint);
   test('PR1 completed breakpoint median',2,()=>prMetrics(prRows).MedianBreakPoint);
@@ -109,6 +109,12 @@ function runScientificValidation(){
   test('PR1 no completed breakpoint',true,()=>Number.isNaN(prMetrics([prRow(0,1)]).MaxBreakPoint));
   test('PR1 multiple completed blocks',3,()=>prMetrics([...prRows.slice(0,4),prRow(4,1),prRow(5,4),prRow(6,0,'Status'),prRow(7,10)]).MedianBreakPoint);
   test('PR1 segment transition is not a completed block',0,()=>prMetrics([prRow(0,2,'Pellet','a'),prRow(1,0,'Startup','b')]).Numberofblocks);
+  const makePRExp=(runs,final=[])=>{let i=0;return [prRow(i++,0,'Status'),...runs.flatMap(prices=>[...prices.map((fr,b)=>({...prRow(i++,b+1),fr})),prRow(i++,0,'Status')]),...final.map((fr,b)=>({...prRow(i++,b+1),fr}))]};
+  test('PRExp price reach counts repeated FR once per run',[[1,2,3,4],[1,2,4],4,6],()=>{const o=prExpSummary(makePRExp([[1,1],[1,1,2,2],[1,1,2,2,3,4]],[1,100]));return [o.prices,o.endsFR,o.metrics.PRExp_max_breakpoint_FR,o.metrics.PRExp_max_run_pellets]});
+  test('PRExp never substitutes ordinal for missing or invalid FR',[3,0,2,true],()=>{const m=prExpSummary(makePRExp([[undefined,3],[2,1],[1,0]])).metrics;return [m.Numberofblocks,m.PRExp_priced_runs,m.PRExp_median_run_pellets,Number.isNaN(m.PRExp_max_breakpoint_FR)]});
+  test('PRExp half-reach fit uses logged price, not the equivalent ordinal',true,()=>{const counts=[1,2,3,4,5,6,7,8,9],a=prExpSummary(makePRExp(counts.map(n=>Array.from({length:n},(_,i)=>i+1)))).metrics,b=prExpSummary(makePRExp(counts.map(n=>Array.from({length:n},(_,i)=>10*(i+1))))).metrics;return Math.abs(b.PRExp_alpha_FR/a.PRExp_alpha_FR-10)<.001});
+  test('PRExp half-reach fit is absent without observed decline',true,()=>Number.isNaN(prExpSummary(makePRExp(Array.from({length:6},()=>[1,1,2,3]))).metrics.PRExp_alpha_FR));
+  test('PRExp rewrites neither missing counters nor reset offer price',[1,2],()=>{const rows=makePRExp([[1,2],[1,5]]);rows[3].fr=99;rows[5].bpc=3;const m=prExpSummary(rows).metrics;return [m.PRExp_priced_runs,m.PRExp_max_breakpoint_FR]});
   test('PR1 fit requires three prices',null,()=>prFit([1,2],[100,50],true));
   test('PR1 fit recovers synthetic midpoint',true,()=>{const p=[1,2,4,8,16],q=p.map(x=>100/(1+(x/4)**2)),fit=prFit(p,q,true);return !!fit&&Math.abs(fit.alpha-4)<.01&&Math.abs(fit.beta-2)<.01});
   test('Correlation perfect positive',1,()=>correlationFit([1,2,3],[2,4,6]).r2);

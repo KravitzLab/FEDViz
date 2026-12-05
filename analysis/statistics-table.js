@@ -9,7 +9,7 @@ function statsDatasets(fs){
  const out=[],add=(source,records,keys)=>{for(const metric of keys){const pts=records.filter(o=>finite(o.v[metric])).map(o=>({y:o.v[metric],f:[group(o.f,gx),group(o.f,gh)],mouse:String(o.f.meta.Mouse_ID||o.f.meta.id||'').trim()}));const values=statsUnit==='Mouse'?mouseStatsPoints(pts):pts;if(values.length)out.push({source,metric,pts:values})}};
  const base=fs.map(f=>({f,v:summary(f)}));
  if(fs.every(isBeam)){const records=fs.map(f=>({f,v:beamStatsValues(f)}));add('Analysis',records,['BEAM_activity_mean','BEAM_inactivity_mean','BEAM_activity_Light','BEAM_activity_Dark','BEAM_inactivity_Light','BEAM_inactivity_Dark','BEAM_cosinor_mesor','BEAM_cosinor_range','BEAM_cosinor_R2','BEAM_temperature_C','BEAM_humidity_pct','BEAM_pressure_hPa','BEAM_lux','BEAM_battery_V']);return out;}
- add('Analysis',base,['Left_Poke','Right_Poke','Total_pellets','Total_pokes','PokesPerPellet','Accuracy','PeakAccuracy','Win-stay','Lose-shift','RetrievalTime','PokeTime','MedianBreakPoint','Demand_alpha_FR']);
+ add('Analysis',base,['Left_Poke','Right_Poke','Total_pellets','Total_pokes','PokesPerPellet','Accuracy','PeakAccuracy','Win-stay','Lose-shift','RetrievalTime','PokeTime','MedianBreakPoint','Demand_alpha_FR','PRExp_median_breakpoint_FR','PRExp_median_run_pellets','PRExp_alpha_FR']);
  add('Meals',base,['Meal_count','Meal_mean_size','Meal_mean_duration_s','Meal_pct_outside','Meal_median_IPI_s']);
  if(betaTestingEnabled)add('Meals',mealInitiationCohort(fs).records,['Meal_init_early_pct','Meal_init_trough_pct','Meal_init_suppression_slope_pp_per_10min','Meal_init_recovery_slope_pp_per_10min']);
  add('Meal microstructure',fs.filter(secondsOK).map(f=>({f,v:microstructureRecord(f).v})),['Meal_satiety_index_min_per_bin']);
