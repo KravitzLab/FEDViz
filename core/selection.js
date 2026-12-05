@@ -302,7 +302,7 @@ function durationHistogramTicks(lo,hi,preferred){
 function slicer(){
  const beam=beamOnly(),candidates=beam?beamSelectedCohort().recordings:selectedFiles().filter(f=>!qc.excludeRTC||!rtcIssues(f).length),fs=beam?candidates:candidates.filter(f=>!(overrides.get(f.name)??keyExcludes(f))),all=candidates.map(profile);
  const nt=maximum(all.map(p=>p.trials),1),hours=maximum(all.map(p=>p.minutes/60),0.01);
- const trialMax=Math.max(300,slice.trialN??300,25*Math.ceil(nt/25)),hourMax=Math.max(36,slice.timeN??36,12*Math.ceil(hours/12));
+ const trialMax=Math.max(300,10*Math.ceil((slice.trialN??300)/10),10*Math.ceil(nt/10)),hourMax=Math.max(36,4*Math.ceil((slice.timeN??36)/4),4*Math.ceil(hours/4));
  if(modeTime()&&!finite(slice.timeMin))slice.timeMin=slice.requireFull?slice.timeN:0;
  if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=slice.requireFull?slice.trialN:0;
  if(modeTime()||modeTrials())slice.requireFull=false;
@@ -337,13 +337,13 @@ function slicer(){
 <div class="selection-filter-main">
 <div class="selection-retained-overview"><div class="selection-preview selection-result selection-main-summary" role="status"><div><div class="selection-summary-heading"><strong id="sliceCounts"></strong><button type="button" id="selectionReset">Reset all filters</button></div><span id="sliceAverage"></span></div><progress id="sliceRetention" max="1" value="0" aria-label="Fraction of recordings retained"></progress></div><div class="selection-duration-preview"><div id="selectionDurationHistogram"></div></div></div>
 <fieldset class="selection-card selection-limit-stage">
-    <legend>Analyze data:</legend>
+    <legend>Filter data</legend>
     <div class="selection-window-grid"><div class="selection-window-controls"><div class="selection-window"><div class="edge-options" style="max-width:360px">${options}</div>
      <div id="windowUnits" class="edge-options" style="max-width:240px" ${hoursOnly?'hidden':''}><label><input type="radio" name="windowUnit" value="time" ${windowUnit==='time'?'checked':''}> Hours</label><label><input type="radio" name="windowUnit" value="trial" ${windowUnit==='trial'?'checked':''}> Trials</label></div>
-     <div class="selection-cutoff-sliders"><div id="hoursRange" class="hours-range"><div class="hours-range-label"><span>Min hours <output id="timeMinValue"></output></span><span>Max hours <output id="timeNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="timeMin" min="0" max="${hourMax}" step="1" value="${slice.timeMin??0}" aria-label="Minimum hours"><input type="range" id="timeN" min="0" max="${hourMax}" step="1" value="${slice.timeN??36}" aria-label="Maximum hours"></div></div><div id="trialsRange" class="hours-range"><div class="hours-range-label"><span>Min trials <output id="trialMinValue"></output></span><span>Max trials <output id="trialNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="trialMin" min="0" max="${trialMax}" step="1" value="${slice.trialMin??0}" aria-label="Minimum trials"><input type="range" id="trialN" min="0" max="${trialMax}" step="1" value="${slice.trialN??300}" aria-label="Maximum trials"></div></div></div>
+
      <p id="legacyWindowNote" class="selection-notes" hidden>Saved combined hours and trials filter is active. Select a window or unit to replace it with a single limit.</p>
     </div>
-    <p id="shortCount" class="selection-notes" role="status"></p></div></div>
+    </div><div class="selection-cutoff-sliders"><div id="hoursRange" class="hours-range"><div class="hours-range-label"><span>Min hours <output id="timeMinValue"></output></span><span>Max hours <output id="timeNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="timeMin" min="0" max="${hourMax}" step="4" value="${slice.timeMin??0}" aria-label="Minimum hours"><input type="range" id="timeN" min="0" max="${hourMax}" step="4" value="${slice.timeN??36}" aria-label="Maximum hours"></div></div><div id="trialsRange" class="hours-range"><div class="hours-range-label"><span>Min trials <output id="trialMinValue"></output></span><span>Max trials <output id="trialNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="trialMin" min="0" max="${trialMax}" step="10" value="${slice.trialMin??0}" aria-label="Minimum trials"><input type="range" id="trialN" min="0" max="${trialMax}" step="10" value="${slice.trialN??300}" aria-label="Maximum trials"></div></div></div><p id="shortCount" class="selection-notes" role="status"></p></div>
    </fieldset>
    <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small></section>
    </div>
@@ -434,12 +434,12 @@ function slicer(){
  for(const [unit,root] of [['time','hoursRange'],['trial','trialsRange']]){
   const minId=unit+'Min',maxId=unit+'N',fallback=unit==='time'?36:300;
   for(const id of [minId,maxId]){
-   $(id).oninput=e=>{const value=+e.target.value;if(id===minId)slice[minId]=Math.min(value,slice[maxId]??fallback);else slice[maxId]=Math.max(1,value,slice[minId]??0);updateLimitRange(unit,root);schedulePreview()};
+   $(id).oninput=e=>{const value=+e.target.value;if(id===minId)slice[minId]=Math.min(value,slice[maxId]??fallback);else slice[maxId]=Math.max(unit==='time'?4:10,value,slice[minId]??0);updateLimitRange(unit,root);schedulePreview()};
    $(id).onchange=()=>{clearTimeout(previewTimer);savePreferences();refresh()};
   }
   $(root).querySelector('.hours-range-track').addEventListener('pointerdown',e=>{
    if(e.target.matches('input'))return;
-   const r=e.currentTarget.getBoundingClientRect(),max=+$(maxId).max,value=Math.max(0,Math.min(max,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*max)));
+   const r=e.currentTarget.getBoundingClientRect(),max=+$(maxId).max,value=Math.max(0,Math.min(max,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*max/Number($(maxId).step))*Number($(maxId).step)));
    const id=Math.abs(value-(slice[minId]??0))<Math.abs(value-(slice[maxId]??fallback))?minId:maxId;const el=$(id);el.focus();el.value=value;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'));
   });
  }
