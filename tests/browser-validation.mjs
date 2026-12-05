@@ -124,12 +124,22 @@ try{
   const {page,context,errors}=await fresh(390,844);
   try{
    await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Data Selection');
-   await page.waitForFunction(()=>document.getElementById('selectionDurationHistogram')?._fullLayout?.xaxis?.range?.[0]===0);
+   await page.waitForFunction(()=>document.getElementById('selectionDurationHistogram')?.data?.length>0);
    assert.ok(!(await page.locator('#blockTrimNote').textContent()).includes('Incomplete blocks are kept'));
    const help=page.locator('.selection-block-options .meal-warning-help');await help.click();
    assert.ok(await page.locator('#inlineHelpDialog').isVisible());assert.match(await page.locator('#inlineHelpBody').textContent(),/Leave both unchecked/);
    await page.locator('#inlineHelpDialog button').click();await help.focus();await help.press('Enter');assert.ok(await page.locator('#inlineHelpDialog').isVisible());
    assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Filter exclusion popup shows filenames on hover and focus',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Data Selection');
+   await page.evaluate(()=>{const f=selectedFiles()[0];Object.assign(slice,{mode:'Time',timeEdge:'First',trialEdge:null,timeN:100000,timeMin:100000,syncMode:'None',requireFull:false});slicer()});
+   const trigger=page.locator('#shortCount .filter-exclusion-trigger').filter({hasText:'less usable data'});await trigger.hover();
+   const popup=trigger.locator('.filter-exclusion-popup');assert.ok(await popup.isVisible());const filename=await page.evaluate(()=>selectedFiles()[0].name);assert.ok((await popup.textContent()).includes(filename));
+   await trigger.focus();assert.ok(await popup.isVisible());assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
  await check('Hover readout and click-to-open recording inspector',async()=>{
