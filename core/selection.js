@@ -132,11 +132,12 @@ function sliceFile(f,calculate=true){
 function meetsWindow(f,checkLength=false){
  const p=profile(f),{start,end}=alignedBounds(f);
  if(syncActive()&&(!finite(start)||!finite(end)||end<start||p.last<start||p.first>end))return false;
+ if(modeTime()&&finite(slice.timeMin)&&slice.timeMin>0){const selected=sliceFile(f,false),minutes=(selected.alignedEnd-selected.observedStart)/60000;if(!finite(minutes)||minutes+1e-8<60*slice.timeMin)return false;}
  if(!slice.requireFull&&!checkLength)return true;
  if(syncActive()&&(p.first>start||p.last<end))return false;
  if(slice.mode==='All data')return true;
  const retained=qcSlice(f),trials=modeTrials(f)?profile(retained).trials:p.trials;let minutes=(end-start)/60000;if(blockTrimEnabled(f)){const raw=rawSliceRows(f),r=retained.rows;if(!r.length)minutes=0;else{let lo=modeTime()&&slice.timeEdge==='Last'?Math.max(start,end-slice.timeN*3600000):start,hi=modeTime()&&slice.timeEdge==='First'?Math.min(end,start+slice.timeN*3600000):end;if(r[0]!==raw[0])lo=r[0].t;if(r.at(-1)!==raw.at(-1))hi=r.at(-1).t;minutes=(hi-lo)/60000}}
- return (!modeTrials(f)||trials>=slice.trialN)&&(!modeTime()||(finite(minutes)&&minutes>=60*slice.timeN));
+ return (!modeTrials(f)||trials>=slice.trialN)&&(!modeTime()||(finite(minutes)&&minutes>=60*(finite(slice.timeMin)?slice.timeMin:slice.timeN)));
 }
 
 // BEAM source files stay intact for Key, QC and session persistence.
@@ -286,6 +287,8 @@ function slicer(){
  const beam=beamOnly(),candidates=beam?beamSelectedCohort().recordings:selectedFiles().filter(f=>!qc.excludeRTC||!rtcIssues(f).length),fs=beam?candidates:candidates.filter(f=>!(overrides.get(f.name)??keyExcludes(f))),all=candidates.map(profile);
  const nt=maximum(all.map(p=>p.trials),1),hours=maximum(all.map(p=>p.minutes/60),0.01);
  const trialMax=Math.max(300,slice.trialN??300,25*Math.ceil(nt/25)),hourMax=Math.max(36,slice.timeN??36,12*Math.ceil(hours/12));
+ if(modeTime()&&!finite(slice.timeMin))slice.timeMin=slice.requireFull?slice.timeN:0;
+ if(modeTime()&&!modeTrials())slice.requireFull=false;
  const firsts=all.map(p=>p.first).filter(finite),shortAlignment=shortAlignmentSummary(beam?candidates:selectedFiles());
  const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Leave alignment off to avoid data loss.';
  const hoursOnly=freeFeedOnly()||beamOnly();
@@ -320,10 +323,10 @@ function slicer(){
     <legend>Analyze data:</legend>
     <div class="selection-window-grid"><div class="selection-window-controls"><div class="selection-window"><div class="edge-options" style="max-width:360px">${options}</div>
      <div id="windowUnits" class="edge-options" style="max-width:240px" ${hoursOnly?'hidden':''}><label><input type="radio" name="windowUnit" value="time" ${windowUnit==='time'?'checked':''}> Hours</label><label><input type="radio" name="windowUnit" value="trial" ${windowUnit==='trial'?'checked':''}> Trials</label></div>
-     <div class="selection-cutoff-sliders">${rangeControl('timeN','Hours to analyze',12,hourMax,slice.timeN??36,12)}${rangeControl('trialN','Trials to analyze',25,trialMax,slice.trialN??300,25)}</div>
+     <div class="selection-cutoff-sliders">${rangeControl('timeMin','Min hours',0,hourMax,slice.timeMin??0,1)}${rangeControl('timeN','Max hours',1,hourMax,slice.timeN??36,1)}${rangeControl('trialN','Trials to analyze',25,trialMax,slice.trialN??300,25)}</div>
      <p id="legacyWindowNote" class="selection-notes" hidden>Saved combined hours and trials filter is active. Select a window or unit to replace it with a single limit.</p>
     </div>
-    <label class="selection-option" style="margin-top:12px"><input type="checkbox" id="includeShort" ${!slice.requireFull?'checked':''}> Include incomplete recordings</label>
+    <label id="includeShortLabel" class="selection-option" style="margin-top:12px"><input type="checkbox" id="includeShort" ${!slice.requireFull?'checked':''}> Include incomplete recordings</label>
     <p id="shortCount" class="selection-notes" role="status"></p></div><div class="selection-duration-preview"><div id="selectionDurationHistogram"></div></div></div>
    </fieldset>
    <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small></section>
@@ -344,7 +347,9 @@ function slicer(){
   $('legacyWindowNote').hidden=slice.mode!=='Both';
   document.querySelectorAll('[name=windowEdge]').forEach(el=>el.checked=el.value===windowEdge);
   document.querySelectorAll('[name=windowUnit]').forEach(el=>el.checked=el.value===windowUnit);
-  $('includeShort').disabled=!modeTrials()&&!modeTime()&&!aligned;
+  $('timeMin').closest('.range-control').hidden=!modeTime();$('timeMin').disabled=!modeTime();
+  $('includeShortLabel').hidden=modeTime()&&!modeTrials();$('includeShort').disabled=!modeTrials()&&!modeTime()&&!aligned;
+  $('timeMin').max=slice.timeN; $('timeMin').value=slice.timeMin??0;$('timeMinValue').textContent=slice.timeMin??0;$('timeN').min=Math.max(1,slice.timeMin??0);
   if(modeTrials()&&slice.trialN===null)slice.trialN=trialMax;if(modeTime()&&slice.timeN===null)slice.timeN=hourMax;
   const windowEligible=fs.filter(f=>meetsWindow(f)),eligible=windowEligible.filter(f=>!excludedFile(f));
   const retained=eligible.map(f=>{
@@ -361,7 +366,7 @@ function slicer(){
    : '';
   if($('blockTrimNote')){const eligibleBlocks=fs.filter(f=>isBandit(f)||isPR1(f)),changed=eligibleBlocks.filter(f=>sliceRows(f).length<rawSliceRows(f).length).length,missing=eligibleBlocks.filter(f=>!f.rows.some(r=>finite(r.bpc))).length;$('blockTrimNote').textContent=(!slice.omitInitialBlock&&!slice.omitFinalBlock?'':changed+' recordings trimmed at the selected window edges.')+(missing?' '+missing+' recordings lack block counters and are left unchanged.':'')+(eligibleBlocks.some(isPR1)?' PR1 demand fits require completed runs.':'')}
   if(beam&&retained.length){const coverage=retained.map(o=>beamCoverage(sliceRows(o.f)));$('sliceAverage').textContent+=' · '+mean(coverage.map(c=>c.observed)).toFixed(1)+' h estimated observed';}
-  const notes=[],qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[slice.timeN+' hours']:[]),...(modeTrials()?[slice.trialN+' trials']:[])];
+  const notes=[],qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[(slice.timeMin??0)+'–'+slice.timeN+' hours']:[]),...(modeTrials()?[slice.trialN+' trials']:[])];
   let shortCount=0,noStart=0,otherWindow=0;
   for(const f of fs){
    const p=profile(f),{start,end}=alignedBounds(f),anchor=syncEnd(f)?end:start;
@@ -384,7 +389,7 @@ function slicer(){
    const pad=Math.max((max-min)*.25,max===min?Math.max(1,max*.05):0),axisLo=0,axisHi=Math.max(hi,max+pad,max*1.06,finite(cut)?cut*1.03:hi);
    for(const v of lengths)counts[Math.max(0,Math.min(nBins-1,Math.floor((v-lo)/w)))]++;
    const days=max>70,unit=days?24:1,tickStep=days?Math.max(1,Math.ceil((axisHi-axisLo)/24/6)):max>48?24:12;
-   Plotly.react(hist,[{type:'bar',orientation:'v',x:centers.map(v=>v/unit),y:counts,width:Math.max(w*.94,axisHi*.012)/unit,marker:{color:'#7796bb'},customdata:centers.map((_,i)=>[(lo+i*w)/unit,(lo+(i+1)*w)/unit]),hovertemplate:'%{customdata[0]:.2f}–%{customdata[1]:.2f} '+(days?'days':'h')+' · %{y} files<extra></extra>'}],{height:180,margin:{l:42,r:10,t:8,b:42},showlegend:false,xaxis:{title:'Recording duration ('+(days?'days':'hours')+')',type:'linear',tickmode:'array',tickvals:durationHistogramTicks(axisLo/unit,axisHi/unit,tickStep),range:[axisLo/unit,axisHi/unit],showgrid:false},yaxis:{title:beam?'Mice':'Files',type:'linear',rangemode:'tozero',tickformat:'d',nticks:5,showgrid:false},shapes:finite(cut)?[{type:'line',xref:'x',yref:'paper',x0:cut/unit,x1:cut/unit,y0:0,y1:1,line:{color:'#b76b6b',dash:'dash',width:1.5}}]:[],font:{size:11}},{responsive:true,displayModeBar:false,displaylogo:false})
+   Plotly.react(hist,[{type:'bar',orientation:'v',x:centers.map(v=>v/unit),y:counts,width:Math.max(w*.94,axisHi*.012)/unit,marker:{color:'#7796bb'},customdata:centers.map((_,i)=>[(lo+i*w)/unit,(lo+(i+1)*w)/unit]),hovertemplate:'%{customdata[0]:.2f}–%{customdata[1]:.2f} '+(days?'days':'h')+' · %{y} files<extra></extra>'}],{height:180,margin:{l:42,r:10,t:8,b:42},showlegend:false,xaxis:{title:'Recording duration ('+(days?'days':'hours')+')',type:'linear',tickmode:'array',tickvals:durationHistogramTicks(axisLo/unit,axisHi/unit,tickStep),range:[axisLo/unit,axisHi/unit],showgrid:false},yaxis:{title:beam?'Mice':'Files',type:'linear',rangemode:'tozero',tickformat:'d',nticks:5,showgrid:false},shapes:finite(cut)?[{type:'line',xref:'x',yref:'paper',x0:cut/unit,x1:cut/unit,y0:0,y1:1,line:{color:'#b76b6b',dash:'dash',width:1.5}},...(slice.timeMin>0?[{type:'rect',xref:'x',yref:'paper',x0:0,x1:slice.timeMin/unit,y0:0,y1:1,fillcolor:'rgba(156,163,175,.18)',line:{width:0},layer:'below'}]:[])]:[],font:{size:11}},{responsive:true,displayModeBar:false,displaylogo:false})
   }else hist.textContent='No valid recording lengths.';
 
   const totalMinutes=fs.reduce((s,f)=>s+(finite(profile(f).minutes)?profile(f).minutes:0),0),keptMinutes=durations.reduce((s,v)=>s+Math.max(0,v),0),totalTrials=fs.reduce((s,f)=>s+profile(f).trials,0),keptTrials=retained.reduce((s,p)=>s+p.trials,0);
@@ -392,7 +397,7 @@ function slicer(){
  }
  $('selectionReset').onclick=()=>{Object.assign(slice,sliceDefaults,{syncManual:!beam,syncMode:beam?'ClockTime':'None',syncMinute:1080,syncDay:null,mode:'All data',trialEdge:null,timeEdge:null,omitInitialBlock:false,omitFinalBlock:false,requireFull:false});savePreferences();slicer()};
 
- function applyWindow(){slice.timeEdge=windowEdge&&windowUnit==='time'?windowEdge:null;slice.trialEdge=windowEdge&&windowUnit==='trial'?windowEdge:null;slice.mode=!windowEdge?'All data':windowUnit==='time'?'Time':'Trials';if(windowUnit==='time'&&slice.timeN==null)slice.timeN=36;if(windowUnit==='trial'&&slice.trialN==null)slice.trialN=300;savePreferences();refresh()}
+ function applyWindow(){slice.timeEdge=windowEdge&&windowUnit==='time'?windowEdge:null;slice.trialEdge=windowEdge&&windowUnit==='trial'?windowEdge:null;slice.mode=!windowEdge?'All data':windowUnit==='time'?'Time':'Trials';if(windowUnit==='time'&&slice.timeN==null)slice.timeN=36;if(modeTime()){if(!finite(slice.timeMin))slice.timeMin=0;if(!modeTrials())slice.requireFull=false;}if(windowUnit==='trial'&&slice.trialN==null)slice.trialN=300;savePreferences();refresh()}
  document.querySelectorAll('[name=windowEdge]').forEach(el=>el.onchange=()=>{windowEdge=el.value;applyWindow()});
  document.querySelectorAll('[name=windowUnit]').forEach(el=>el.onchange=()=>{windowUnit=el.value;applyWindow()});
  $('sliceSync').onchange=e=>{if(e.target.checked&&shortAlignment.many&&!confirm(alignmentWarning+'\n\nAlign anyway?')){e.target.checked=false;return}slice.syncManual=true;slice.syncMode=e.target.checked?'ClockTime':'None';if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;savePreferences();refresh()};
@@ -400,9 +405,10 @@ function slicer(){
  $('syncMinute').onchange=refresh;
  $('includeShort').onchange=e=>{slice.requireFull=!e.target.checked;refresh()};
  for(const k of ['omitInitialBlock','omitFinalBlock'])if($(k))$(k).onchange=()=>{slice[k]=$(k).checked;savePreferences();refresh()};
+ $('timeMin').oninput=e=>{slice.timeMin=+e.target.value;$('timeMinValue').textContent=slice.timeMin};$('timeMin').onchange=()=>{savePreferences();refresh()};
  let previewTimer;for(const k of ['trial','time']){
-   $(k+'N').onchange=()=>{clearTimeout(previewTimer);refresh()};
-   $(k+'N').oninput=e=>{slice[k+'N']=+e.target.value;$(k+'NValue').textContent=e.target.value;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if($('sliceCounts')&&view==='Data Selection'&&page===1)refresh()},180)};
+   $(k+'N').onchange=()=>{clearTimeout(previewTimer);savePreferences();refresh()};
+   $(k+'N').oninput=e=>{slice[k+'N']=+e.target.value;if(k==='time'&&slice.timeMin>slice.timeN)slice.timeMin=slice.timeN;$(k+'NValue').textContent=e.target.value;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if($('sliceCounts')&&view==='Data Selection'&&page===1)refresh()},180)};
 
  }
  refresh();

@@ -1,7 +1,7 @@
 // FEDViz — core/quality-control.js
 const qcDefaults=Object.freeze({trials:0,switches:0,hours:0,excludeRTC:false});
 const qc={...qcDefaults};
-const sliceDefaults=Object.freeze({mode:'All data',requireFull:true,trialEdge:null,trialN:300,timeEdge:null,timeN:36,syncMode:'ClockTime',syncMinute:1080,syncDay:null,syncManual:false,omitInitialBlock:false,omitFinalBlock:false});
+const sliceDefaults=Object.freeze({mode:'All data',requireFull:true,trialEdge:null,trialN:300,timeEdge:null,timeN:36,timeMin:null,syncMode:'ClockTime',syncMinute:1080,syncDay:null,syncManual:false,omitInitialBlock:false,omitFinalBlock:false});
 const slice={...sliceDefaults};
 const overrides=new Map(),duplicateReviewExclusions=new Set();
 function subject(f){return f.meta.id||f.meta.Mouse_ID||f.name.split(/[\\/]/).pop()}
