@@ -18,13 +18,26 @@ function computePCA(matrix){
  const scores=z.map(row=>components.map(c=>numeric.dot(row,c.weights)));
  return {components,scores};
 }
+// Prioritize complete cohort coverage over the number of selected metrics.
+function fullCohortPCASelection(rows,requested){
+ const omitted=[],keys=[];
+ for(const m of requested){
+  const values=rows.map(r=>r.v[m]),missing=values.filter(v=>!finite(v)).length;
+  if(missing)omitted.push({metric:m,reason:missing+' of '+rows.length+' recordings missing data'});
+  else if(!values.length||!values.some(v=>v!==values[0]))omitted.push({metric:m,reason:'No variation across recordings'});
+  else keys.push(m);
+ }
+ let result=null;
+ if(rows.length>=3&&keys.length>=2)try{result=computePCA(rows.map(r=>keys.map(m=>r.v[m])))}catch(e){}
+ return {keys,rows,result,omitted};
+}
 function pcaView(fs){
  const requested=uniq(picked.filter(m=>[...allNames(),...Object.keys(correlationExtraLabels)].includes(m))),recordings=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh),v}));
- const {keys:ms,rows:valid,result,dropped}=crossPCASelection(recordings,requested);
- const noteHtml=dropped.length?'<details class="pca-warning"><summary>'+dropped.length+' selected metrics omitted to enable complete-case PCA</summary><p>'+esc(dropped.map(axisLabel).join(', '))+'</p></details>':'';
+ const {keys:ms,rows:valid,result,omitted}=fullCohortPCASelection(recordings,requested);
+ const noteHtml=omitted.length?'<details class="pca-warning"><summary>'+omitted.length+' selected metrics omitted to retain all recordings</summary><ul>'+omitted.map(o=>'<li>'+esc(axisLabel(o.metric))+': '+esc(o.reason)+'</li>').join('')+'</ul></details>':'';
  $('summary').textContent='PCA · '+valid.length+' of '+recordings.length+' recordings · '+ms.length+' metrics';$('metricsCSV').style.display='none';
- if(!result){$('body').innerHTML='<p>PCA requires at least three complete recordings and two independent, nonconstant metrics.</p>'+noteHtml;return}
- $('body').innerHTML='<p class="pca-method">Z-scored metrics; complete-case PCA.  Loadings ranked by combined PC1/PC2 squared coefficient.</p>'+noteHtml+'<div class="pca-grid"><div>'+plotDiv('pcaScores')+'</div><div>'+plotDiv('pcaLoadings')+'</div></div><div class="actions"><button id="pcaScoresCSV">Download PCA scores CSV</button><button id="pcaLoadingsCSV">Download PCA loadings CSV</button></div>';
+ if(!result){$('body').innerHTML='<p>PCA requires at least three recordings and two independent, nonconstant metrics with data for every recording. No recordings are removed to enable PCA.</p>'+noteHtml;return}
+ $('body').innerHTML='<p class="pca-method">Z-scored metrics with complete data across all included recordings. Loadings ranked by combined PC1/PC2 squared coefficient.</p>'+noteHtml+'<div class="pca-grid"><div>'+plotDiv('pcaScores')+'</div><div>'+plotDiv('pcaLoadings')+'</div></div><div class="actions"><button id="pcaScoresCSV">Download PCA scores CSV</button><button id="pcaLoadingsCSV">Download PCA loadings CSV</button></div>';
  const {components,scores}=result,labels=components.map((c,i)=>'PC'+(i+1)+' ('+c.variance.toFixed(1)+'%)'),groups=uniq(valid.map(o=>o.g)),hues=uniq(valid.map(o=>o.h)),traces=[];
  for(const g of groups)for(const h of hues){
   const ids=valid.map((o,i)=>o.g===g&&o.h===h?i:-1).filter(i=>i>=0);if(!ids.length)continue;
