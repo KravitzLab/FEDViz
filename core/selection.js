@@ -129,16 +129,31 @@ function sliceFile(f,calculate=true){
  out.alignedStart=first;out.observedStart=first;out.alignedEnd=last;
  sliceSourceRows.set(out,f.rows);entry.preview=out;}out.meta=f.meta;out.status=f.status;out.name=f.name; if(calculate){if(entry.metrics){perfCounts.metricHits++;out.m=entry.metrics.m;out.windows=entry.metrics.windows;out.prExp=entry.metrics.prExp}else{const t=performance.now();calc(out);perfCounts.metricMs+=performance.now()-t;perfCounts.metricMisses++;entry.metrics={m:out.m,windows:out.windows,prExp:out.prExp}}}return out;
 }
+// Eligibility uses the selected time/trial window before incomplete-block trimming.
+// Metric exposure and retained rows still reflect the actual trimmed analysis.
+function preBlockWindow(f){
+ const p=profile(f),{start,end}=alignedBounds(f);
+ let first=Math.max(p.first,start),last=Math.min(p.last,end);
+ if(modeTime()){if(slice.timeEdge==='First')last=Math.min(last,start+slice.timeN*3600000);else first=Math.max(first,end-slice.timeN*3600000)}
+ if(modeTrials(f)){
+  const choices=alignedRows(f).filter(choice);
+  if(choices.length>slice.trialN){
+   if(slice.trialEdge==='Last')first=Math.max(first,choices[choices.length-slice.trialN].t);
+   else last=Math.min(last,choices[slice.trialN].t);
+  }
+ }
+ return {minutes:(last-first)/60000,trials:rawSliceRows(f).filter(choice).length};
+}
 function meetsWindow(f,checkLength=false){
  const p=profile(f),{start,end}=alignedBounds(f);
  if(syncActive()&&(!finite(start)||!finite(end)||end<start||p.last<start||p.first>end))return false;
- if(modeTime()&&finite(slice.timeMin)&&slice.timeMin>0){const selected=sliceFile(f,false),minutes=(selected.alignedEnd-selected.observedStart)/60000;if(!finite(minutes)||minutes+1e-8<60*slice.timeMin)return false;}
- if(modeTrials(f)&&finite(slice.trialMin)&&slice.trialMin>0&&profile(qcSlice(f)).trials<slice.trialMin)return false;
- if(!slice.requireFull&&!checkLength)return true;
- if(syncActive()&&(p.first>start||p.last<end))return false;
- if(slice.mode==='All data')return true;
- const retained=qcSlice(f),trials=modeTrials(f)?profile(retained).trials:p.trials;let minutes=(end-start)/60000;if(blockTrimEnabled(f)){const raw=rawSliceRows(f),r=retained.rows;if(!r.length)minutes=0;else{let lo=modeTime()&&slice.timeEdge==='Last'?Math.max(start,end-slice.timeN*3600000):start,hi=modeTime()&&slice.timeEdge==='First'?Math.min(end,start+slice.timeN*3600000):end;if(r[0]!==raw[0])lo=r[0].t;if(r.at(-1)!==raw.at(-1))hi=r.at(-1).t;minutes=(hi-lo)/60000}}
- return (!modeTrials(f)||trials>=(finite(slice.trialMin)?slice.trialMin:slice.trialN))&&(!modeTime()||(finite(minutes)&&minutes>=60*(finite(slice.timeMin)?slice.timeMin:slice.timeN)));
+ if(!modeTime()&&!modeTrials(f))return !(slice.requireFull&&syncActive()&&(p.first>start||p.last<end));
+ if(slice.requireFull&&syncActive()&&(p.first>start||p.last<end))return false;
+ const w=preBlockWindow(f),strict=slice.requireFull||checkLength;
+ const minHours=finite(slice.timeMin)?slice.timeMin:(strict?slice.timeN:0),minTrials=finite(slice.trialMin)?slice.trialMin:(strict?slice.trialN:0);
+ if(modeTime()&&minHours>0&&(!finite(w.minutes)||w.minutes+1e-8<60*minHours))return false;
+ if(modeTrials(f)&&minTrials>0&&w.trials<minTrials)return false;
+ return true;
 }
 
 // BEAM source files stay intact for Key, QC and session persistence.
@@ -317,7 +332,7 @@ function slicer(){
     </div>
     ${shortAlignment.many?`<p class="circadian-duration-warning" role="status" style="margin:8px 0 0">${esc(alignmentWarning)}</p>`:''}
    </fieldset>
-   ${selectedFiles().some(f=>isBandit(f)||isPR1(f))?`<fieldset class="selection-card selection-block-options"><legend>Partial blocks / runs <span class="meal-warning-help" role="button" aria-haspopup="dialog" style="font-size:11px;cursor:help;color:var(--mute)" tabindex="0" title="Bandit: a complete block starts at a reward-side switch (or a known block start) and ends at the next block boundary. PR1: a complete run starts at zero and ends at a counter reset. These options remove partial blocks or runs at the edges of your selected data window, not entire recordings. Leave both unchecked to retain incomplete blocks." aria-label="Bandit: a complete block starts at a reward-side switch (or a known block start) and ends at the next block boundary. PR1: a complete run starts at zero and ends at a counter reset. These options remove partial blocks or runs at the edges of your selected data window, not entire recordings. Leave both unchecked to retain incomplete blocks.">?</span></legend><div class="selection-block-checks"><label class="selection-option"><input type="checkbox" id="omitInitialBlock" ${slice.omitInitialBlock?'checked':''}> Remove incomplete block at start</label><label class="selection-option"><input type="checkbox" id="omitFinalBlock" ${slice.omitFinalBlock?'checked':''}> Remove incomplete block at end</label></div><p class="selection-notes" id="blockTrimNote"></p></fieldset>`:''}
+   ${selectedFiles().some(f=>isBandit(f)||isPR1(f))?`<fieldset class="selection-card selection-block-options"><legend>Partial blocks / runs <span class="meal-warning-help" role="button" aria-haspopup="dialog" style="font-size:11px;cursor:help;color:var(--mute)" tabindex="0" title="Bandit: a complete block starts at a reward-side switch (or a known block start) and ends at the next block boundary. PR1: a complete run starts at zero and ends at a counter reset. These options remove partial blocks or runs after hours and trials eligibility is checked. Recordings with no usable data remaining cannot be analyzed. Leave both unchecked to retain incomplete blocks." aria-label="Bandit: a complete block starts at a reward-side switch (or a known block start) and ends at the next block boundary. PR1: a complete run starts at zero and ends at a counter reset. These options remove partial blocks or runs at the edges of your selected data window, not entire recordings. Leave both unchecked to retain incomplete blocks.">?</span></legend><div class="selection-block-checks"><label class="selection-option"><input type="checkbox" id="omitInitialBlock" ${slice.omitInitialBlock?'checked':''}> Remove incomplete block at start</label><label class="selection-option"><input type="checkbox" id="omitFinalBlock" ${slice.omitFinalBlock?'checked':''}> Remove incomplete block at end</label></div><p class="selection-notes" id="blockTrimNote"></p></fieldset>`:''}
 </aside>
 <div class="selection-filter-main">
 <div class="selection-preview selection-result selection-main-summary" role="status"><div><div class="selection-summary-heading"><strong id="sliceCounts"></strong><button type="button" id="selectionReset">Reset all filters</button></div><span id="sliceAverage"></span></div><progress id="sliceRetention" max="1" value="0" aria-label="Fraction of recordings retained"></progress></div>
@@ -351,16 +366,16 @@ function slicer(){
   const retained=eligible.map(f=>{
    const selected=sliceFile(f,false),p=profile(selected);
    const minutes=finite(selected.observedStart)&&finite(selected.alignedEnd)?(selected.alignedEnd-selected.observedStart)/60000:p.minutes;
-   return {f,...p,minutes,hasData:p.trials>0||((isBeam(f)||isFreeFeed(f)||isFR1(f)||isPR1(f))&&selected.rows.length>0)};
+   return {f,...p,minutes,windowMinutes:preBlockWindow(f).minutes,hasData:p.trials>0||((isBeam(f)||isFreeFeed(f)||isFR1(f)||isPR1(f))&&selected.rows.length>0)};
   }).filter(p=>p.hasData);
   $('sliceCounts').textContent=retained.length+' of '+fs.length+(beam?' mice included':' recordings included');$('sliceRetention').value=fs.length?retained.length/fs.length:0;
   const durations=retained.map(p=>p.minutes).filter(finite);
-  const averageMinutes=mean(durations);
+  const averageMinutes=mean(retained.map(p=>p.windowMinutes).filter(finite));
   const duration=durations.length?(averageMinutes<60?averageMinutes.toFixed(1)+' min':(averageMinutes/60).toFixed(1)+' h'):'';
   $('sliceAverage').textContent=retained.length
    ? (beam?'Average per mouse: ':'Average per recording: ')+((freeFeedOnly()||beamOnly())?duration:Math.round(mean(retained.map(p=>p.trials)))+' trials'+(duration?' · '+duration:''))
    : '';
-  if($('blockTrimNote')){const eligibleBlocks=fs.filter(f=>isBandit(f)||isPR1(f)),changed=eligibleBlocks.filter(f=>sliceRows(f).length<rawSliceRows(f).length).length,missing=eligibleBlocks.filter(f=>!f.rows.some(r=>finite(r.bpc))).length;$('blockTrimNote').textContent=(!slice.omitInitialBlock&&!slice.omitFinalBlock?'':changed+' recordings trimmed at the selected window edges.')+(missing?' '+missing+' recordings lack block counters and are left unchanged.':'')+(eligibleBlocks.some(isPR1)?' PR1 demand fits require completed runs.':'')}
+  if($('blockTrimNote')){const eligibleBlocks=fs.filter(f=>isBandit(f)||isPR1(f)),changed=eligibleBlocks.filter(f=>sliceRows(f).length<rawSliceRows(f).length).length,missing=eligibleBlocks.filter(f=>!f.rows.some(r=>finite(r.bpc))).length;$('blockTrimNote').textContent=(!slice.omitInitialBlock&&!slice.omitFinalBlock?'':changed+' recordings trimmed after hours/trials eligibility was checked.')+(missing?' '+missing+' recordings lack block counters and are left unchanged.':'')+(eligibleBlocks.some(isPR1)?' PR1 demand fits require completed runs.':'')}
   if(beam&&retained.length){const coverage=retained.map(o=>beamCoverage(sliceRows(o.f)));$('sliceAverage').textContent+=' · '+mean(coverage.map(c=>c.observed)).toFixed(1)+' h estimated observed';}
   const notes=[],qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[(slice.timeMin??0)+'–'+slice.timeN+' hours']:[]),...(modeTrials()?[(slice.trialMin??0)+'–'+slice.trialN+' trials']:[])];
   let shortCount=0,noStart=0,otherWindow=0;
