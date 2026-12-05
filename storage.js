@@ -297,17 +297,17 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    const message=document.createElement('p');message.textContent=canOverwrite?'Overwrite '+name+' or save a copy with a new name?':'Save a new copy of '+name+' (original location unavailable for overwrite).';
    const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
    for(const [label,value] of [['Cancel','cancel'],['Rename','rename'],...(canOverwrite?[['Overwrite','overwrite']]:[])]){
-    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>dialog.close(value);actions.append(b);
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{if(value==='overwrite'){dialog.replaceChildren();const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Saving '+name+'…';dialog.append(status);resolve({choice:value,dialog,status});}else dialog.close(value)};actions.append(b);
    }
-   dialog.append(title,message,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{const result=dialog.returnValue||'cancel';dialog.remove();resolve(result)},{once:true});dialog.showModal();actions.firstElementChild.focus();
+   dialog.append(title,message,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{const result=dialog.returnValue||'cancel';dialog.remove();resolve({choice:result})},{once:true});dialog.addEventListener('cancel',e=>{if(!actions.isConnected)e.preventDefault()});dialog.showModal();actions.firstElementChild.focus();
   });
  }
  async function saveRecentSession(blob,suggested){
-  let origin=lastDatasetSessionOrigin,name='',overwrite=false;
+  let origin=lastDatasetSessionOrigin,name='',overwrite=false,progress=null;
   if(lastDatasetSessionName){
    // Older cached sessions lack origin metadata. Offer overwrite only when the name has one unambiguous local match.
    if(!origin){const matches=[];if((await sessionCacheEntries()).some(e=>e.name===lastDatasetSessionName))matches.push({location:'browser'});if(sessionFolder&&await folderPermission())try{await sessionFolder.getFileHandle(lastDatasetSessionName);matches.push({location:'folder',folder:sessionFolder})}catch{}if(matches.length===1)origin=matches[0]}
-   const choice=await sessionSaveChoice(lastDatasetSessionName,!!origin);if(choice==='cancel')return;
+   const decision=await sessionSaveChoice(lastDatasetSessionName,!!origin),choice=decision.choice;if(choice==='cancel')return;progress=decision.dialog?decision:null;
    if(choice==='overwrite'){name=lastDatasetSessionName;overwrite=true}
   }
   if(!overwrite){
@@ -315,6 +315,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
    origin=sessionFolder?{location:'folder',folder:sessionFolder}:{location:'browser'};
   }
+  try{
   if(origin.location==='folder'){
    const folder=origin.folder,options={mode:'readwrite'};if(!folder||!(await folder.queryPermission(options)==='granted'||await folder.requestPermission(options)==='granted'))throw Error('Folder access denied.');
    let exists=false;try{await folder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}
@@ -328,6 +329,8 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size,count:files.length},sessionPrefix+name));
   }
   await rememberDataset(name,blob.size,origin);sessionStatus('');await refreshRecentSessions();
+  if(progress){progress.status.textContent='Saved '+name;progress.dialog.classList.add('session-save-success');await new Promise(resolve=>setTimeout(resolve,1000));}
+  }finally{if(progress?.dialog.open)progress.dialog.close();}
  }
  function initRecentSessions(){
   if(!$('recentSessions'))return;
