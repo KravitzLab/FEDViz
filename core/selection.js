@@ -133,11 +133,12 @@ function meetsWindow(f,checkLength=false){
  const p=profile(f),{start,end}=alignedBounds(f);
  if(syncActive()&&(!finite(start)||!finite(end)||end<start||p.last<start||p.first>end))return false;
  if(modeTime()&&finite(slice.timeMin)&&slice.timeMin>0){const selected=sliceFile(f,false),minutes=(selected.alignedEnd-selected.observedStart)/60000;if(!finite(minutes)||minutes+1e-8<60*slice.timeMin)return false;}
+ if(modeTrials(f)&&finite(slice.trialMin)&&slice.trialMin>0&&profile(qcSlice(f)).trials<slice.trialMin)return false;
  if(!slice.requireFull&&!checkLength)return true;
  if(syncActive()&&(p.first>start||p.last<end))return false;
  if(slice.mode==='All data')return true;
  const retained=qcSlice(f),trials=modeTrials(f)?profile(retained).trials:p.trials;let minutes=(end-start)/60000;if(blockTrimEnabled(f)){const raw=rawSliceRows(f),r=retained.rows;if(!r.length)minutes=0;else{let lo=modeTime()&&slice.timeEdge==='Last'?Math.max(start,end-slice.timeN*3600000):start,hi=modeTime()&&slice.timeEdge==='First'?Math.min(end,start+slice.timeN*3600000):end;if(r[0]!==raw[0])lo=r[0].t;if(r.at(-1)!==raw.at(-1))hi=r.at(-1).t;minutes=(hi-lo)/60000}}
- return (!modeTrials(f)||trials>=slice.trialN)&&(!modeTime()||(finite(minutes)&&minutes>=60*(finite(slice.timeMin)?slice.timeMin:slice.timeN)));
+ return (!modeTrials(f)||trials>=(finite(slice.trialMin)?slice.trialMin:slice.trialN))&&(!modeTime()||(finite(minutes)&&minutes>=60*(finite(slice.timeMin)?slice.timeMin:slice.timeN)));
 }
 
 // BEAM source files stay intact for Key, QC and session persistence.
@@ -288,7 +289,8 @@ function slicer(){
  const nt=maximum(all.map(p=>p.trials),1),hours=maximum(all.map(p=>p.minutes/60),0.01);
  const trialMax=Math.max(300,slice.trialN??300,25*Math.ceil(nt/25)),hourMax=Math.max(36,slice.timeN??36,12*Math.ceil(hours/12));
  if(modeTime()&&!finite(slice.timeMin))slice.timeMin=slice.requireFull?slice.timeN:0;
- if(modeTime()&&!modeTrials())slice.requireFull=false;
+ if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=slice.requireFull?slice.trialN:0;
+ if(modeTime()||modeTrials())slice.requireFull=false;
  const firsts=all.map(p=>p.first).filter(finite),shortAlignment=shortAlignmentSummary(beam?candidates:selectedFiles());
  const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Leave alignment off to avoid data loss.';
  const hoursOnly=freeFeedOnly()||beamOnly();
@@ -323,10 +325,9 @@ function slicer(){
     <legend>Analyze data:</legend>
     <div class="selection-window-grid"><div class="selection-window-controls"><div class="selection-window"><div class="edge-options" style="max-width:360px">${options}</div>
      <div id="windowUnits" class="edge-options" style="max-width:240px" ${hoursOnly?'hidden':''}><label><input type="radio" name="windowUnit" value="time" ${windowUnit==='time'?'checked':''}> Hours</label><label><input type="radio" name="windowUnit" value="trial" ${windowUnit==='trial'?'checked':''}> Trials</label></div>
-     <div class="selection-cutoff-sliders"><div id="hoursRange" class="hours-range"><div class="hours-range-label"><span>Min hours <output id="timeMinValue"></output></span><span>Max hours <output id="timeNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="timeMin" min="0" max="${hourMax}" step="1" value="${slice.timeMin??0}" aria-label="Minimum hours"><input type="range" id="timeN" min="0" max="${hourMax}" step="1" value="${slice.timeN??36}" aria-label="Maximum hours"></div></div>${rangeControl('trialN','Trials to analyze',25,trialMax,slice.trialN??300,25)}</div>
+     <div class="selection-cutoff-sliders"><div id="hoursRange" class="hours-range"><div class="hours-range-label"><span>Min hours <output id="timeMinValue"></output></span><span>Max hours <output id="timeNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="timeMin" min="0" max="${hourMax}" step="1" value="${slice.timeMin??0}" aria-label="Minimum hours"><input type="range" id="timeN" min="0" max="${hourMax}" step="1" value="${slice.timeN??36}" aria-label="Maximum hours"></div></div><div id="trialsRange" class="hours-range"><div class="hours-range-label"><span>Min trials <output id="trialMinValue"></output></span><span>Max trials <output id="trialNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="trialMin" min="0" max="${trialMax}" step="1" value="${slice.trialMin??0}" aria-label="Minimum trials"><input type="range" id="trialN" min="0" max="${trialMax}" step="1" value="${slice.trialN??300}" aria-label="Maximum trials"></div></div></div>
      <p id="legacyWindowNote" class="selection-notes" hidden>Saved combined hours and trials filter is active. Select a window or unit to replace it with a single limit.</p>
     </div>
-    <label id="includeShortLabel" class="selection-option" style="margin-top:12px"><input type="checkbox" id="includeShort" ${!slice.requireFull?'checked':''}> Include incomplete recordings</label>
     <p id="shortCount" class="selection-notes" role="status"></p></div><div class="selection-duration-preview"><div id="selectionDurationHistogram"></div></div></div>
    </fieldset>
    <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small></section>
@@ -338,15 +339,14 @@ function slicer(){
   $('sliceSync').checked=aligned;
   $('syncMinute').disabled=!aligned||!firsts.length;
   $('syncMinuteValue').textContent=clockLabel(slice.syncMinute);$('syncDirection').textContent=syncEnd()?'End time':'Start time';
-  const trialSlider=$('trialN');trialSlider.disabled=!modeTrials();trialSlider.closest('.range-control').hidden=!modeTrials();trialSlider.dir=slice.trialEdge==='Last'?'rtl':'ltr';
+  $('trialsRange').hidden=!modeTrials();$('trialMin').disabled=$('trialN').disabled=!modeTrials();
   $('windowUnits').hidden=hoursOnly||!windowEdge;
   $('legacyWindowNote').hidden=slice.mode!=='Both';
   document.querySelectorAll('[name=windowEdge]').forEach(el=>el.checked=el.value===windowEdge);
   document.querySelectorAll('[name=windowUnit]').forEach(el=>el.checked=el.value===windowUnit);
   $('hoursRange').hidden=!modeTime();$('timeMin').disabled=$('timeN').disabled=!modeTime();
-  $('includeShortLabel').hidden=!modeTrials();$('includeShort').disabled=!modeTrials();$('includeShort').checked=!slice.requireFull;
   if(modeTrials()&&slice.trialN===null)slice.trialN=trialMax;if(modeTime()&&slice.timeN===null)slice.timeN=hourMax;
-  updateHoursRange();
+  updateLimitRange('time','hoursRange');updateLimitRange('trial','trialsRange');
   const windowEligible=fs.filter(f=>meetsWindow(f)),eligible=windowEligible.filter(f=>!excludedFile(f));
   const retained=eligible.map(f=>{
    const selected=sliceFile(f,false),p=profile(selected);
@@ -362,7 +362,7 @@ function slicer(){
    : '';
   if($('blockTrimNote')){const eligibleBlocks=fs.filter(f=>isBandit(f)||isPR1(f)),changed=eligibleBlocks.filter(f=>sliceRows(f).length<rawSliceRows(f).length).length,missing=eligibleBlocks.filter(f=>!f.rows.some(r=>finite(r.bpc))).length;$('blockTrimNote').textContent=(!slice.omitInitialBlock&&!slice.omitFinalBlock?'':changed+' recordings trimmed at the selected window edges.')+(missing?' '+missing+' recordings lack block counters and are left unchanged.':'')+(eligibleBlocks.some(isPR1)?' PR1 demand fits require completed runs.':'')}
   if(beam&&retained.length){const coverage=retained.map(o=>beamCoverage(sliceRows(o.f)));$('sliceAverage').textContent+=' · '+mean(coverage.map(c=>c.observed)).toFixed(1)+' h estimated observed';}
-  const notes=[],qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[(slice.timeMin??0)+'–'+slice.timeN+' hours']:[]),...(modeTrials()?[slice.trialN+' trials']:[])];
+  const notes=[],qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[(slice.timeMin??0)+'–'+slice.timeN+' hours']:[]),...(modeTrials()?[(slice.trialMin??0)+'–'+slice.trialN+' trials']:[])];
   let shortCount=0,noStart=0,otherWindow=0;
   for(const f of fs){
    const p=profile(f),{start,end}=alignedBounds(f),anchor=syncEnd(f)?end:start;
@@ -393,31 +393,33 @@ function slicer(){
  }
  $('selectionReset').onclick=()=>{Object.assign(slice,sliceDefaults,{syncManual:!beam,syncMode:beam?'ClockTime':'None',syncMinute:1080,syncDay:null,mode:'All data',trialEdge:null,timeEdge:null,omitInitialBlock:false,omitFinalBlock:false,requireFull:false});savePreferences();slicer()};
 
- function applyWindow(){slice.timeEdge=windowEdge&&windowUnit==='time'?windowEdge:null;slice.trialEdge=windowEdge&&windowUnit==='trial'?windowEdge:null;slice.mode=!windowEdge?'All data':windowUnit==='time'?'Time':'Trials';if(windowUnit==='time'&&slice.timeN==null)slice.timeN=36;if(modeTime()){if(!finite(slice.timeMin))slice.timeMin=0;if(!modeTrials())slice.requireFull=false;}if(windowUnit==='trial'&&slice.trialN==null)slice.trialN=300;savePreferences();refresh()}
+ function applyWindow(){slice.timeEdge=windowEdge&&windowUnit==='time'?windowEdge:null;slice.trialEdge=windowEdge&&windowUnit==='trial'?windowEdge:null;slice.mode=!windowEdge?'All data':windowUnit==='time'?'Time':'Trials';if(windowUnit==='time'&&slice.timeN==null)slice.timeN=36;if(modeTime()){if(!finite(slice.timeMin))slice.timeMin=0;if(!modeTrials())slice.requireFull=false;}if(windowUnit==='trial'&&slice.trialN==null)slice.trialN=300;if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=0;slice.requireFull=false;savePreferences();refresh()}
  document.querySelectorAll('[name=windowEdge]').forEach(el=>el.onchange=()=>{windowEdge=el.value;applyWindow()});
  document.querySelectorAll('[name=windowUnit]').forEach(el=>el.onchange=()=>{windowUnit=el.value;applyWindow()});
  $('sliceSync').onchange=e=>{if(e.target.checked&&shortAlignment.many&&!confirm(alignmentWarning+'\n\nAlign anyway?')){e.target.checked=false;return}slice.syncManual=true;slice.syncMode=e.target.checked?'ClockTime':'None';if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;savePreferences();refresh()};
  $('syncMinute').oninput=e=>{slice.syncManual=true;slice.syncMinute=+e.target.value;$('syncMinuteValue').textContent=clockLabel(slice.syncMinute)};
  $('syncMinute').onchange=refresh;
- $('includeShort').onchange=e=>{slice.requireFull=!e.target.checked;refresh()};
  for(const k of ['omitInitialBlock','omitFinalBlock'])if($(k))$(k).onchange=()=>{slice[k]=$(k).checked;savePreferences();refresh()};
- function updateHoursRange(){
-  const lo=Math.max(0,Math.min(slice.timeMin??0,slice.timeN??36)),hi=Math.max(1,slice.timeN??36),max=Number($('timeN').max);
-  $('timeMin').value=lo;$('timeN').value=hi;$('timeMinValue').textContent=lo;$('timeNValue').textContent=hi;
-  $('hoursRange').style.setProperty('--hours-lo',100*lo/max+'%');$('hoursRange').style.setProperty('--hours-hi',100*hi/max+'%');
-  $('timeMin').style.zIndex=lo===hi&&hi===max?'3':'2';$('timeN').style.zIndex=lo===hi&&hi===max?'2':'3';
+ function updateLimitRange(unit,root){
+  const minId=unit+'Min',maxId=unit+'N',hi=Math.max(1,slice[maxId]??(unit==='time'?36:300)),lo=Math.max(0,Math.min(slice[minId]??0,hi)),max=Number($(maxId).max);
+  $(minId).value=lo;$(maxId).value=hi;$(minId+'Value').textContent=lo;$(maxId+'Value').textContent=hi;
+  $(root).style.setProperty('--hours-lo',100*lo/max+'%');$(root).style.setProperty('--hours-hi',100*hi/max+'%');
+  $(minId).style.zIndex=lo===hi&&hi===max?'3':'2';$(maxId).style.zIndex=lo===hi&&hi===max?'2':'3';
  }
  let previewTimer;
  const schedulePreview=()=>{clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if($('sliceCounts')&&view==='Data Selection'&&page===1)refresh()},180)};
- for(const id of ['timeMin','timeN','trialN']){
-  $(id).oninput=e=>{const value=+e.target.value;if(id==='timeMin')slice.timeMin=Math.min(value,slice.timeN??36);else if(id==='timeN')slice.timeN=Math.max(1,value,slice.timeMin??0);else{slice.trialN=value;$('trialNValue').textContent=value}if(id!=='trialN')updateHoursRange();schedulePreview()};
-  $(id).onchange=()=>{clearTimeout(previewTimer);savePreferences();refresh()};
+ for(const [unit,root] of [['time','hoursRange'],['trial','trialsRange']]){
+  const minId=unit+'Min',maxId=unit+'N',fallback=unit==='time'?36:300;
+  for(const id of [minId,maxId]){
+   $(id).oninput=e=>{const value=+e.target.value;if(id===minId)slice[minId]=Math.min(value,slice[maxId]??fallback);else slice[maxId]=Math.max(1,value,slice[minId]??0);updateLimitRange(unit,root);schedulePreview()};
+   $(id).onchange=()=>{clearTimeout(previewTimer);savePreferences();refresh()};
+  }
+  $(root).querySelector('.hours-range-track').addEventListener('pointerdown',e=>{
+   if(e.target.matches('input'))return;
+   const r=e.currentTarget.getBoundingClientRect(),max=+$(maxId).max,value=Math.max(0,Math.min(max,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*max)));
+   const id=Math.abs(value-(slice[minId]??0))<Math.abs(value-(slice[maxId]??fallback))?minId:maxId;const el=$(id);el.focus();el.value=value;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'));
+  });
  }
- $('hoursRange').querySelector('.hours-range-track').addEventListener('pointerdown',e=>{
-  if(e.target.matches('input'))return;
-  const r=e.currentTarget.getBoundingClientRect(),max=+$('timeN').max,value=Math.max(0,Math.min(max,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*max)));
-  const id=Math.abs(value-(slice.timeMin??0))<Math.abs(value-(slice.timeN??36))?'timeMin':'timeN';const el=$(id);el.focus();el.value=value;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'));
- });
 
  refresh();
 }

@@ -9,6 +9,7 @@ function runScientificValidation(){
  };
  try{
   Object.assign(slice,sliceDefaults,{syncMode:'None',omitInitialBlock:false,omitFinalBlock:false});Object.assign(qc,qcDefaults);mealGap=60;mealMinimum=2;
+  test('Minimum and maximum trials retain shorter eligible recordings',[true,false],()=>{const old={...slice};try{Object.assign(slice,sliceDefaults,{syncMode:'None',mode:'Trials',trialEdge:'First',trialN:10,trialMin:2,requireFull:false});const f=rec([row(0,'Left'),row(1,'Right'),row(2,'Left')]);const yes=meetsWindow(f);slice.trialMin=4;return [yes,meetsWindow(f)]}finally{Object.assign(slice,old)}});
   test('Minimum and maximum hours retain shorter eligible recordings',[true,false],()=>{const old={...slice};try{Object.assign(slice,sliceDefaults,{syncMode:'None',mode:'Time',timeEdge:'First',timeN:48,timeMin:12,requireFull:false});const f=rec([row(0),row(24)]);const yes=meetsWindow(f);slice.timeMin=30;return [yes,meetsWindow(f)]}finally{Object.assign(slice,old)}});
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
   test('Group-adjusted Discovery applies its minimum after dropping singleton groups',[0,4,true,20],()=>{
