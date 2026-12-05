@@ -323,7 +323,7 @@ function slicer(){
     <legend>Analyze data:</legend>
     <div class="selection-window-grid"><div class="selection-window-controls"><div class="selection-window"><div class="edge-options" style="max-width:360px">${options}</div>
      <div id="windowUnits" class="edge-options" style="max-width:240px" ${hoursOnly?'hidden':''}><label><input type="radio" name="windowUnit" value="time" ${windowUnit==='time'?'checked':''}> Hours</label><label><input type="radio" name="windowUnit" value="trial" ${windowUnit==='trial'?'checked':''}> Trials</label></div>
-     <div class="selection-cutoff-sliders">${rangeControl('timeMin','Min hours',0,hourMax,slice.timeMin??0,1)}${rangeControl('timeN','Max hours',1,hourMax,slice.timeN??36,1)}${rangeControl('trialN','Trials to analyze',25,trialMax,slice.trialN??300,25)}</div>
+     <div class="selection-cutoff-sliders"><div id="hoursRange" class="hours-range"><div class="hours-range-label"><span>Min hours <output id="timeMinValue"></output></span><span>Max hours <output id="timeNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="timeMin" min="0" max="${hourMax}" step="1" value="${slice.timeMin??0}" aria-label="Minimum hours"><input type="range" id="timeN" min="0" max="${hourMax}" step="1" value="${slice.timeN??36}" aria-label="Maximum hours"></div></div>${rangeControl('trialN','Trials to analyze',25,trialMax,slice.trialN??300,25)}</div>
      <p id="legacyWindowNote" class="selection-notes" hidden>Saved combined hours and trials filter is active. Select a window or unit to replace it with a single limit.</p>
     </div>
     <label id="includeShortLabel" class="selection-option" style="margin-top:12px"><input type="checkbox" id="includeShort" ${!slice.requireFull?'checked':''}> Include incomplete recordings</label>
@@ -338,19 +338,15 @@ function slicer(){
   $('sliceSync').checked=aligned;
   $('syncMinute').disabled=!aligned||!firsts.length;
   $('syncMinuteValue').textContent=clockLabel(slice.syncMinute);$('syncDirection').textContent=syncEnd()?'End time':'Start time';
-  for(const k of ['trial','time']){
-    const off=k==='trial'?!modeTrials():!modeTime();
-    const slider=$(k+'N');slider.disabled=off;slider.closest('.range-control').hidden=off;slider.dir=slice[k+'Edge']==='Last'?'rtl':'ltr';
-
-  }
+  const trialSlider=$('trialN');trialSlider.disabled=!modeTrials();trialSlider.closest('.range-control').hidden=!modeTrials();trialSlider.dir=slice.trialEdge==='Last'?'rtl':'ltr';
   $('windowUnits').hidden=hoursOnly||!windowEdge;
   $('legacyWindowNote').hidden=slice.mode!=='Both';
   document.querySelectorAll('[name=windowEdge]').forEach(el=>el.checked=el.value===windowEdge);
   document.querySelectorAll('[name=windowUnit]').forEach(el=>el.checked=el.value===windowUnit);
-  $('timeMin').closest('.range-control').hidden=!modeTime();$('timeMin').disabled=!modeTime();
-  $('includeShortLabel').hidden=modeTime()&&!modeTrials();$('includeShort').disabled=!modeTrials()&&!modeTime()&&!aligned;
-  $('timeMin').max=slice.timeN; $('timeMin').value=slice.timeMin??0;$('timeMinValue').textContent=slice.timeMin??0;$('timeN').min=Math.max(1,slice.timeMin??0);
+  $('hoursRange').hidden=!modeTime();$('timeMin').disabled=$('timeN').disabled=!modeTime();
+  $('includeShortLabel').hidden=!modeTrials();$('includeShort').disabled=!modeTrials();$('includeShort').checked=!slice.requireFull;
   if(modeTrials()&&slice.trialN===null)slice.trialN=trialMax;if(modeTime()&&slice.timeN===null)slice.timeN=hourMax;
+  updateHoursRange();
   const windowEligible=fs.filter(f=>meetsWindow(f)),eligible=windowEligible.filter(f=>!excludedFile(f));
   const retained=eligible.map(f=>{
    const selected=sliceFile(f,false),p=profile(selected);
@@ -405,12 +401,24 @@ function slicer(){
  $('syncMinute').onchange=refresh;
  $('includeShort').onchange=e=>{slice.requireFull=!e.target.checked;refresh()};
  for(const k of ['omitInitialBlock','omitFinalBlock'])if($(k))$(k).onchange=()=>{slice[k]=$(k).checked;savePreferences();refresh()};
- $('timeMin').oninput=e=>{slice.timeMin=+e.target.value;$('timeMinValue').textContent=slice.timeMin};$('timeMin').onchange=()=>{savePreferences();refresh()};
- let previewTimer;for(const k of ['trial','time']){
-   $(k+'N').onchange=()=>{clearTimeout(previewTimer);savePreferences();refresh()};
-   $(k+'N').oninput=e=>{slice[k+'N']=+e.target.value;if(k==='time'&&slice.timeMin>slice.timeN)slice.timeMin=slice.timeN;$(k+'NValue').textContent=e.target.value;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if($('sliceCounts')&&view==='Data Selection'&&page===1)refresh()},180)};
-
+ function updateHoursRange(){
+  const lo=Math.max(0,Math.min(slice.timeMin??0,slice.timeN??36)),hi=Math.max(1,slice.timeN??36),max=Number($('timeN').max);
+  $('timeMin').value=lo;$('timeN').value=hi;$('timeMinValue').textContent=lo;$('timeNValue').textContent=hi;
+  $('hoursRange').style.setProperty('--hours-lo',100*lo/max+'%');$('hoursRange').style.setProperty('--hours-hi',100*hi/max+'%');
+  $('timeMin').style.zIndex=lo===hi&&hi===max?'3':'2';$('timeN').style.zIndex=lo===hi&&hi===max?'2':'3';
  }
+ let previewTimer;
+ const schedulePreview=()=>{clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if($('sliceCounts')&&view==='Data Selection'&&page===1)refresh()},180)};
+ for(const id of ['timeMin','timeN','trialN']){
+  $(id).oninput=e=>{const value=+e.target.value;if(id==='timeMin')slice.timeMin=Math.min(value,slice.timeN??36);else if(id==='timeN')slice.timeN=Math.max(1,value,slice.timeMin??0);else{slice.trialN=value;$('trialNValue').textContent=value}if(id!=='trialN')updateHoursRange();schedulePreview()};
+  $(id).onchange=()=>{clearTimeout(previewTimer);savePreferences();refresh()};
+ }
+ $('hoursRange').querySelector('.hours-range-track').addEventListener('pointerdown',e=>{
+  if(e.target.matches('input'))return;
+  const r=e.currentTarget.getBoundingClientRect(),max=+$('timeN').max,value=Math.max(0,Math.min(max,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*max)));
+  const id=Math.abs(value-(slice.timeMin??0))<Math.abs(value-(slice.timeN??36))?'timeMin':'timeN';const el=$(id);el.focus();el.value=value;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'));
+ });
+
  refresh();
 }
 function updateSummary(){const el=$('summary');if(view==='Quality Control'){const detail=qcReport(),scoped=selectedFiles(),excluded=scoped.filter(excludedFile).length,passed=scoped.length>0&&excluded===0&&scoped.every(f=>investigationWarnings(f).length===0);el.innerHTML='<h3 style="margin:0">'+excluded+' of '+scoped.length+' recordings excluded'+(passed?' <span class="qc-all-passed">- all files passed QC</span>':'')+'</h3>'+(detail?'<span class="qc-reasons">'+detail+'</span>':'')}else el.textContent=active().length+' of '+selectedFiles().length+' recordings included'}
