@@ -379,20 +379,28 @@ function slicer(){
   if(beam&&retained.length){const coverage=retained.map(o=>beamCoverage(sliceRows(o.f)));$('sliceAverage').textContent+=' · '+mean(coverage.map(c=>c.observed)).toFixed(1)+' h estimated observed';}
   const notes=[],qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[(slice.timeMin??0)+'–'+slice.timeN+' hours']:[]),...(modeTrials()?[(slice.trialMin??0)+'–'+slice.trialN+' trials']:[])];
   let shortCount=0,noStart=0,otherWindow=0;
+  const excludedNames={short:[],alignment:[],window:[]};
   for(const f of fs){
    const p=profile(f),{start,end}=alignedBounds(f),anchor=syncEnd(f)?end:start;
    // Check the actual alignment point independently of window length and block trimming.
-   if(aligned&&(!finite(anchor)||!finite(p.first)||!finite(p.last)||anchor<p.first||anchor>p.last)){noStart++;continue}
+   if(aligned&&(!finite(anchor)||!finite(p.first)||!finite(p.last)||anchor<p.first||anchor>p.last)){noStart++;excludedNames.alignment.push(f.name);continue}
    if(meetsWindow(f,true))continue;
-   if(limits.length)shortCount++;
-   else otherWindow++;
+   if(limits.length){shortCount++;excludedNames.short.push(f.name)}
+   else{otherWindow++;excludedNames.window.push(f.name)}
   }
   if(shortCount)notes.push(shortCount+' '+(shortCount===1?'recording has':'recordings have')+' less usable data than requested ('+limits.join(', ')+')');
   if(noStart)notes.push(noStart+' '+(noStart===1?'recording does':'recordings do')+' not span the selected alignment time');
   if(otherWindow)notes.push(otherWindow+' '+(otherWindow===1?'recording does':'recordings do')+' not meet the full-window requirements');
   if(beam&&aligned){const lost=fs.map(f=>{const p=profile(f),b=alignedBounds(f);return Math.max(0,((b.start-p.first)+(p.last-b.end))/3600000)}).filter(finite);if(lost.some(v=>v>=1))notes.push('Clock alignment removes '+mean(lost).toFixed(1)+' h per mouse on average (before other filters).');}
   if(beam){const cohort=beamSelectedCohort();const low=retained.filter(o=>{const c=beamCoverage(sliceRows(o.f));return c.elapsed>0&&c.observed/c.elapsed<.75}).length;if(low)notes.push(low+' included mice have less than 75% estimated sampling coverage.');if(cohort.issues.length)notes.push(cohort.issues.length+' BEAM merge issue(s) — review Quality Control or Load Key.');}
-  $('shortCount').textContent=notes.length?notes.join(' · '):'';
+  const noteEl=$('shortCount');noteEl.replaceChildren();
+  const nameLists=new Map();
+  if(shortCount)nameLists.set(notes.find(n=>n.includes('less usable data than requested')),excludedNames.short);
+  if(noStart)nameLists.set(notes.find(n=>n.includes('not span the selected alignment time')),excludedNames.alignment);
+  if(otherWindow)nameLists.set(notes.find(n=>n.includes('not meet the full-window requirements')),excludedNames.window);
+  if(qcExcluded)nameLists.set(notes.find(n=>n.includes('by Quality Control')),windowEligible.filter(f=>!eligible.includes(f)).map(f=>f.name));
+  if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)nameLists.set(notes.find(n=>n.includes('excluded for possible RTC issues')),selectedFiles().filter(f=>!candidates.includes(f)).map(f=>f.name));
+  notes.forEach((note,i)=>{if(i)noteEl.append(document.createTextNode(' · '));const span=document.createElement('span');span.textContent=note;const names=nameLists.get(note);if(names?.length){span.title=names.join('\n');span.style.cursor='help';span.tabIndex=0;span.setAttribute('aria-label',note+': '+names.join(', '));}noteEl.append(span)});
   selectionRawPreview(fs,retained.map(p=>p.f));
   const hist=$('selectionDurationHistogram'),showTrials=!hoursOnly&&(windowUnit==='trial'),lengths=retained.map(p=>showTrials?p.trials:p.minutes/60).filter(v=>finite(v)&&v>=0);
   if(lengths.length){
