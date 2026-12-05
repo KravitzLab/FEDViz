@@ -302,9 +302,9 @@ function slicer(){
    <aside class="selection-filter-sidebar">
 
    <fieldset class="selection-card">
-    <legend>Clock alignment</legend>
+    
     <div class="alignment-row">
-     <label class="selection-option"><input type="checkbox" id="sliceSync"> Align recordings by clock time</label>
+     <label class="selection-option"><input type="checkbox" id="sliceSync"> Align analysis to circadian time</label>
      <div class="selection-clock" id="selectionClock" hidden>
       <label class="clock-alignment-label" for="syncMinute"><span id="syncDirection"></span> <output id="syncMinuteValue"></output></label>
       <div id="syncSliders">
