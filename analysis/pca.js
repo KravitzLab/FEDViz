@@ -19,7 +19,7 @@ function computePCA(matrix){
  return {components,scores};
 }
 // Prioritize complete cohort coverage over the number of selected metrics.
-function fullCohortPCASelection(rows,requested){
+function fullCohortPCASelection(rows,requested,fitPCA=true){
  const omitted=[],keys=[];
  for(const m of requested){
   const values=rows.map(r=>r.v[m]),missing=values.filter(v=>!finite(v)).length;
@@ -28,7 +28,7 @@ function fullCohortPCASelection(rows,requested){
   else keys.push(m);
  }
  let result=null;
- if(rows.length>=3&&keys.length>=2)try{result=computePCA(rows.map(r=>keys.map(m=>r.v[m])))}catch(e){}
+ if(fitPCA&&rows.length>=3&&keys.length>=2)try{result=computePCA(rows.map(r=>keys.map(m=>r.v[m])))}catch(e){}
  return {keys,rows,result,omitted};
 }
 // Shared presentation helpers; cohort selection remains specific to each analysis.

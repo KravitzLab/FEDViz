@@ -67,6 +67,9 @@ function runScientificValidation(){
   test('Single-column probabilities use established units or remain ambiguous',['Right','Right',''],()=>[probabilitySide(...normalizeRecordingProbabilities(NaN,.8,'fraction')),probabilitySide(...normalizeRecordingProbabilities(NaN,80,'percent')),probabilitySide(...normalizeRecordingProbabilities(NaN,.8,'ambiguous'))]);
   test('Probability units are established from paired rows',['fraction','percent','ambiguous'],()=>[recordingProbabilityUnits([{probleft:'.2',probright:'.8'}]),recordingProbabilityUnits([{probright:'80'}]),recordingProbabilityUnits([{probright:'.8'}])]);
   test('Legend sample size collapses constant ranges',['20','19–20'],()=>[sampleSizeLabel([20,20]),sampleSizeLabel([20,19,20])]);
+  test('Multivariate standardization uses sample variance',true,()=>{const z=standardizedMatrix([[1,4],[2,8],[3,12]]);return z.every((r,i)=>r.every(v=>Math.abs(v-(i-1))<1e-10))});
+  test('Average linkage recovers two separated pairs',true,()=>{const t=averageLinkage([[0,0],[0,1],[10,0],[10,1]]);return t.merges.length===3&&t.merges[0].height===1&&t.merges[1].height===1&&t.merges[2].height>10&&new Set(t.order).size===4});
+  test('UMAP local implementation is deterministic',true,()=>{const z=Array.from({length:8},(_,i)=>[Math.sin(i),Math.cos(i),i/8]),a=multivariateUMAP(z,3,2026),b=multivariateUMAP(z,3,2026);return a.length===8&&a.every(r=>r.length===2&&r.every(finite))&&JSON.stringify(a)===JSON.stringify(b)});
   test('Timestamp parser',T,()=>time('01:01:2025 18:00:00'));
   test('Invalid calendar date rejected',true,()=>!finite(time('02:30:2025 18:00:00')));
   test('Folder import retains nested CSVs only',2,()=>folderRecordingFiles([{name:'a.csv',webkitRelativePath:'root/a.csv'},{name:'B.CSV',webkitRelativePath:'root/sub/B.CSV'},{name:'notes.txt',webkitRelativePath:'root/notes.txt'},{name:'hidden.csv',webkitRelativePath:'root/__MACOSX/hidden.csv'}]).length);

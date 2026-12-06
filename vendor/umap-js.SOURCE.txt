@@ -1,0 +1,4 @@
+Source: https://github.com/PAIR-code/umap-js/tree/14abb51c523f71456550a7c6ef3f7062127b6bad
+File: lib/umap-js.min.js
+License: Apache-2.0
+Vendored unchanged for local-only execution.
