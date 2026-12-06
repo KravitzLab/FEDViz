@@ -158,6 +158,11 @@ function discoveryGroupValue(row,field){
  return values?.size===1?[...values][0]:values?.size>1?'Conflicting groups':'Unassigned';
 }
 const discoveryRemoved=new Set();
+// Only a committed dataset replacement clears selections tied to the old cohort.
+function resetCrossTaskDatasetState(){
+ crossTaskSelected=null;crossTaskPicked=null;crossTaskPair=null;crossTaskData=null;
+ discoveryRemoved.clear();discoveryOptions.groupField=undefined;discoveryOptions.significant=false;
+}
 const discoveryPairKey=p=>JSON.stringify([p.a,p.b].sort());
 function crossDiscovery(d,ms,el){
  const o=discoveryOptions;

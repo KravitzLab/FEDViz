@@ -127,7 +127,7 @@ async function loadLastDataset(){
   const restored=[];let lastPaint=0;
   for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m)};calc(f);restored.push(f)}
   // Pooling confirmation applies only to the currently loaded dataset.
-  approvedMixed.clear();
+  approvedMixed.clear();resetCrossTaskDatasetState();
   files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
@@ -236,7 +236,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   const restored=await decodeVizSessionWithProgress(d);
   const state=d.state;
   // Pooling confirmation applies only to the currently loaded dataset.
-  approvedMixed.clear();
+  approvedMixed.clear();resetCrossTaskDatasetState();
   files=restored;key=Array.isArray(state.key)?state.key:[];keyMsg=typeof state.keyMsg==='string'?state.keyMsg:'';loadedSources=Array.isArray(state.sources)?state.sources.filter(x=>typeof x==='string'):[];logs=Array.isArray(d.logs)?d.logs.filter(x=>typeof x==='string'):[];uploadWarnings=Array.isArray(d.uploadWarnings)?d.uploadWarnings.filter(x=>typeof x==='string'):[];demoMode=d.demoMode===true;focusTask='';idx=0;currentDatasetId=null;
   overrides.clear();for(const pair of Array.isArray(state.overrides)?state.overrides:[])if(Array.isArray(pair)&&typeof pair[0]==='string'&&typeof pair[1]==='boolean')overrides.set(pair[0],pair[1]);
   duplicateReviewExclusions.clear();for(const name of Array.isArray(state.duplicateExclusions)?state.duplicateExclusions:[])if(typeof name==='string')duplicateReviewExclusions.add(name);

@@ -93,7 +93,7 @@ async function load(list,continuingDrop=false){
   for(const k of keyCandidates.filter(k=>!matchingKeys.includes(k)))uploadWarnings.push(k.name+' — metadata key did not uniquely match a recording.');
   checkImportCancelled();setImportCancellable(false);
   sources=[...acceptedSources].map(file=>file.webkitRelativePath||file.name);
-  if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
+  if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
   files.push(...pending);
   if(autoKey){key=autoKey.rows;keyMsg=autoKey.name;overrides.clear();for(const name of duplicateReviewExclusions)overrides.set(name,true);focusTask='';}
   if(key.length){

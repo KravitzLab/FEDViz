@@ -309,6 +309,57 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Cross-task Discovery selections and dismissals stay with the loaded dataset',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const payload=await page.evaluate(()=>{
+    function build(letter,flip){
+     files=Array.from({length:12},(_,i)=>['FR1','Free'].map((protocol,j)=>{
+      const n=3+(j&&flip?11-i:i),name=letter+'_'+protocol+'_'+i+'.csv';
+      const lines=['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count','2025-01-01 18:00:00,Startup,'+protocol+',0,0'];
+      for(let k=1;k<=n;k++)lines.push([new Date(Date.UTC(2025,0,1,18,k,5)).toISOString().slice(0,19),'Pellet',protocol,k,k].join(','));
+      lines.push('2025-01-02 18:00:00,Right,'+protocol+','+n+','+n);
+      const f=parse(name,lines.join('\n'));f.meta={...f.meta,Group:'A',Mouse_ID:letter+i};return f;
+     })).flat();
+     selectedProtocol='FR1';Object.assign(qc,qcDefaults,{trials:0,hours:0,switches:0});
+     Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,mode:'All data'});return JSON.stringify(sessionSnapshot());
+    }
+    const out=[build('A',false),build('B',true)];files=[];return out;
+   });
+   const input=async(p,i)=>p.locator('#vizInput').setInputFiles({name:'discovery-'+i+'.json',mimeType:'application/json',buffer:Buffer.from(payload[i])});
+   const open=async(p,i)=>{
+    await p.waitForFunction(i=>lastDatasetSessionName==='discovery-'+i+'.json'&&!datasetBusy,i);
+    if(!await p.evaluate(()=>betaTestingEnabled))await p.locator('#betaTesting').click();
+    await tab(p,'Cross-task');
+   };
+   const pellets=async p=>{
+    await p.locator('#crossClear').click();
+    for(const protocol of ['FR1','FREE_FEED'])await p.locator('#analysisFilters details').filter({has:p.getByText(protocol,{exact:true})}).getByText('Total pellets',{exact:true}).click();
+   };
+   const plotR=async(p,r)=>{
+    await p.waitForFunction(r=>document.getElementById('discPlot0')?.layout?.title?.text===r,r);
+    assert.equal(await p.locator('.discovery-card').count(),1);
+   };
+   await input(page,0);await open(page,0);await pellets(page);await plotR(page,'r=1.000 · n=12');
+   await page.getByRole('button',{name:'Remove',exact:true}).click();
+   assert.equal(await page.locator('.discovery-card').count(),0);
+   await tab(page,'Upload');await input(page,1);
+   const replacement=page.getByRole('dialog',{name:'Load saved session?'});
+   await replacement.getByRole('button',{name:'Cancel',exact:true}).click();await replacement.waitFor({state:'hidden'});
+   await tab(page,'Cross-task');
+   assert.equal(await page.locator('#discRestore').textContent(),'Restore removed (1)');
+   assert.equal(await page.locator('.discovery-card').count(),0);
+   assert.equal(await page.locator('#analysisFilters input[data-cross]:checked').count(),2);
+   await tab(page,'Upload');await input(page,1);
+   await replacement.getByRole('button',{name:'Load session',exact:true}).click();await open(page,1);
+   assert.equal(await page.locator('#discRestore').textContent(),'Restore removed (0)');
+   assert.ok(await page.locator('#analysisFilters input[data-cross]:checked').count()>2);
+   await pellets(page);await plotR(page,'r=-1.000 · n=12');
+   const clean=await context.newPage();await clean.goto(base);await input(clean,1);await open(clean,1);await pellets(clean);
+   await plotR(clean,'r=-1.000 · n=12');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Partial block help opens on tap and keyboard',async()=>{
   const {page,context,errors}=await fresh(390,844);
   try{
