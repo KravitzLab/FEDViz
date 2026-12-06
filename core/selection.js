@@ -1,6 +1,6 @@
 // FEDViz — core/selection.js
 const modeTrials=f=>!(f?(isFreeFeed(f)||isBeam(f)):(freeFeedOnly()||beamOnly()))&&['Trials','Both'].includes(slice.mode),modeTime=()=>['Time','Both'].includes(slice.mode);
-// Use the first occurrence of the selected clock time at or after recording start.
+// Use the selected clock time on the first recording calendar day.
 const SYNC_DAY=86400000,SYNC_MIN=60000;
 function shortAlignmentSummary(fs){
  const durations=fs.map(f=>profile(f).minutes).filter(v=>finite(v)&&v>=0);
@@ -26,23 +26,13 @@ function applyDefaultSynchronization(fs=selectedFiles()){
 function syncActive(){return slice.syncMode!=='None'}
 function clockLabel(minute){return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0')}
 function dateLabel(day){return finite(day)?new Date(day*SYNC_DAY).toISOString().slice(0,10):'No timestamp data'}
-function syncEnd(f){return syncActive()&&((modeTime()&&slice.timeEdge==='Last')||(modeTrials(f)&&slice.trialEdge==='Last'))}
-// BEAM all-data clock alignment changes the display reference, not the observed window.
-function beamAlignmentOnly(f){return isBeam(f)&&slice.mode==='All data'&&slice.syncMode==='ClockTime'}
+// Clock alignment always uses the first recording calendar day, never the next day.
 function alignedBounds(f){
- if(beamAlignmentOnly(f)){const p=profile(f);return {start:p.first,end:p.last}}
- return clockAlignedBounds(f);
-}
-function clockAlignedBounds(f){
  const p=profile(f);let start=p.first,end=p.last;
  if(!syncActive())return {start,end};
  if(!finite(start)||!finite(end))return {start:NaN,end:NaN};
- const last=syncEnd(f),anchor=last?end:start;
- let t;
- if(slice.syncMode==='DateTime')t=finite(slice.syncDay)?slice.syncDay*SYNC_DAY+slice.syncMinute*SYNC_MIN:NaN;
- else {t=Math.floor(anchor/SYNC_DAY)*SYNC_DAY+slice.syncMinute*SYNC_MIN;if(last&&t>anchor)t-=SYNC_DAY;if(!last&&t<anchor)t+=SYNC_DAY}
- if(last)end=t;else start=t;
- return {start,end};
+ const cutoff=Math.floor(start/SYNC_DAY)*SYNC_DAY+slice.syncMinute*SYNC_MIN;
+ return {start:cutoff,end};
 }
 function alignedStart(f){return alignedBounds(f).start}
 function alignedRows(f){
@@ -244,11 +234,11 @@ function showEmptyAnalysis(){
 // Visualize exact retained rows; gray traces retain the original recorded values.
 function selectionRawPreview(fs,eligible){
  const el=$('selectionRawPlot');if(!el)return;
- const beam=beamOnly(fs),endAligned=syncEnd()||(!syncActive()&&((modeTime()&&slice.timeEdge==='Last')||(!modeTime()&&modeTrials()&&slice.trialEdge==='Last')));
+ const beam=beamOnly(fs),endAligned=!syncActive()&&((modeTime()&&slice.timeEdge==='Last')||(!modeTime()&&modeTrials()&&slice.trialEdge==='Last'));
  const traces=[],allowed=new Set(eligible),hour=3600000;
  let xmin=Infinity,xmax=-Infinity;
  for(const [fileIndex,f] of fs.entries()){
-  const p=profile(f),bounds=beamAlignmentOnly(f)?clockAlignedBounds(f):alignedBounds(f),anchor=syncActive()?(endAligned?bounds.end:bounds.start):(endAligned?p.last:p.first);
+  const p=profile(f),bounds=alignedBounds(f),anchor=syncActive()?(endAligned?bounds.end:bounds.start):(endAligned?p.last:p.first);
   if(!finite(anchor))continue;
   const retained=new Set(allowed.has(f)?sliceRows(f):[]),valid=f.rows.filter(r=>finite(r.t)),hasCounter=valid.some(r=>finite(r.pc)),x=[],y=[],rx=[],ry=[];
   let count=0,prev=null,prevValue=NaN,prevKept=false;
@@ -281,8 +271,8 @@ function selectionRawPreview(fs,eligible){
  // Shade only common time-window exclusions; trial and block cutoffs vary by recording.
  const lo=Math.min(0,xmin)-.2,hi=Math.max(0,xmax)+.2,shapes=[];
  const shade=(a,b)=>{a=Math.max(lo,a);b=Math.min(hi,b);if(b>a)shapes.push({type:'rect',xref:'x',yref:'paper',x0:a,x1:b,y0:0,y1:1,fillcolor:'rgba(156,163,175,0.19)',line:{width:0},layer:'below'})};
- const alignmentTrims=syncActive()&&!(beam&&slice.mode==='All data'&&slice.syncMode==='ClockTime');
- if(endAligned){if(alignmentTrims)shade(0,xmax);if(modeTime())shade(xmin,-slice.timeN)}else{if(alignmentTrims)shade(xmin,0);if(modeTime())shade(slice.timeN,xmax)}
+ const alignmentTrims=syncActive();
+ if(endAligned){if(modeTime())shade(xmin,-slice.timeN)}else{if(alignmentTrims)shade(xmin,0);if(modeTime()&&slice.timeEdge==='First')shade(slice.timeN,xmax)}
  const clockAxis=beam&&syncActive(),clockTicks=[],clockText=[];
  if(clockAxis){
   const span=hi-lo,step=span<=168?24:24*Math.ceil(span/144);
@@ -314,7 +304,7 @@ function slicer(){
  if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=slice.requireFull?slice.trialN:0;
  if(modeTime()||modeTrials())slice.requireFull=false;
  const firsts=all.map(p=>p.first).filter(finite),shortAlignment=shortAlignmentSummary(beam?candidates:selectedFiles());
- const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Clock-aligned windows may remove data.';
+ const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Data before the selected time on the first recording day will be removed.';
  const hoursOnly=freeFeedOnly()||beamOnly();
  let windowUnit=hoursOnly?'time':slice.trialEdge&&!slice.timeEdge?'trial':'time';
  let windowEdge=slice[windowUnit+'Edge']||slice.timeEdge||slice.trialEdge||'';
@@ -335,7 +325,7 @@ function slicer(){
    <fieldset class="selection-card">
     
     <div class="alignment-row">
-     <label class="selection-option"><input type="checkbox" id="sliceSync"> Align analysis to circadian time</label>
+     <label class="selection-option"><input type="checkbox" id="sliceSync"> Start analysis at common clock time</label>
      <div class="selection-clock" id="selectionClock" hidden>
       <label class="clock-alignment-label" for="syncMinute"><span id="syncDirection"></span> <output id="syncMinuteValue"></output></label>
       <div id="syncSliders">
@@ -344,7 +334,7 @@ function slicer(){
       </div>
      </div>
     </div>
-    ${shortAlignment.many&&!(beam&&slice.mode==='All data')?`<p class="circadian-duration-warning" role="status" style="margin:8px 0 0">${esc(alignmentWarning)}</p>`:''}
+    ${shortAlignment.many?`<p class="circadian-duration-warning" role="status" style="margin:8px 0 0">${esc(alignmentWarning)}</p>`:''}
    </fieldset>
 <fieldset class="selection-card selection-limit-stage">
     <legend>Filter data</legend>
@@ -362,7 +352,7 @@ function slicer(){
   $('selectionClock').hidden=!aligned;
   $('sliceSync').checked=aligned;
   $('syncMinute').disabled=!aligned||!firsts.length;
-  $('syncMinuteValue').textContent=clockLabel(slice.syncMinute);$('syncDirection').textContent=syncEnd()?'End time':'Start time';
+  $('syncMinuteValue').textContent=clockLabel(slice.syncMinute);$('syncDirection').textContent='Start time';
   $('trialsRange').hidden=!modeTrials();$('trialMin').disabled=$('trialN').disabled=!modeTrials();
   $('windowUnits').hidden=hoursOnly||!windowEdge;
   $('legacyWindowNote').hidden=slice.mode!=='Both';
@@ -392,9 +382,9 @@ function slicer(){
   let shortCount=0,noStart=0,otherWindow=0;
   const excludedNames={short:[],alignment:[],window:[]};
   for(const f of fs){
-   const p=profile(f),{start,end}=alignedBounds(f),anchor=syncEnd(f)?end:start;
+   const p=profile(f),{start,end}=alignedBounds(f),anchor=start;
    // Check the actual alignment point independently of window length and block trimming.
-   if(aligned&&(!finite(anchor)||!finite(p.first)||!finite(p.last)||anchor<p.first||anchor>p.last)){noStart++;excludedNames.alignment.push(f.name);continue}
+   if(aligned&&(!finite(anchor)||!finite(p.first)||!finite(p.last)||anchor>p.last)){noStart++;excludedNames.alignment.push(f.name);continue}
    if(meetsWindow(f,true))continue;
    if(limits.length){shortCount++;excludedNames.short.push(f.name)}
    else{otherWindow++;excludedNames.window.push(f.name)}
@@ -402,7 +392,7 @@ function slicer(){
   if(shortCount)notes.push(shortCount+' '+(shortCount===1?'recording has':'recordings have')+' less usable data than requested ('+limits.join(', ')+')');
   if(noStart)notes.push(noStart+' '+(noStart===1?'recording does':'recordings do')+' not span the selected alignment time');
   if(otherWindow)notes.push(otherWindow+' '+(otherWindow===1?'recording does':'recordings do')+' not meet the full-window requirements');
-  if(beam&&aligned){const lost=fs.map(f=>{const p=profile(f),b=alignedBounds(f);return Math.max(0,((b.start-p.first)+(p.last-b.end))/3600000)}).filter(finite);if(lost.some(v=>v>=1))notes.push('Clock alignment removes '+mean(lost).toFixed(1)+' h per mouse on average (before other filters).');}
+  if(aligned){const lost=fs.map(f=>{const p=profile(f),b=alignedBounds(f);return Math.max(0,((b.start-p.first)+(p.last-b.end))/3600000)}).filter(finite);if(lost.some(v=>v>=1))notes.push('Clock alignment removes '+mean(lost).toFixed(1)+' h per recording on average (before other filters).');}
   if(beam){const cohort=beamSelectedCohort();const low=retained.filter(o=>{const c=beamCoverage(sliceRows(o.f));return c.elapsed>0&&c.observed/c.elapsed<.75}).length;if(low)notes.push(low+' included mice have less than 75% estimated sampling coverage.');if(cohort.issues.length)notes.push(cohort.issues.length+' BEAM merge issue(s) — review Quality Control or Load Key.');}
   const noteEl=$('shortCount');noteEl.replaceChildren();
   const nameLists=new Map();
