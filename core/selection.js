@@ -280,6 +280,25 @@ function selectionRawPreview(fs,eligible){
  }
  const layout={shapes,height:320,margin:{l:64,r:18,t:14,b:48},showlegend:false,hovermode:'closest',xaxis:{title:clockAxis?'Recording day (aligned)':endAligned?'Hours relative to recording end':'Hours relative to recording start',...(clockAxis?{tickmode:'array',tickvals:clockTicks,ticktext:clockText}:{}),range:[Math.min(0,xmin)-.2,Math.max(0,xmax)+.2],showgrid:false,zeroline:true},yaxis:{title:beam?'Activity (%) · 3 h smoothed':'Cumulative pellet count',rangemode:'tozero',showgrid:false},font:{size:11}};
  const config={responsive:true,displayModeBar:false,displaylogo:false};
+ // A shared night overlay is meaningful only on a common clock axis.
+ const nightShapes=phase=>{const out=[],offset=((phase-slice.syncMinute/60)%24+24)%24;for(let t=offset+24*Math.floor((lo-offset-12)/24);t<hi;t+=24){const a=Math.max(lo,t),b=Math.min(hi,t+12);if(b>a)out.push({type:'rect',xref:'x',yref:'paper',x0:a,x1:b,y0:0,y1:1,fillcolor:'rgba(5,15,48,0.48)',line:{width:0},layer:'below'})}return out};
+ const nightLabel=$('selectionNightLabel');
+ if(nightLabel){nightLabel.hidden=!syncActive();nightLabel.textContent='Night: '+clockLabel(circLightsOff*60)+'–'+clockLabel(((circLightsOff+12)%24)*60)+' · Drag navy bands to adjust'}
+ if(syncActive())layout.shapes=[...nightShapes(circLightsOff),...shapes];
+ el.onpointerdown=null;
+ if(syncActive())el.onpointerdown=e=>{
+  if(e.button!==0||!el._fullLayout)return;
+  const xa=el._fullLayout.xaxis,ya=el._fullLayout.yaxis,rect=el.getBoundingClientRect(),px=e.clientX-rect.left-xa._offset,py=e.clientY-rect.top-ya._offset;
+  if(px<0||px>xa._length||py<0||py>ya._length)return;
+  const x=xa.p2d(px),phase=((x+slice.syncMinute/60-circLightsOff)%24+24)%24;
+  if(phase>=12)return;
+  e.preventDefault();e.stopPropagation();el.setPointerCapture(e.pointerId);
+  const initial=circLightsOff,startX=e.clientX,scale=(xa.range[1]-xa.range[0])/xa._length;
+  let last=initial;
+  const move=ev=>{if(ev.pointerId!==e.pointerId)return;last=((Math.round(initial+(ev.clientX-startX)*scale)%24)+24)%24;if(last===circLightsOff)return;circLightsOff=last;Plotly.relayout(el,{shapes:[...nightShapes(last),...shapes]});if(nightLabel)nightLabel.textContent='Night: '+clockLabel(last*60)+'–'+clockLabel(((last+12)%24)*60)+' · Drag navy bands to adjust'};
+  const finish=ev=>{if(ev.pointerId!==e.pointerId)return;el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',finish);el.removeEventListener('pointercancel',finish);if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);savePreferences()};
+  el.addEventListener('pointermove',move);el.addEventListener('pointerup',finish);el.addEventListener('pointercancel',finish);
+ };
  // Replace the preview directly; interpolating null-separated traces can create misleading lines.
  Plotly.react(el,traces,layout,config);
 }
@@ -314,7 +333,7 @@ function slicer(){
 <div class="selection-filter-main">
 <div class="selection-retained-overview"><div class="selection-preview selection-result selection-main-summary" role="status"><div><div class="selection-summary-heading"><strong id="sliceCounts"></strong><button type="button" id="selectionReset">Reset all filters</button></div><span id="sliceAverage"></span></div><progress id="sliceRetention" max="1" value="0" aria-label="Fraction of recordings retained"></progress></div><div class="selection-duration-preview"><div id="selectionDurationHistogram" title="Selected recording windows before partial-block omission"></div></div></div>
 
-   <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small></section>
+   <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small><small id="selectionNightLabel" hidden style="display:block;margin-top:5px"></small></section>
    </div>
   </div>`;
  $('selectionSidebar').innerHTML=`   <aside class="selection-filter-sidebar selection-modern">
