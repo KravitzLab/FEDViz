@@ -34,11 +34,11 @@ function runScientificValidation(){
   test('Temporary protocol state restores filters and grouping',[true,true,true],()=>{const s=captureTemporaryProtocolState();try{applyProtocolSettings(null,true);gx='temporary';circLightsOff=6;selectedProtocol='BEAM';return [qc.trials===0,qc.hours===0,autoGroup===true]}finally{restoreTemporaryProtocolState(s)}});
   test('Temporary protocol state round trip restores saved values',true,()=>{const s=captureTemporaryProtocolState();try{applyProtocolSettings(null,true);selectedProtocol='BEAM';gx='temporary';view='Stats';restoreTemporaryProtocolState(s);return JSON.stringify(captureProtocolSettings())===JSON.stringify(s.settings)&&selectedProtocol===s.protocol&&view===s.view&&JSON.stringify(qc)===JSON.stringify(s.qc)}finally{restoreTemporaryProtocolState(s)}});
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
-  test('Group-adjusted Discovery applies its minimum after dropping singleton groups',[0,4,true,20],()=>{
-   const rows=[...Array.from({length:20},(_,i)=>({group:i<4?'G'+(i>>1):'G'+i,v:{x:i,y:i}})),{group:'G4',v:{x:20}}];
-   const d={rows},metrics=['x','y'],run=(min,within)=>discoveryPairs(d,metrics,{min,within});
-   const p=run(4,true)[0];
-   return [run(20,true).length,p?.rows.length,p?.r===1,run(20,false)[0]?.rows.length];
+  test('Anchor discovery ranks cross-task behavioral metrics and skips constants',[true,true],()=>{
+   const a='FR1 · Total_pellets',b='FREE_FEED · Total_pellets',c='PR1 · Total_pellets',z='FR1 · Total_pokes';
+   const rows=Array.from({length:10},(_,i)=>({v:{[a]:i,[b]:9-i,[c]:1,[z]:i}}));
+   const p=anchorCorrelations({rows,metrics:[a,b,c,z]},a);
+   return [p.length===1,p[0]?.b===b&&Math.abs(p[0].fit.r2-1)<1e-9];
   });
   test('Timestamp parser',T,()=>time('01:01:2025 18:00:00'));
   test('Invalid calendar date rejected',true,()=>!finite(time('02:30:2025 18:00:00')));

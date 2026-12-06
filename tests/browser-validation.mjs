@@ -332,31 +332,27 @@ try{
     if(!await p.evaluate(()=>betaTestingEnabled))await p.locator('#betaTesting').click();
     await tab(p,'Cross-task');
    };
-   const pellets=async p=>{
-    await p.locator('#crossClear').click();
-    for(const protocol of ['FR1','FREE_FEED'])await p.locator('#analysisFilters details').filter({has:p.getByText(protocol,{exact:true})}).getByText('Total pellets',{exact:true}).click();
+   const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');};
+   const card=p=>p.locator('.discovery-card[data-metric="FREE_FEED · Total_pellets"]');
+   const plotR=async(p,sign)=>{
+    await p.waitForFunction(sign=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');const line=el?.data?.find(t=>t.mode==='lines');return el?.layout?.title?.text==='R²=1.000 · n=12'&&line&&Math.sign(line.y[1]-line.y[0])===sign},sign);
    };
-   const plotR=async(p,r)=>{
-    await p.waitForFunction(r=>document.getElementById('discPlot0')?.layout?.title?.text===r,r);
-    assert.equal(await p.locator('.discovery-card').count(),1);
-   };
-   await input(page,0);await open(page,0);await pellets(page);await plotR(page,'r=1.000 · n=12');
-   await page.getByRole('button',{name:'Remove',exact:true}).click();
-   assert.equal(await page.locator('.discovery-card').count(),0);
+   await input(page,0);await open(page,0);await pellets(page);await plotR(page,1);
+   await card(page).getByRole('button',{name:'Remove',exact:true}).click();
+   assert.equal(await card(page).count(),0);
    await tab(page,'Upload');await input(page,1);
    const replacement=page.getByRole('dialog',{name:'Load saved session?'});
    await replacement.getByRole('button',{name:'Cancel',exact:true}).click();await replacement.waitFor({state:'hidden'});
    await tab(page,'Cross-task');
    assert.equal(await page.locator('#discRestore').textContent(),'Restore removed (1)');
-   assert.equal(await page.locator('.discovery-card').count(),0);
-   assert.equal(await page.locator('#analysisFilters input[data-cross]:checked').count(),2);
+   assert.equal(await card(page).count(),0);
+   assert.equal(await page.locator('#crossAnchorMetric').inputValue(),'FR1 · Total_pellets');
    await tab(page,'Upload');await input(page,1);
    await replacement.getByRole('button',{name:'Load session',exact:true}).click();await open(page,1);
+   await pellets(page);await plotR(page,-1);
    assert.equal(await page.locator('#discRestore').textContent(),'Restore removed (0)');
-   assert.ok(await page.locator('#analysisFilters input[data-cross]:checked').count()>2);
-   await pellets(page);await plotR(page,'r=-1.000 · n=12');
    const clean=await context.newPage();await clean.goto(base);await input(clean,1);await open(clean,1);await pellets(clean);
-   await plotR(clean,'r=-1.000 · n=12');
+   await plotR(clean,-1);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
