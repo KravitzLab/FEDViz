@@ -303,12 +303,19 @@ function mealAnalysisWithMicrostructure(fs){
  function saveRLBetaMetrics(fs){save('FEDViz_RL_beta',fs.filter(isBandit).map(f=>({...summary(f),...(rlBetaFit(f.rows)||{}),RL_eligible:+!!rlBetaFit(f.rows)})))}
 
  // BEAM circadian dashboard. Preserve native fractions internally; display percentages.
- function beamHourly(f,key,rolled){
-  const bins=new Map(),start=profile(f).first,H=3600000,fraction=['activity','inactivity'].includes(key),scale=fraction?100:1;
-  const add=(h,v,w)=>{if(h<0||h>100000||w<=0)return;const a=bins.get(h)||{sum:0,weight:0};a.sum+=scale*v*w;a.weight+=w;bins.set(h,a)};
-  for(const {r,lo,hi} of beamSampleSupport(f.rows)){const v=r[key];if(!finite(v)||(fraction&&(v<0||v>1)))continue;for(let a=lo;a<hi;){const origin=rolled?0:start,h=Math.floor((a-origin)/H),end=Math.min(hi,origin+(h+1)*H);if(end<=a)break;add(rolled?((h-circLightsOff+12)%24+24)%24:h,v,(end-a)/H);a=end}}
-  return new Map([...bins].filter(([,a])=>a.weight>=.5).map(([h,a])=>[h,a.sum/a.weight]));
+ function beamHourlyBins(rows,key,{origin=0,fold=h=>h,accept=h=>true}={}){
+ const bins=new Map(),H=3600000,fraction=['activity','inactivity'].includes(key),scale=fraction?100:1;
+ for(const {r,lo,hi} of beamSampleSupport(rows)){
+  const v=r[key];if(!finite(v)||(fraction&&(v<0||v>1)))continue;
+  for(let t=lo;t<hi;){const h=Math.floor((t-origin)/H),end=Math.min(hi,origin+(h+1)*H);if(end<=t)break;
+   const k=fold(h),w=(end-t)/H;if(accept(k)){const bin=bins.get(k)||{sum:0,weight:0};bin.sum+=scale*v*w;bin.weight+=w;bins.set(k,bin)}t=end;
+  }
  }
+ return new Map([...bins].filter(([,a])=>a.weight>=.5).map(([h,a])=>[h,a.sum/a.weight]));
+}
+function beamHourly(f,key,rolled){
+ return beamHourlyBins(f.rows,key,{origin:rolled?0:profile(f).first,fold:rolled?h=>((h-circLightsOff+12)%24+24)%24:h=>h,accept:h=>h>=0&&h<=100000});
+}
  function beamPhaseMean(m,lo,hi){const a=[...m].filter(([h,v])=>h>=lo&&h<hi&&finite(v)).map(([,v])=>v);return a.length>=9?mean(a):NaN}
   function beamDashboard(fs){
   const environment=new Set(['BEAM_temperature_C','BEAM_humidity_pct','BEAM_pressure_hPa','BEAM_lux','BEAM_battery_V']);
