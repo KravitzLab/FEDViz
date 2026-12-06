@@ -104,14 +104,13 @@ function crossAdjustHolm(pairs){
  return pairs;
 }
 function crossTaskView(){
- crossDiscoveryAbort?.abort();crossDiscoveryAbort=null;
+ crossDiscoveryAbort?.abort();crossDiscoveryAbort=null;$('analysisDownloads')?.querySelectorAll('[data-special-download]').forEach(b=>b.remove());
  const d=crossTaskCollect(),metrics=d.metrics.filter(crossBehaviorMetric),tasks=uniq(metrics.map(m=>m.split(' · ')[0]));
  const shared=d.rows.filter(r=>r.tasks.size>=2).length;
  $('summary').textContent='';
  $('analysisFilters').innerHTML='<section class="discovery-settings"><h3>Discovery settings</h3><label for="crossAnchorTask">Task</label><select id="crossAnchorTask"></select><label for="crossAnchorMetric">Metric to explain</label><select id="crossAnchorMetric"></select><label for="discScope">Search for relationships</label><select id="discScope"><option value="all">All tasks</option><option value="within">Same task</option><option value="across">Other tasks</option></select><label for="discGroupField">Color points by</label><select id="discGroupField"></select><small>Colors do not change the statistics.</small><div id="discGroupLegend" class="discovery-group-legend"></div><label class="discovery-inferred-option"><input type="checkbox" id="discInferred" '+(crossAllowInferred?'checked':'')+'> Include estimated Mouse IDs</label><p>Behavioral metrics only · at least 5 matched mice.</p><button id="discExport" type="button" disabled>Download correlations CSV</button></section>';
  const body=$('body');
- body.innerHTML='<div class="discovery-heading"><h2 id="discOutcome">Relationship discovery</h2><small id="discCohort"></small></div><div class="discovery-overview"><div id="discCounts" class="discovery-counts"></div><p id="discWarning"></p><p id="discStatus" class="stats-compact-note" role="status"></p></div><label class="discovery-significant-filter"><input type="checkbox" id="discSignificantOnly"> Show significant relationships only</label><div id="discRanks" class="discovery-grid"></div><details><summary>Matching and methods</summary><p id="discTechnical"></p><p>Exact Mouse_ID matching; inferred IDs are optional and counted for each relationship (verify in Load Key). Repeated IDs within FED tasks are omitted; eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC thresholds; the RTC exclusion preference applies to all tasks. Pairwise available mice (minimum 5); constant and nonbehavioral metrics excluded. Tests shuffle the outcome across all matched mice, regardless of group. They compare absolute Pearson r (equivalent to R²), use a fixed seed and plus-one permutation p-values. Holm correction covers eligible comparisons for the selected outcome and scope, not other settings explored later. Tests assume independent, exchangeable mice. Group colors are descriptive only. Group differences or other confounders can drive correlations; no causal inference.</p>'+table(d.coverage)+'</details>';
- $('discSignificantOnly').onchange=e=>{$('discRanks').classList.toggle('significant-only',e.target.checked);requestAnimationFrame(()=>{$('discRanks').querySelectorAll('.discovery-significant .js-plotly-plot').forEach(p=>Plotly.Plots.resize(p))})};
+ body.innerHTML='<div class="discovery-heading"><h2 id="discOutcome">Relationship discovery</h2><small id="discCohort"></small></div><div class="discovery-overview"><div id="discCounts" class="discovery-counts"></div><p id="discWarning"></p><p id="discStatus" class="stats-compact-note" role="status"></p></div><div class="discovery-display-controls"><label>Sort by <select id="discSort"><option value="r2">R²</option><option value="p">Adjusted p-value</option><option value="n">Sample size</option></select></label><label>Show <select id="discLimit"><option value="12">Top 12</option><option value="24">Top 24</option><option value="all">All</option></select></label><label class="discovery-significant-filter"><input type="checkbox" id="discSignificantOnly"> Significant only</label><button type="button" id="discRestore" hidden>Restore dismissed</button><small id="discDisplayed" role="status"></small></div><div id="discRanks" class="discovery-grid"></div><details><summary>Matching and methods</summary><p id="discTechnical"></p><p>Exact Mouse_ID matching; inferred IDs are optional and counted for each relationship (verify in Load Key). Repeated IDs within FED tasks are omitted; eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC thresholds; the RTC exclusion preference applies to all tasks. Pairwise available mice (minimum 5); constant and nonbehavioral metrics excluded. Tests shuffle the outcome across all matched mice, regardless of group. They compare absolute Pearson r (equivalent to R²), use a fixed seed and plus-one permutation p-values. Holm correction covers eligible comparisons for the selected outcome and scope, not other settings explored later. Tests assume independent, exchangeable mice. Group colors are descriptive only. Group differences or other confounders can drive correlations; no causal inference.</p>'+table(d.coverage)+'</details>';
  const taskSelect=$('crossAnchorTask'),metricSelect=$('crossAnchorMetric'),root=$('discRanks'),status=$('discStatus'),warning=$('discWarning'),exportButton=$('discExport'),scopeSelect=$('discScope'),inferredSelect=$('discInferred'),fieldSelect=$('discGroupField');
  scopeSelect.value=crossDiscoveryScope;scopeSelect.options[2].disabled=tasks.length<2;if(tasks.length<2&&crossDiscoveryScope==='across'){crossDiscoveryScope='all';scopeSelect.value='all'};
  const options=(el,values,label)=>{el.replaceChildren();for(const v of values){const o=document.createElement('option');o.value=v;o.textContent=label(v);el.append(o)}};
@@ -125,12 +124,13 @@ function crossTaskView(){
  taskSelect.value=crossAnchorTask||'';
  function chooseMetric(){const ms=metrics.filter(m=>m.startsWith(crossAnchorTask+' · '));options(metricSelect,ms,m=>axisLabel(m.slice(crossAnchorTask.length+3)));if(!ms.includes(crossAnchorMetric))crossAnchorMetric=ms[0]||null;metricSelect.value=crossAnchorMetric||''}
  const fmtP=p=>p<.001?p.toExponential(2):p.toFixed(3);
- let generation=0;
+ let generation=0,displayGeneration=0,refreshDisplay=()=>{};const dismissed=new Set();
+ for(const id of ['discSort','discLimit','discSignificantOnly'])$(id).onchange=()=>refreshDisplay();$('discRestore').onclick=()=>{dismissed.clear();refreshDisplay()};
  async function draw(){
   crossDiscoveryAbort?.abort();const controller=new AbortController();crossDiscoveryAbort=controller;
   const run=++generation,active=()=>run===generation&&root.isConnected&&!controller.signal.aborted;
   root.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.purge(p));root.replaceChildren();
-  exportButton.disabled=true;
+  exportButton.disabled=true;refreshDisplay=()=>{};dismissed.clear();$('discRestore').hidden=true;$('discDisplayed').textContent='';
   $('discOutcome').textContent=crossAnchorMetric?'What correlates with '+axisLabel(crossAnchorMetric.slice(crossAnchorMetric.indexOf(' · ')+3))+' in the '+crossAnchorTask+' task?':'Relationship discovery — choose an outcome in the left pane.';
   $('discCohort').textContent=d.rows.length+' mice · '+shared+' matched across tasks';
   $('discTechnical').textContent='';
@@ -159,10 +159,10 @@ function crossTaskView(){
   $('discTechnical').textContent=B.toLocaleString()+' permutations per comparison · Holm-adjusted p ≤ 0.05. Group differences may drive correlations; coloring does not adjust the statistics.';
   exportButton.disabled=false;
   exportButton.onclick=()=>save('FEDViz_cross_task_discovery',pairs.map(p=>({Metric_X:p.b,Metric_Y:p.a,n:p.rows.length,R2:p.fit.r2,r:Math.sign(p.fit.slope)*Math.sqrt(p.fit.r2),Permutation_p:p.permutationP,Holm_p:p.holmP,Permutations:B,Tested_comparisons:n,Scope:crossDiscoveryScope,Group_color_by:crossGroupField,Permutation_blocks:p.blocks.length,Inferred_mouse_IDs:p.inferredCount,Seed:2026})));
-  const pending=[];
-  for(let i=0;i<pairs.length;i++){
-   if(!active())return;const p=pairs[i],sig=p.holmP<=.05,card=document.createElement('section');card.className='discovery-card'+(sig?' discovery-significant':'');card.dataset.metric=p.b;
-   const header=document.createElement('div');header.className='discovery-card-header';const label=document.createElement('strong');label.textContent=crossLabel(p.b);const note=document.createElement('span');note.className='discovery-p';note.textContent='Adjusted p = '+fmtP(p.holmP)+(sig?' · significant':'')+(p.inferredCount?' · '+p.inferredCount+' inferred ID'+(p.inferredCount===1?'':'s'):'');note.title='Permutation p = '+fmtP(p.permutationP)+'; Holm-adjusted across '+n+' comparisons; '+p.inferredCount+' of '+p.rows.length+' mice use an inferred ID for a metric in this pair';header.append(label,note);card.append(header);
+  refreshDisplay=async()=>{if(!active())return;const displayRun=++displayGeneration,showing=()=>active()&&displayRun===displayGeneration;root.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.purge(p));root.replaceChildren();const sort=$('discSort').value,limit=$('discLimit').value,eligible=pairs.filter(p=>!dismissed.has(p.b)&&(!$('discSignificantOnly').checked||p.holmP<=.05)).sort((a,b)=>sort==='p'?a.holmP-b.holmP||b.fit.r2-a.fit.r2:sort==='n'?b.rows.length-a.rows.length||b.fit.r2-a.fit.r2:b.fit.r2-a.fit.r2);const visible=limit==='all'?eligible:eligible.slice(0,+limit);$('discDisplayed').textContent='Showing '+visible.length+' of '+n+' tested'+(dismissed.size?' · '+dismissed.size+' dismissed':'');$('discRestore').hidden=!dismissed.size;status.textContent='Ranked by '+(sort==='p'?'adjusted p-value':sort==='n'?'sample size':'R²');if(!visible.length){root.textContent='No relationships match the current display settings.';return}const pending=[];
+  for(let i=0;i<visible.length;i++){
+   if(!showing())return;const p=visible[i],sig=p.holmP<=.05,card=document.createElement('section');card.className='discovery-card'+(sig?' discovery-significant':'');card.dataset.metric=p.b;
+   const header=document.createElement('div');header.className='discovery-card-header';const label=document.createElement('strong');label.textContent=crossLabel(p.b);const note=document.createElement('span');note.className='discovery-p';note.textContent='Adjusted p = '+fmtP(p.holmP)+(sig?' · significant':'')+(p.inferredCount?' · '+p.inferredCount+' inferred ID'+(p.inferredCount===1?'':'s'):'');note.title='Permutation p = '+fmtP(p.permutationP)+'; Holm-adjusted across '+n+' comparisons; '+p.inferredCount+' of '+p.rows.length+' mice use an inferred ID for a metric in this pair';const hide=document.createElement('button');hide.type='button';hide.className='discovery-dismiss';hide.textContent='×';hide.title='Dismiss relationship (display only)';hide.setAttribute('aria-label','Dismiss '+crossLabel(p.b));hide.onclick=()=>{dismissed.add(p.b);refreshDisplay()};header.append(label,note,hide);card.append(header);
    const id='discPlot'+i;card.insertAdjacentHTML('beforeend',plotDiv(id));root.append(card);
    const traces=uniq(p.rows.map(plotGroup)).map(g=>{
     const ix=p.rows.map((r,j)=>plotGroup(r)===g?j:-1).filter(j=>j>=0);
@@ -172,19 +172,20 @@ function crossTaskView(){
    pending.push({id,p,traces});
   }
   // Build the entire grid first, then progressively plot once card widths settle.
-  await new Promise(resolve=>requestAnimationFrame(resolve));if(!active())return;
+  await new Promise(resolve=>requestAnimationFrame(resolve));if(!showing())return;
   const short=m=>axisLabel(m.slice(m.indexOf(' · ')+3)),wrap=s=>String(s).split(/\s+/).reduce((a,w)=>{if(!a.length||a[a.length-1].length+w.length+1>25)a.push(w);else a[a.length-1]+=' '+w;return a},[]).map(esc).join('<br>');
   const axis=m=>wrap(short(m));
   for(let i=0;i<pending.length;i++){
-   if(!active())return;const {id,p,traces}=pending[i];
+   if(!showing())return;const {id,p,traces}=pending[i];
    plot(id,traces,axis(p.b),axis(p.a),{autosize:true,height:205,margin:{l:48,r:8,t:26,b:48},font:{family:'Inter, Arial',size:10,color:'#21364c'},showlegend:false,title:{text:'R²='+p.fit.r2.toFixed(3)+' · n='+p.rows.length,font:{size:11}}});
    if((i+1)%6===0)await new Promise(resolve=>setTimeout(resolve,0));
   }
+  };await refreshDisplay();
  }
  taskSelect.onchange=()=>{crossAnchorTask=taskSelect.value;chooseMetric();savePreferences();rememberMetadata();draw()};
  metricSelect.onchange=()=>{crossAnchorMetric=metricSelect.value;savePreferences();rememberMetadata();draw()};
  scopeSelect.onchange=()=>{crossDiscoveryScope=scopeSelect.value;savePreferences();rememberMetadata();draw()};
  fieldSelect.onchange=()=>{crossGroupField=fieldSelect.value;savePreferences();rememberMetadata();crossTaskView()};
  inferredSelect.onchange=()=>{crossAllowInferred=inferredSelect.checked;savePreferences();rememberMetadata();crossTaskView()};
- chooseMetric();draw();
+ chooseMetric();draw();collectSpecialDownloads();
 }

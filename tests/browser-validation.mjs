@@ -362,7 +362,7 @@ try{
     if(!await p.evaluate(()=>betaTestingEnabled)){await p.locator('#appSettings > summary').click();await p.locator('#betaTesting').click();await p.locator('#appSettings > summary').click();}
     await tab(p,'Cross-task');
    };
-   const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');await p.locator('#discScope').selectOption('across');};
+   const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');await p.locator('#discScope').selectOption('across');await p.locator('#discLimit').selectOption('all');};
    const card=p=>p.locator('.discovery-card[data-metric="FREE_FEED · Total_pellets"]');
    const plotR=async(p,sign)=>{
     await p.waitForFunction(sign=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');const line=el?.data?.find(t=>t.mode==='lines');return el?.layout?.title?.text==='R²=1.000 · n=12'&&el.layout.xaxis.title.text.includes('Total pellets')&&el.layout.yaxis.title.text.includes('Total pellets')&&line&&Math.sign(line.y[1]-line.y[0])===sign},sign);
