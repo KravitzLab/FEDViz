@@ -460,3 +460,6 @@ html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
 
 /* Keep the import count and clear action on one line. */
 #uploadSidebarOptions .upload-status-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:3px;min-width:0}#uploadSidebarOptions .upload-status-row #message{margin:0;min-width:0}#uploadSidebarOptions .upload-status-row .upload-utilities{flex:0 0 auto;flex-wrap:nowrap}#uploadSidebarOptions .upload-status-row #clearBtn{padding:0;white-space:nowrap}
+
+/* Place timestamp control beside the preview x-axis caption. */
+#uploadPreviewCard{position:relative}#uploadPreviewCard .upload-preview-chart{position:relative;min-width:0}#uploadPreviewControls{position:absolute;right:0;bottom:8px;margin:0;font-size:10px;white-space:nowrap}#uploadPreviewControls label{display:flex;align-items:center;gap:4px}#uploadPreviewControls input{width:auto;min-height:0;margin:0}@media(max-width:1100px){#uploadPreviewControls{position:static;display:flex;justify-content:flex-end;margin-top:-5px}}
