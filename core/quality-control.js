@@ -40,6 +40,7 @@ function excludedFile(f){return failures(f).length>0||(overrides.get(f.name)??ke
 function reasons(f){let r=failures(f);if(keyExcludes(f)&&overrides.get(f.name)!==false)r.unshift('Key');if(overrides.get(f.name)===true)r.push('Manually excluded');return r}
 function setExclude(f,value,fromDuplicateReview=false){if(!fromDuplicateReview&&failures(f).length)return;pushMetadataUndo([f]);duplicateReviewExclusions.delete(f.name);const auto=keyExcludes(f);if(value===auto)overrides.delete(f.name);else overrides.set(f.name,value);rememberMetadata()}
 function exclusionPanel(){
+ if(beamOnly())return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+beamSourceGroups().map(g=>'<details><summary>'+esc(g.id||g.sources[0].name)+' · '+g.sources.length+' files</summary>'+g.sources.map(f=>'<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+files.indexOf(f)+'"> '+esc(f.name.split(/[\\\\/]/).pop())+'</label>').join('')+'</details>').join('')+'</div></details>';
  return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+selectedFiles().map(f=>{const i=files.indexOf(f);return '<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+i+'"> '+esc(subject(f))+'</label>'}).join('')+'</div></details>';
 }
 function bindExclusions(){
@@ -56,6 +57,7 @@ function qcStyle(reason){const [border,bg,ink]=qcColors[reason]||({'Recording ga
 function qcChip(reason,n){return '<span class="qc-chip" style="'+qcStyle(reason)+'">'+esc(reason)+(n===undefined?'':' ('+n+')')+'</span>'}
 function qcReport(){
  const scoped=selectedFiles();
+ if(beamOnly()){const units=beamUnitStatus(),counts=new Map();for(const u of units.filter(u=>u.excluded))for(const reason of new Set(u.reasons))counts.set(reason,(counts.get(reason)||0)+1);return [...counts].map(([reason,n])=>qcChip(reason,n)).join(' ')}
  const heading=$('keyExclusionCount');if(heading)heading.textContent=scoped.filter(excludedFile).length+' of '+scoped.length+' recordings excluded';
  const counts=new Map();
  for(const f of scoped.filter(excludedFile)){
@@ -138,7 +140,7 @@ function bindInvestigationPlots(){
  });
 }
 function investigationList(retained){
- const included=selectedFiles().filter(f=>!excludedFile(f)||overrides.get(f.name)===true||retained.has(f)||failures(f).includes('Possible RTC issue'));
+ const included=beamOnly()?selectedFiles():selectedFiles().filter(f=>!excludedFile(f)||overrides.get(f.name)===true||retained.has(f)||failures(f).includes('Possible RTC issue'));
  const beam=beamOnly(),merge=beam?beamSelectedCohort():null;
  const mergedGaps=(merge?.recordings||[]).map(f=>({f,c:beamCoverage(f.rows)})).filter(o=>o.c.gaps&&o.c.missing>0);
  const groups=new Map();
@@ -150,6 +152,7 @@ function investigationList(retained){
   for(const o of (merge?.issues||[]).filter(o=>o.sources.includes(f.name)))if(!g.warnings.some(v=>v.issue===o))g.warnings.push({f,w:[o.reason,o.detail],issue:o});
   for(const o of mergedGaps.filter(o=>o.f.beamSources.includes(f.name)))if(!g.warnings.some(v=>v.coverage===o))g.warnings.push({f,w:['Mouse-level BEAM coverage',o.f.meta.Mouse_ID+': '+o.c.observed.toFixed(1)+' of '+o.c.elapsed.toFixed(1)+' h estimated observed; '+o.c.gaps+' sampling gaps'],coverage:o});
  }
+ if(beam){for(const g of groups.values()){const excluded=g.sources.filter(f=>excludedFile(f));for(const f of excluded)for(const reason of reasons(f))if(!g.warnings.some(v=>v.f===f&&v.w[0]===reason))g.warnings.push({f,w:[reason,'Source file excluded']});}}
  const flagged=[...groups.values()].filter(g=>g.warnings.length);
  const box=f=>'<input style="width:12px;height:12px;min-height:0;padding:0;margin:0;vertical-align:middle" type="checkbox" data-qc-exclude="'+files.indexOf(f)+'" aria-label="Exclude '+esc(f.name)+'" '+(excludedFile(f)?'checked ':'')+(failures(f).length?'disabled ':'')+'>';
  const chip=({f,w:[reason,detail,rows],coverage,issue})=>'<button type="button" class="qc-chip" style="'+qcStyle(reason)+';cursor:pointer" data-investigation="'+files.indexOf(f)+'" data-reason="'+esc(reason)+'" aria-expanded="false" title="'+esc((beam&&!coverage&&!issue?f.name+' — ':'')+investigationHover(rows))+'">'+esc(reason+' · '+detail)+'</button>';
