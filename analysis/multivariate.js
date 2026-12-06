@@ -47,7 +47,7 @@ async function renderMultivariateAlternative(fs,plotsOnly=false){
  }else{
   const tree=result,order=tree.order,pos=new Map(order.map((v,i)=>[v,i])),labels=order.map(i=>clusterLabels==='mouse'?(rows[i].mouseID||rows[i].id.split(/[\\/]/).pop()):rows[i].id.split(/[\\/]/).pop()),height=Math.max(280,Math.min(520,Math.floor(window.innerHeight*.65))),x=[],y=[];
   const walk=node=>{if(!node.left)return pos.get(node.id);const a=walk(node.left),b=walk(node.right);x.push(node.left.height,node.height,node.height,node.right.height,null);y.push(a,a,b,b,null);return (a+b)/2};walk(tree.root);
-  body.innerHTML='<p class="circadian-duration-warning"><strong>Exploratory clustering.</strong> A dendrogram always produces branches; these do not establish statistically distinct phenotypes. Group labels do not affect clustering.</p><p class="stats-compact-note">Average linkage · Euclidean distance · z-scored metrics. Rows ordered by the clustering tree.</p>'+note+plotDiv('clusterHeatmap')+'<button id="clusterCSV">Clustered standardized metrics CSV</button><button id="clusterTreeCSV">Clustering merge tree CSV</button>';
+  body.innerHTML='<p class="circadian-duration-warning"><strong>Exploratory clustering.</strong> A dendrogram always produces branches; these do not establish statistically distinct phenotypes. Group labels do not affect clustering.</p><p class="stats-compact-note">Average linkage · Euclidean distance · z-scored metrics. Rows ordered by the clustering tree. Drag the z-score color bar down to increase contrast, up to decrease it; double-click to reset.</p>'+note+plotDiv('clusterHeatmap')+'<button id="clusterCSV">Clustered standardized metrics CSV</button><button id="clusterTreeCSV">Clustering merge tree CSV</button>';
   // The bundled Plotly basic build does not include heatmap traces. Render the
   // matrix with SVG scatter square markers, with explicit row/column coordinates.
   const maxZ=Math.max(1,...z.flat().map(Math.abs)),cols=keys.length,xx=[],yy=[],zz=[],customdata=[];
@@ -57,8 +57,10 @@ async function renderMultivariateAlternative(fs,plotsOnly=false){
   const strip={type:'scatter',mode:'markers',x:order.map(()=>0),y:order.map((_,i)=>i),marker:{symbol:'square',size:Math.max(2,(height-120)/order.length),opacity:0,color:order.map(i=>color(rows[i].g))},xaxis:'x3',showlegend:false,hoverinfo:'skip'};
   const show=clusterLabels!=='none'&&order.length<=80,labelEnd=show?.34:.21;const rowFont=Math.max(6,Math.min(10,(height-120)/order.length*.85));
   const rowLabels=show?order.map((i,j)=>({xref:'paper',yref:'y',x:.16,y:j,text:esc(labels[j].length>30?labels[j].slice(0,27)+'…':labels[j]),hovertext:esc(rows[i].id),showarrow:false,xanchor:'left',yanchor:'middle',font:{size:rowFont,color:color(rows[i].g)}})):[];
-  const cellColor=v=>{const t=Math.min(1,Math.abs(v)/maxZ),end=v<0?[50,104,181]:[181,76,89];return 'rgb('+end.map(c=>Math.round(238+(c-238)*t)).join(',')+')'};const shapes=[];order.forEach((i,j)=>{shapes.push({type:'rect',xref:'x3',yref:'y',x0:-.5,x1:.5,y0:j-.5,y1:j+.5,fillcolor:color(rows[i].g),line:{width:0},layer:'below'});keys.forEach((k,l)=>shapes.push({type:'rect',xref:'x2',yref:'y',x0:l-.5,x1:l+.5,y0:j-.5,y1:j+.5,fillcolor:cellColor(z[i][l]),line:{width:0},layer:'below'}))});
-  plotWithCode('clusterHeatmap',[dendro,strip,heat],{height,shapes,margin:{l:20,r:70,t:15,b:105},font:{family:'Inter, Arial',color:'#21364c'},xaxis:{domain:[0,.15],autorange:'reversed',title:'Distance',anchor:'y',showgrid:false,zeroline:false},xaxis3:{domain:[labelEnd,labelEnd+.014],range:[-.5,.5],anchor:'y',visible:false},xaxis2:{domain:[labelEnd+.02,1],type:'linear',anchor:'y',tickmode:'array',tickvals:keys.map((_,i)=>i),ticktext:keys.map(k=>esc(axisLabel(k))),tickangle:-45,range:[-.5,cols-.5],automargin:true,showgrid:false,zeroline:false},yaxis:{anchor:'x',range:[order.length-.5,-.5],showticklabels:false,showgrid:false,zeroline:false},annotations:rowLabels,showlegend:false},{responsive:true});
+  const cellColor=v=>clusterHeatColor(v,maxZ);const shapes=[];order.forEach((i,j)=>{shapes.push({type:'rect',xref:'x3',yref:'y',x0:-.5,x1:.5,y0:j-.5,y1:j+.5,fillcolor:color(rows[i].g),line:{width:0},layer:'below'});keys.forEach((k,l)=>shapes.push({type:'rect',xref:'x2',yref:'y',x0:l-.5,x1:l+.5,y0:j-.5,y1:j+.5,fillcolor:cellColor(z[i][l]),line:{width:0},layer:'below'}))});
+  const heatLayout={height,shapes,margin:{l:20,r:70,t:15,b:105},font:{family:'Inter, Arial',color:'#21364c'},xaxis:{domain:[0,.15],autorange:'reversed',title:'Distance',anchor:'y',showgrid:false,zeroline:false},xaxis3:{domain:[labelEnd,labelEnd+.014],range:[-.5,.5],anchor:'y',visible:false},xaxis2:{domain:[labelEnd+.02,1],type:'linear',anchor:'y',tickmode:'array',tickvals:keys.map((_,i)=>i),ticktext:keys.map(k=>esc(axisLabel(k))),tickangle:-45,range:[-.5,cols-.5],automargin:true,showgrid:false,zeroline:false},yaxis:{anchor:'x',range:[order.length-.5,-.5],showticklabels:false,showgrid:false,zeroline:false},annotations:rowLabels,showlegend:false};
+  const heatTraces=[dendro,strip,heat];const gd=$('clusterHeatmap');
+  Promise.resolve(plotWithCode(gd,heatTraces,heatLayout,{responsive:true})).then(()=>{if(gd.isConnected)bindClusterColorScale(gd,heatTraces,heatLayout,maxZ,z,order,cols)});
   bind('clusterCSV',()=>save('FEDViz_clustered_metrics',order.map((i,j)=>({Row:j+1,filename:rows[i].id,Mouse_ID:rows[i].mouseID,Group:rows[i].g,...Object.fromEntries(keys.map((k,l)=>[k,z[i][l]]))}))));
   bind('clusterTreeCSV',()=>save('FEDViz_cluster_tree',tree.merges.map(m=>({Cluster:m.id,Left:m.left.id,Right:m.right.id,Distance:m.height,Size:m.size}))));
  }
@@ -90,4 +92,24 @@ async function cachedClustering(method,z,neighbors,seed){
  if(result===undefined)result=local();
  if(key.length<=2000000){if(clusteringCache.size>=12)clusteringCache.delete(clusteringCache.keys().next().value);clusteringCache.set(key,result)}
  return result;
+}
+
+// Symmetric display-only contrast adjustment. The original z scores and tree never change.
+function clusterHeatColor(v,limit){const t=Math.min(1,Math.abs(v)/limit),end=v<0?[50,104,181]:[181,76,89];return 'rgb('+end.map(c=>Math.round(238+(c-238)*t)).join(',')+')'}
+function bindClusterColorScale(gd,traces,layout,maxZ,z,order,cols){
+ let limit=maxZ,start=null,frame=0,pending=maxZ,busy=false;
+ const colorbar=()=>gd.querySelector('.colorbar');
+ const sync=()=>{const bar=colorbar();if(bar){bar.style.cursor='ns-resize';bar.style.touchAction='none';bar.setAttribute('aria-label','Drag up to widen or down to narrow the symmetric z-score range. Double-click to reset.')}};
+ const apply=async()=>{frame=0;if(busy||!gd.isConnected)return;busy=true;limit=pending;
+  const shapes=layout.shapes.map((s,i)=>{const col=i%(cols+1)-1,row=Math.floor(i/(cols+1));return col<0?s:{...s,fillcolor:clusterHeatColor(z[order[row]][col],limit)}});
+  layout.shapes=shapes;traces[2].marker={...traces[2].marker,cmin:-limit,cmax:limit,cauto:false};
+  try{await plotWithCode(gd,traces,layout,{responsive:true})}finally{busy=false;sync();if(pending!==limit)schedule()}
+ };
+ const schedule=()=>{if(!frame&&!busy)frame=requestAnimationFrame(apply)};
+ gd.addEventListener('pointerdown',e=>{const bar=colorbar();if(e.button!==0||!bar?.contains(e.target))return;e.preventDefault();e.stopImmediatePropagation();start={id:e.pointerId,y:e.clientY,limit,height:Math.max(80,bar.getBoundingClientRect().height)};try{gd.setPointerCapture(e.pointerId)}catch{}},true);
+ gd.addEventListener('pointermove',e=>{if(!start||e.pointerId!==start.id)return;e.preventDefault();e.stopImmediatePropagation();pending=Math.max(.1,Math.min(maxZ*2,start.limit*Math.exp(-3*(e.clientY-start.y)/start.height)));schedule()},true);
+ const finish=e=>{if(!start||e.pointerId!==start.id)return;start=null;schedule();e.stopImmediatePropagation()};
+ gd.addEventListener('pointerup',finish,true);gd.addEventListener('pointercancel',finish,true);
+ gd.addEventListener('dblclick',e=>{if(!colorbar()?.contains(e.target))return;e.preventDefault();e.stopImmediatePropagation();pending=maxZ;schedule()},true);
+ sync();
 }

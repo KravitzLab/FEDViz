@@ -587,3 +587,5 @@ dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:
 
 /* Keep autosave visible but secondary to the Save action. */
 label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px}#projectAutosave{accent-color:#84909f!important;opacity:.8}
+
+#clusterHeatmap .colorbar{cursor:ns-resize;touch-action:none}
