@@ -569,3 +569,6 @@ dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:
 
 /* Use heavier separators at workflow boundaries without changing tab spacing. */
 .top-nav .nav:has(+ .nav-analysis-start)::after,.top-nav .nav:has(+ .nav-explore-start)::after{content:"";width:2px;height:16px;background:var(--mute,#8293a8);opacity:.8;border-radius:1px}
+
+/* Small separation between the dataset slider thumb and task labels. */
+#protocolTicks{margin-top:4px}
