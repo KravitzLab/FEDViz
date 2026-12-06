@@ -29,6 +29,30 @@ async function tab(page,name){
  await page.evaluate(async()=>{const plots=[...document.querySelectorAll('#body .js-plotly-plot')];await Promise.all(plots.map(p=>p._promises?Promise.all(p._promises):Promise.resolve()));});
 }
 try{
+ await check('Stylesheets load and theme switches preserve responsive layout',async()=>{
+  for(const width of [1440,390]){
+   const {page,context,errors}=await fresh(width,900);
+   try{
+    const snapshot=()=>page.evaluate(()=>({theme:document.documentElement.dataset.theme,darkDisabled:document.getElementById('darkStyles').disabled,styles:[...document.querySelectorAll('link[rel="stylesheet"]')].map(l=>({url:l.getAttribute('href'),loaded:!!l.sheet})),width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,nav:document.querySelector('.top-nav').getBoundingClientRect().width,background:getComputedStyle(document.body).backgroundColor}));
+    const dark=await snapshot();
+    assert.equal(dark.theme,'dark');
+    assert.equal(dark.darkDisabled,false);
+    assert.ok(dark.styles.every(s=>s.loaded));
+    await page.screenshot({path:'test-results/css-dark-'+width+'.png'});
+    await page.locator('#themeToggle').click();
+    const light=await snapshot();
+    assert.equal(light.theme,'light');
+    assert.equal(light.darkDisabled,true);
+    assert.notEqual(light.background,dark.background);
+    assert.ok(Math.abs(light.nav-dark.nav)<=2,'Theme changes navigation width');
+    assert.ok(light.scroll<=light.width+2,'Unexpected horizontal page overflow');
+    await page.screenshot({path:'test-results/css-light-'+width+'.png'});
+    await page.locator('#themeToggle').click();
+    assert.equal((await snapshot()).theme,'dark');
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ });
  await check('Shared in-app scientific validation suite',async()=>{
   const {page,context,errors}=await fresh();
   try{
