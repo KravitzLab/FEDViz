@@ -8,7 +8,7 @@ function restoredProtocol(name){
  return 'PRExp';
 }
 function captureProtocolSettings(){return {slice:{...slice},trials:qc.trials,hours:qc.hours,gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration}}
-function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},trials:qc.trials,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,gx,gh,autoGroup,autoSex,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
+function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},trials:qc.trials,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,gx,gh,autoGroup,autoSex,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
 function savePreferences(){try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}}
 function restorePreferences(snapshot){
  try{
@@ -27,14 +27,14 @@ function restorePreferences(snapshot){
   for(const mode of ['Bandit','FR1','PR1','FREE_FEED','BEAM'])if(!Array.isArray(metricPrefs[mode])){const legacy=[...(mode==='FR1'?['FR1Analysis']:[]),'BanditAnalysis:'+mode,'Correlations:'+mode,'Meal:'+mode,'Daily:'+mode].find(k=>Array.isArray(metricPrefs[k]));if(legacy)metricPrefs[mode]=[...metricPrefs[legacy]];}
   for(const [k,v] of Object.entries(p.colors||{}))if(!['__proto__','constructor','prototype'].includes(k)&&/^#[0-9a-f]{6}$/i.test(v))colors[k]=v;
   groupOrders.clear();for(const entry of Array.isArray(p.groupOrders)?p.groupOrders:[]){if(Array.isArray(entry)&&typeof entry[0]==='string'&&Array.isArray(entry[1]))groupOrders.set(entry[0],uniq(entry[1].filter(x=>typeof x==='string')))}
-  dynamicsWindow=Math.round(bounded(p.dynamicsWindow,10,100,30)/5)*5;dynamicsCriterion=Math.round(bounded(p.dynamicsCriterion,50,100,80)/5)*5;dynamicsPeakWindow=Math.round(bounded(p.dynamicsPeakWindow,1,20,5));learningBinTrials=Math.round(bounded(p.learningBinTrials,25,300,50)/25)*25;mealGap=Math.round(bounded(p.mealGap,30,600,60)/30)*30;mealMinimum=Math.round(bounded(p.mealMinimum,2,10,2));mealBin=bounded(p.mealBin,1,50,10);mealMax=bounded(p.mealMax,.1,100000,1000);circLightsOff=Math.round(bounded(p.circLightsOff,0,23,18));
+  dynamicsWindow=Math.round(bounded(p.dynamicsWindow,10,100,30)/5)*5;dynamicsCriterion=Math.round(bounded(p.dynamicsCriterion,50,100,80)/5)*5;dynamicsPeakWindow=Math.round(bounded(p.dynamicsPeakWindow,1,20,5));learningBinTrials=Math.round(bounded(p.learningBinTrials,25,300,50)/25)*25;learningBinReversals=Math.round(bounded(p.learningBinReversals,1,10,1));mealGap=Math.round(bounded(p.mealGap,30,600,60)/30)*30;mealMinimum=Math.round(bounded(p.mealMinimum,2,10,2));mealBin=bounded(p.mealBin,1,50,10);mealMax=bounded(p.mealMax,.1,100000,1000);circLightsOff=Math.round(bounded(p.circLightsOff,0,23,18));
   pairMode=p.pairMode==='Select pairs'?'Select pairs':'Reference group';ref=typeof p.ref==='string'?p.ref:'';comparePairs=new Set(Array.isArray(p.comparePairs)?p.comparePairs.filter(x=>typeof x==='string'):[]);
  }catch(e){}
 }
 function resetPreferences(){
  if(!confirm('Reset analysis settings to defaults? Loaded recordings and exclusions will be retained.'))return;
  excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};protocolSettings={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
- learningBinTrials=50;dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
+ learningBinTrials=50;learningBinReversals=1;dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
  try{localStorage.removeItem(PREF_KEY)}catch(e){}
  if(document.documentElement.dataset.theme==='light')$('themeToggle').click();
  render();
