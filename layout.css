@@ -430,3 +430,17 @@ html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
 #keyPanel #keyTable .key-mouse-id:not(:focus-within) span{max-width:200px;overflow:hidden}
 #keyPanel #keyTable .key-mouse-id:not(:focus-within) input[data-field]{text-overflow:ellipsis;cursor:text}
 #keyPanel #keyTable .key-mouse-id:focus-within{min-width:200px}
+
+/* Filter controls share the dataset sidebar; main area uses full available width. */
+.layout.slicer-layout{display:grid!important;grid-template-columns:235px minmax(0,1fr)}
+.layout.slicer-layout>.side{display:block!important}
+#selectionSidebar[hidden]{display:none!important}
+#selectionSidebar .selection-filter-sidebar{gap:10px}
+#selectionSidebar .selection-clock[hidden]{display:none!important}
+#selectionSidebar .selection-clock{max-width:100%;box-sizing:border-box}
+#selectionSidebar .selection-option{align-items:flex-start}
+#selectionSidebar .selection-card{padding:10px 8px}
+.selection-modern.selection-flow{grid-template-columns:minmax(0,1fr);max-width:none}
+.selection-limit-stage .selection-window-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+.selection-window-grid .selection-cutoff-sliders{width:100%;max-width:none}
+@media(max-width:850px){.layout.slicer-layout{grid-template-columns:minmax(0,1fr)}}
