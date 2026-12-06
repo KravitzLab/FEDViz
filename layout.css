@@ -501,3 +501,10 @@ body>header{align-items:center;overflow:visible}body>header>.privacy-note{align-
 
 html[data-theme="dark"]{color-scheme:dark}html[data-theme="light"]{color-scheme:light}html[data-theme="dark"] dialog{background:#1a2434;color:#e5edf8;border-color:#49566a}dialog.app-dialog h3{margin:0 0 10px}dialog.app-dialog p{white-space:pre-wrap;line-height:1.5;margin:0 0 14px}dialog.app-dialog input{width:100%;box-sizing:border-box;margin-bottom:14px}dialog.app-dialog .session-replace-primary{background:#b7d9f7!important;color:#173552!important;border-color:#91bde5!important}
 #uploadPreviewControls{position:static;display:flex;align-items:center;justify-content:center;gap:12px;margin:-28px 0 8px;padding-left:44px;font-size:11px;line-height:1.3;white-space:nowrap}#uploadPreviewAxisLabel{font-size:12px;color:var(--ink)}#uploadPreviewControls label{margin:0;font-size:10px}#uploadPreviewControls input{margin:0}#uploadPreviewControls[hidden]{display:none!important}
+
+/* Separate standard and experimental navigation into compact wrapping rows. */
+.tab-bar>.top-nav{display:flex;flex-direction:column;align-items:stretch!important;overflow:visible;gap:2px!important}
+.top-nav .nav-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:2px;min-width:0}
+.top-nav .beta-nav-row{padding-left:1px}
+.top-nav .beta-nav-row:not(:has(.nav:not([hidden]))){display:none}
+.tab-bar{align-items:flex-start}
