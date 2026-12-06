@@ -106,7 +106,7 @@ function restoredGeneratedMouseID(r,m){
  return v===inferredMouseID(r.name)||v===r.name.replace(/\.csv$/i,'')?v:undefined;
 }
 function metadataSnapshot(id){
- return {id,sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
+ return {id,discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
 function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
@@ -147,7 +147,8 @@ async function loadLastDataset(){
   const restored=[];let lastPaint=0;
   for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m)};calc(f);restored.push(f)}
   // Pooling confirmation applies only to the currently loaded dataset.
-  approvedMixed.clear();resetCrossTaskDatasetState();
+  const rememberedDiscovery=state.discovery??discoveryPreferenceSnapshot();
+  approvedMixed.clear();resetCrossTaskDatasetState();restoreDiscoveryPreferences(rememberedDiscovery);
   files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);

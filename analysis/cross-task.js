@@ -191,11 +191,11 @@ function crossTaskView(){
    if((i+1)%6===0)await new Promise(resolve=>setTimeout(resolve,0));
   }
  }
- taskSelect.onchange=()=>{crossAnchorTask=taskSelect.value;chooseMetric();savePreferences();draw()};
- metricSelect.onchange=()=>{crossAnchorMetric=metricSelect.value;savePreferences();draw()};
- scopeSelect.onchange=()=>{crossDiscoveryScope=scopeSelect.value;savePreferences();draw()};
- adjustmentSelect.onchange=()=>{crossDiscoveryAdjustment=adjustmentSelect.value;fieldSelect.disabled=crossDiscoveryAdjustment!=='group';savePreferences();draw()};
- fieldSelect.onchange=()=>{crossAdjustmentField=fieldSelect.value;savePreferences();draw()};
- inferredSelect.onchange=()=>{crossAllowInferred=inferredSelect.checked;savePreferences();crossTaskView()};
+ taskSelect.onchange=()=>{crossAnchorTask=taskSelect.value;chooseMetric();savePreferences();rememberMetadata();draw()};
+ metricSelect.onchange=()=>{crossAnchorMetric=metricSelect.value;savePreferences();rememberMetadata();draw()};
+ scopeSelect.onchange=()=>{crossDiscoveryScope=scopeSelect.value;savePreferences();rememberMetadata();draw()};
+ adjustmentSelect.onchange=()=>{crossDiscoveryAdjustment=adjustmentSelect.value;fieldSelect.disabled=crossDiscoveryAdjustment!=='group';savePreferences();rememberMetadata();draw()};
+ fieldSelect.onchange=()=>{crossAdjustmentField=fieldSelect.value;savePreferences();rememberMetadata();draw()};
+ inferredSelect.onchange=()=>{crossAllowInferred=inferredSelect.checked;savePreferences();rememberMetadata();crossTaskView()};
  chooseMetric();draw();
 }

@@ -309,6 +309,22 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Discovery settings survive session and recovery snapshots',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(()=>{
+    const expected={task:'FR1',metric:'FR1 · Total_pellets',scope:'within',adjustment:'group',field:'Genotype',allowInferred:false};
+    restoreDiscoveryPreferences(expected);
+    const session=sessionSnapshot(),recovery=metadataSnapshot('test');
+    resetCrossTaskDatasetState();restorePreferences(session.preferences);
+    const named=discoveryPreferenceSnapshot();
+    resetCrossTaskDatasetState();restoreDiscoveryPreferences(recovery.discovery);
+    return {expected,named,recovered:discoveryPreferenceSnapshot()};
+   });
+   assert.deepEqual(result.named,result.expected);assert.deepEqual(result.recovered,result.expected);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Relationship discovery remains visible with one task',async()=>{
   const {page,context,errors}=await fresh();
   try{
