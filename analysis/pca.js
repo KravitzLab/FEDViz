@@ -31,6 +31,15 @@ function fullCohortPCASelection(rows,requested){
  if(rows.length>=3&&keys.length>=2)try{result=computePCA(rows.map(r=>keys.map(m=>r.v[m])))}catch(e){}
  return {keys,rows,result,omitted};
 }
+// Shared presentation helpers; cohort selection remains specific to each analysis.
+function pcaVarianceLabels(components){return components.map((c,i)=>'PC'+(i+1)+' ('+c.variance.toFixed(1)+'%)')}
+function pcaScoreRows(rows,result,metadata){return rows.map((r,i)=>({...metadata(r,i),PC1:result.scores[i][0],PC2:result.scores[i][1]}))}
+function pcaLoadingRows(keys,components){return keys.map((m,i)=>({Metric:m,PC1:components[0].weights[i],PC2:components[1].weights[i]})).sort((a,b)=>(b.PC1**2+b.PC2**2)-(a.PC1**2+a.PC2**2))}
+function pcaLoadingTraces(loadings,label,colors=[]){
+ const top=loadings.slice(0,8).reverse();
+ return ['PC1','PC2'].map((k,i)=>({type:'bar',orientation:'h',name:k,x:top.map(r=>r[k]),y:top.map(r=>label(r.Metric)),...(colors[i]?{marker:{color:colors[i]}}:{})}));
+}
+function pcaScorePlot(id,traces,components,options){const labels=pcaVarianceLabels(components);plot(id,traces,labels[0],labels[1],options(labels))}
 function pcaView(fs){
  const available=new Set(correlationMetricNames()),requested=uniq(picked.filter(m=>available.has(m))),recordings=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh),v}));
  const {keys:ms,rows:valid,result,omitted}=fullCohortPCASelection(recordings,requested);
@@ -38,17 +47,17 @@ function pcaView(fs){
  $('summary').textContent=valid.length+' '+(beamOnly(fs)?(valid.length===1?'mouse':'mice'):(valid.length===1?'recording':'recordings'))+'. '+ms.length+' '+(ms.length===1?'metric':'metrics')+' included in PCA';$('metricsCSV').style.display='none';
  if(!result){$('body').innerHTML='<p>PCA requires at least three recordings and two independent, nonconstant metrics with data for every recording. No recordings are removed to enable PCA.</p>'+noteHtml;return}
  $('body').innerHTML='<p class="pca-method">Z-scored metrics with complete data across all included recordings. Loadings ranked by combined PC1/PC2 squared coefficient.</p>'+noteHtml+'<div class="pca-grid"><div>'+plotDiv('pcaScores')+'</div><div>'+plotDiv('pcaLoadings')+'</div></div><div class="actions"><button id="pcaScoresCSV">Download PCA scores CSV</button><button id="pcaLoadingsCSV">Download PCA loadings CSV</button></div>';
- const {components,scores}=result,labels=components.map((c,i)=>'PC'+(i+1)+' ('+c.variance.toFixed(1)+'%)'),groups=uniq(valid.map(o=>o.g)),hues=uniq(valid.map(o=>o.h)),traces=[];
+ const {components,scores}=result,groups=uniq(valid.map(o=>o.g)),hues=uniq(valid.map(o=>o.h)),traces=[];
  for(const g of groups)for(const h of hues){
   const ids=valid.map((o,i)=>o.g===g&&o.h===h?i:-1).filter(i=>i>=0);if(!ids.length)continue;
   traces.push(scatterMarkerTrace({name:esc(g+(gh?' · '+h:''))+' (n='+ids.length+')',x:ids.map(i=>scores[i][0]),y:ids.map(i=>scores[i][1]),ids:ids.map(i=>valid[i].id),idKey:'fedRecording',marker:{color:color(g),symbol:['circle','x','diamond','square','triangle-up','cross'][hues.indexOf(h)%6],size:9,opacity:.75},hovertemplate:'%{text}<br>PC1: %{x:.3f}<br>PC2: %{y:.3f}<extra>%{fullData.name}</extra>'}));
  }
  $('pcaScores').dataset.helpMetric='PCA_PC2';$('pcaScores').dataset.helpXMetric='PCA_PC1';
- plot('pcaScores',traces,labels[0],labels[1],{height:400,margin:{l:65,r:15,t:38,b:55},legend:{orientation:'h',x:0,y:1.08,yanchor:'bottom'},xaxis:{title:labels[0],showgrid:false,zeroline:true,automargin:true},yaxis:{title:labels[1],showgrid:false,zeroline:true,automargin:true}});
- const loadings=ms.map((m,j)=>({Metric:m,PC1:components[0].weights[j],PC2:components[1].weights[j]})).sort((a,b)=>(b.PC1**2+b.PC2**2)-(a.PC1**2+a.PC2**2)),top=loadings.slice(0,8).reverse();
+ pcaScorePlot('pcaScores',traces,components,labels=>({height:400,margin:{l:65,r:15,t:38,b:55},legend:{orientation:'h',x:0,y:1.08,yanchor:'bottom'},xaxis:{title:labels[0],showgrid:false,zeroline:true,automargin:true},yaxis:{title:labels[1],showgrid:false,zeroline:true,automargin:true}}));
+ const loadings=pcaLoadingRows(ms,components);
  $('pcaLoadings').dataset.helpXMetric='PCA_loadings';
- plot('pcaLoadings',[{type:'bar',orientation:'h',name:'PC1',x:top.map(o=>o.PC1),y:top.map(o=>axisLabel(o.Metric)),marker:{color:'#80b9ed'}},{type:'bar',orientation:'h',name:'PC2',x:top.map(o=>o.PC2),y:top.map(o=>axisLabel(o.Metric)),marker:{color:'#3268b5'}}],'Loading coefficient','',{height:400,barmode:'group',margin:{l:115,r:15,t:38,b:55},legend:{orientation:'h',x:0,y:1.08,yanchor:'bottom'},xaxis:{title:'Loading coefficient',range:[-1,1],zeroline:true,showgrid:false},yaxis:{automargin:true,showgrid:false}});
- bind('pcaScoresCSV',()=>save('FEDViz_PCA_scores',valid.map((o,i)=>({filename:o.id,Mouse_ID:o.mouseID,Group:o.g,Secondary_group:o.h,PC1:scores[i][0],PC2:scores[i][1]}))));
+ plot('pcaLoadings',pcaLoadingTraces(loadings,axisLabel,['#80b9ed','#3268b5']),'Loading coefficient','',{height:400,barmode:'group',margin:{l:115,r:15,t:38,b:55},legend:{orientation:'h',x:0,y:1.08,yanchor:'bottom'},xaxis:{title:'Loading coefficient',range:[-1,1],zeroline:true,showgrid:false},yaxis:{automargin:true,showgrid:false}});
+ bind('pcaScoresCSV',()=>save('FEDViz_PCA_scores',pcaScoreRows(valid,result,o=>({filename:o.id,Mouse_ID:o.mouseID,Group:o.g,Secondary_group:o.h}))));
  bind('pcaLoadingsCSV',()=>save('FEDViz_PCA_loadings',loadings.map(o=>({...o,PC1_explained_pct:components[0].variance,PC2_explained_pct:components[1].variance}))));
 }
 
