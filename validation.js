@@ -66,6 +66,7 @@ function runScientificValidation(){
   test('Unresolved poke interrupts reward attribution and choice pairs',[false,true,false],()=>{const a=trials([row(0),row(1/3600,'Poke'),row(2/3600,'Pellet'),row(3/3600,'Right')]);return [a[0].reward,a[0].rewardUnknown,eligibleChoicePair(a[0],a[1])]});
   test('Single-column probabilities use established units or remain ambiguous',['Right','Right',''],()=>[probabilitySide(...normalizeRecordingProbabilities(NaN,.8,'fraction')),probabilitySide(...normalizeRecordingProbabilities(NaN,80,'percent')),probabilitySide(...normalizeRecordingProbabilities(NaN,.8,'ambiguous'))]);
   test('Probability units are established from paired rows',['fraction','percent','ambiguous'],()=>[recordingProbabilityUnits([{probleft:'.2',probright:'.8'}]),recordingProbabilityUnits([{probright:'80'}]),recordingProbabilityUnits([{probright:'.8'}])]);
+  test('Legend sample size collapses constant ranges',['20','19–20'],()=>[sampleSizeLabel([20,20]),sampleSizeLabel([20,19,20])]);
   test('Timestamp parser',T,()=>time('01:01:2025 18:00:00'));
   test('Invalid calendar date rejected',true,()=>!finite(time('02:30:2025 18:00:00')));
   test('Folder import retains nested CSVs only',2,()=>folderRecordingFiles([{name:'a.csv',webkitRelativePath:'root/a.csv'},{name:'B.CSV',webkitRelativePath:'root/sub/B.CSV'},{name:'notes.txt',webkitRelativePath:'root/notes.txt'},{name:'hidden.csv',webkitRelativePath:'root/__MACOSX/hidden.csv'}]).length);

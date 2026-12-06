@@ -13,7 +13,7 @@ function fr1PelletChart(fs){
   for(const h of x){const counts=[];for(const r of sessions){while(r.i<r.pellets.length&&r.pellets[r.i]<=h)r.i++;if(h>=r.observedFrom-1e-10&&h<=r.duration+1e-10)counts.push(r.i)}const n=counts.length,m=n?mean(counts):null,ci=n>1?jStat.studentt.inv(.975,n-1)*Math.sqrt(counts.reduce((sum,v)=>sum+(v-m)**2,0)/(n-1)/n):NaN;y.push(m);ns.push(n);lo.push(finite(ci)?Math.max(0,m-ci):null);hi.push(finite(ci)?m+ci:null)}
   const c=color(g),rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.18)';
   data.push({x,y:lo,type:'scatter',mode:'lines',line:{width:0},showlegend:false,hoverinfo:'skip',legendgroup:g},{x,y:hi,type:'scatter',mode:'lines',line:{width:0},fill:'tonexty',fillcolor:rgba,showlegend:false,hoverinfo:'skip',legendgroup:g});
-  data.push({x,y,customdata:ns,type:'scatter',mode:'lines',name:g+' (n='+Math.min(...ns)+'–'+Math.max(...ns)+')',legendgroup:g,line:{color:c,width:2},hovertemplate:'%{x:.2f} h<br>%{y:.1f} pellets<br>n=%{customdata}<extra>%{fullData.name}</extra>'});
+  data.push({x,y,customdata:ns,type:'scatter',mode:'lines',name:g+' (n='+sampleSizeLabel(ns)+')',legendgroup:g,line:{color:c,width:2},hovertemplate:'%{x:.2f} h<br>%{y:.1f} pellets<br>n=%{customdata}<extra>%{fullData.name}</extra>'});
  }
  plot('fr1Pellets',data,'Elapsed time (hours)','Mean cumulative pellets',{legend:{orientation:'h',y:1.1},margin:{l:75,r:30,t:45,b:65}});
 }

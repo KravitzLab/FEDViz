@@ -297,3 +297,6 @@ function inspectRecordingPoint(name){
  if(f.beamSources)inspectorReference(panel,f.beamSources.length+' source files: '+f.beamSources.join(' · '));
  const warnings=investigationWarnings(f);if(warnings.length){const note=document.createElement('div');note.className='inspector-qc-warnings';note.textContent=warnings.map(w=>w[0]+': '+w[1]).join(' · ');panel.append(note)}
 }
+
+// Use a single sample size when coverage is constant across plotted bins.
+function sampleSizeLabel(counts){const lo=Math.min(...counts),hi=Math.max(...counts);return lo===hi?String(lo):lo+'–'+hi}
