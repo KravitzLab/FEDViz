@@ -188,3 +188,6 @@ function pushMetadataUndo(targets=files){
 }
 function updateUndoButtons(){const ok=metadataUndo.some(s=>s.entries.length&&s.entries.every(e=>files.includes(e.f)));for(const id of ['undoKey','undoQC']){const b=$(id);if(b)b.disabled=!ok}}
 function undoMetadata(){if(importInProgress()||datasetBusy)return;let s;while(metadataUndo.length){const a=metadataUndo.pop();if(a.entries.length&&a.entries.every(e=>files.includes(e.f))){s=a;break}}if(!s){updateUndoButtons();return}key=s.key;keyMsg=s.keyMsg;for(const e of s.entries){const f=e.f,old=effectiveSession(f);f.meta={...e.meta};f.status=e.status;f.generatedMouseID=e.generatedMouseID;if(e.override===undefined)overrides.delete(f.name);else overrides.set(f.name,e.override);if(e.duplicate)duplicateReviewExclusions.add(f.name);else duplicateReviewExclusions.delete(f.name);if(old!==effectiveSession(f))calc(f)}render();rememberMetadata()}
+
+// Keep the Data import sidebar aligned with the saved-session and preview cards.
+{const top=document.querySelector('#upload .upload-top-grid'),side=document.querySelector('.layout>.side');if(top&&side){const sync=()=>{const height=top.getBoundingClientRect().height;if(height>0)side.style.setProperty('--upload-top-height',height+'px')};new ResizeObserver(sync).observe(top);sync();}}
