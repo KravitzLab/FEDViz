@@ -1,3 +1,13 @@
+// Shared two-sided Welch test for plot annotations and statistical tables.
+function welchTest(u,v){
+ if(u.length<2||v.length<2)return null;
+ const diff=mean(u)-mean(v),a=jStat.variance(u,true)/u.length,b=jStat.variance(v,true)/v.length,se=Math.sqrt(a+b);
+ if(!(se>0))return null;
+ const df=(a+b)**2/(a*a/(u.length-1)+b*b/(v.length-1)),t=diff/se;
+ const p=jStat.ibeta(df/(df+t*t),df/2,.5),crit=jStat.studentt.inv(.975,df);
+ const pooled=Math.sqrt(((u.length-1)*a*u.length+(v.length-1)*b*v.length)/(u.length+v.length-2));
+ return {Effect:'Welch t-test',t,df,p,Mean_difference:diff,CI95_low:diff-crit*se,CI95_high:diff+crit*se,Hedges_g:pooled>0?(1-3/(4*(u.length+v.length)-9))*diff/pooled:NaN};
+}
 // FEDViz — analysis/statistics.js
 function barTest(samples) {
   const groups = samples.filter(v => v.length);
@@ -10,11 +20,9 @@ function barTest(samples) {
   const ss = groups.map((v,i) => v.reduce((sum,x) => sum+(x-means[i])**2,0));
   let p;
   if (two) {
-    const [a,b] = ss.map((s,i) => s/(groups[i].length-1)/groups[i].length);
-    if (a+b === 0) return unavailable('zero within-group variance');
-    const df = (a+b)**2/(a*a/(groups[0].length-1)+b*b/(groups[1].length-1));
-    const t2 = (means[0]-means[1])**2/(a+b);
-    p = jStat.ibeta(df/(df+t2),df/2,0.5);
+    const result=welchTest(...groups);
+    if(!result)return unavailable('zero within-group variance');
+    p=result.p;
   } else {
     const n = groups.reduce((sum,v) => sum+v.length,0);
     const grand = means.reduce((sum,v,i) => sum+v*groups[i].length,0)/n;
