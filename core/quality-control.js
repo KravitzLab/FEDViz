@@ -91,7 +91,13 @@ function computeInvestigationWarnings(f){
 
 function investigationHover(rows){const n=[...new Set((rows||[]).filter(Number.isFinite))].sort((a,b)=>a-b);return n.length?'Inspect spreadsheet rows (header = row 1; blank rows may shift numbering): '+n.slice(0,30).join(', ')+(n.length>30?' … (+'+(n.length-30)+' more)':'')+' — Click to inspect recording':'Click to inspect recording'}
 function investigationPlot(f,reason,el){
- if(isBeam(f)){const node=document.createElement('div');el.replaceChildren(node);beamQCFullPlot(f,node,true);return}
+ if(isBeam(f)){
+  const node=document.createElement('div'),note=document.createElement('div');note.className='trace-note';
+  const merged=beamSelectedCohort().recordings.find(m=>m.beamSources.includes(f.name));
+  const recording=merged||f;
+  note.textContent=merged?'Mouse '+subject(merged)+' · '+merged.beamSources.length+' files · red shading marks the warning region': 'Full mouse concatenation unavailable (excluded source, missing ID or merge conflict); showing source file only.';
+  el.replaceChildren(note,node);beamQCFullPlot(recording,node,true,{source:f,reason});return
+ }
  f=qcSlice(f);
  const rows=f.rows, valid=rows.filter(r=>finite(r.t)), byRow=!valid.length;
  const a=byRow?rows:valid, start=byRow?0:valid.reduce((m,r)=>Math.min(m,r.t),Infinity);
@@ -201,11 +207,17 @@ let qcObserver=null;
 function stopQCPlots(){if(qcObserver){qcObserver.disconnect();qcObserver=null}}
 function scheduleQCPlots(scoped,draw,hours,cardIndex=f=>files.indexOf(f)){stopQCPlots();const tasks=new Map();for(const f of scoped){const el=$('trace'+cardIndex(f));if(!el)continue;el.style.minHeight=(isPR1(f)?(hours>96||qcSlice(f).rows.filter(r=>r.e==='Pellet').length>1200?225:175):98)+'px';tasks.set(el,f)}if(typeof IntersectionObserver==='undefined'){for(const f of tasks.values())draw(f);return}qcObserver=new IntersectionObserver(entries=>{for(const e of entries){if(!e.isIntersecting)continue;const f=tasks.get(e.target);if(!f)continue;qcObserver?.unobserve(e.target);tasks.delete(e.target);if(e.target.isConnected&&view==='Quality Control'&&page===1)draw(f)}},{rootMargin:'350px 0px'});for(const el of tasks.keys())qcObserver.observe(el)}
 
-function beamQCFullPlot(f,id,large=false){
+function beamQCFullPlot(f,id,large=false,warning=null){
  const H=3600000,p=profile(f),start=p.first,end=p.last,span=(end-start)/H,x=[],y=[],shapes=[];
  let previous=NaN;
  for(const r of f.rows){if(!finite(r.t))continue;if(finite(previous)&&(r.t<previous||r.t-previous>H)){x.push(null);y.push(null)}x.push((r.t-start)/H);y.push(finite(r.activity)?r.activity:null);previous=r.t}
  if(finite(span)&&span>=0){const firstDay=Math.floor(start/(24*H))*24*H;for(let t=firstDay+(circLightsOff-24)*H;t<end&&shapes.length<3660;t+=24*H){const lo=Math.max(0,(t-start)/H),hi=Math.min(span,(t+12*H-start)/H);if(hi>lo)shapes.push({type:'rect',xref:'x',yref:'paper',x0:lo,x1:hi,y0:0,y1:1,fillcolor:'#888888',opacity:.20,line:{width:0},layer:'below'})}}
+ if(warning){
+  const times=[...new Set(f.rows.filter(r=>finite(r.t)&&finite(r.activity)).map(r=>r.t))].sort((a,b)=>a-b),step=beamCoverage(f.rows).step;
+  const highlight=(a,b)=>{if(finite(a)&&finite(b)&&b>=a)shapes.push({type:'rect',xref:'x',yref:'paper',x0:(a-start)/H,x1:(b-start)/H,y0:0,y1:1,fillcolor:'rgba(220,65,65,.22)',line:{color:'#e05252',width:1},layer:'below'})};
+  if(['Mouse-level BEAM coverage','Missing BEAM samples'].includes(warning.reason)&&finite(step)&&step>0){for(let i=1;i<times.length;i++)if(times[i]-times[i-1]>1.5*step)highlight(times[i-1]+step/2,times[i]-step/2)}
+  else{const source=warning.source.rows.filter(r=>finite(r.t));if(source.length){const bounds=profile(warning.source);highlight(bounds.first,bounds.last)}}
+ }
  const avg=mean(y.filter(finite)),refs=finite(avg)&&span>0?[previewMeanTrace(span,avg,'Mean activity')]:[];
  Plotly.newPlot(id,[{x,y,mode:'lines',connectgaps:false,fill:'tozeroy',line:{color:color(group(f,gx)),width:large?1.5:1}},...refs],{height:large?200:125,margin:{t:5,l:large?55:40,r:8,b:30},showlegend:false,xaxis:{title:'Hours',range:[0,finite(span)&&span>0?Math.ceil(span/24)*24:1],tick0:0,dtick:24,showgrid:false,tickfont:{color:'#8993a1'},titlefont:{color:'#8993a1'}},yaxis:{title:'Activity (fraction)',rangemode:'tozero',autorange:true,showgrid:false,tickfont:{color:'#8993a1'},titlefont:{color:'#8993a1'}},shapes,font:{size:large?11:9,color:'#8993a1'}},{responsive:true,displayModeBar:false});
 }
