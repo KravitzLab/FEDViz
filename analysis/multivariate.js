@@ -51,15 +51,15 @@ async function renderMultivariateAlternative(fs,plotsOnly=false){
   // The bundled Plotly basic build does not include heatmap traces. Render the
   // matrix with SVG scatter square markers, with explicit row/column coordinates.
   const maxZ=Math.max(1,...z.flat().map(Math.abs)),cols=keys.length,xx=[],yy=[],zz=[],customdata=[];
-  order.forEach((i,j)=>keys.forEach((k,l)=>{xx.push(l);yy.push(j);zz.push(z[i][l]);customdata.push({fedRecording:rows[i].id,mouseID:rows[i].mouseID,metric:axisLabel(k),z:z[i][l]})}));
-  const heat={type:'scatter',mode:'markers',x:xx,y:yy,customdata,marker:{symbol:'square',size:Math.max(2,(height-120)/order.length),opacity:0,color:zz,cmin:-maxZ,cmax:maxZ,colorscale:[[0,'#3268b5'],[.5,'#eeeeee'],[1,'#b54c59']],showscale:true,colorbar:{title:'z-score',thickness:12}},xaxis:'x2',yaxis:'y',showlegend:false};
+  order.forEach((i,j)=>keys.forEach((k,l)=>{xx.push(l);yy.push(j);zz.push(z[i][l]);customdata.push({fedRecording:rows[i].id,mouseID:rows[i].mouseID,metric:axisLabel(k),clusterMetric:k,z:z[i][l],raw:rows[i].v[k]})}));
+  const heat={type:'scatter',mode:'markers',x:xx,y:yy,customdata,marker:{symbol:'square',size:Math.max(2,(height-120)/order.length),opacity:0,color:zz,cmin:-maxZ,cmax:maxZ,colorscale:[[0,'#3268b5'],[.5,'#eeeeee'],[1,'#b54c59']],showscale:true,colorbar:{title:'z-score',thickness:12}},xaxis:'x2',yaxis:'y',showlegend:false,hovertemplate:'%{customdata.metric}<br>Value: %{customdata.raw:.4g}<br>z-score: %{customdata.z:.2f}<extra></extra>'};
   const dendro={type:'scatter',mode:'lines',x,y,line:{color:'#819ffc',width:1.4},hoverinfo:'skip',showlegend:false};
   const strip={type:'scatter',mode:'markers',x:order.map(()=>0),y:order.map((_,i)=>i),marker:{symbol:'square',size:Math.max(2,(height-120)/order.length),opacity:0,color:order.map(i=>color(rows[i].g))},xaxis:'x3',showlegend:false,hoverinfo:'skip'};
   const show=clusterLabels!=='none'&&order.length<=80,labelEnd=show?.34:.21;const rowFont=Math.max(6,Math.min(10,(height-120)/order.length*.85));
   const rowLabels=show?order.map((i,j)=>({xref:'paper',yref:'y',x:.16,y:j,text:esc(labels[j].length>30?labels[j].slice(0,27)+'…':labels[j]),hovertext:esc(rows[i].id),showarrow:false,xanchor:'left',yanchor:'middle',font:{size:rowFont,color:color(rows[i].g)}})):[];
   const cellColor=v=>clusterHeatColor(v,maxZ);const shapes=[];order.forEach((i,j)=>{shapes.push({type:'rect',xref:'x3',yref:'y',x0:-.5,x1:.5,y0:j-.5,y1:j+.5,fillcolor:color(rows[i].g),line:{width:0},layer:'below'});keys.forEach((k,l)=>shapes.push({type:'rect',xref:'x2',yref:'y',x0:l-.5,x1:l+.5,y0:j-.5,y1:j+.5,fillcolor:cellColor(z[i][l]),line:{width:0},layer:'below'}))});
   const heatLayout={height,shapes,margin:{l:20,r:70,t:15,b:105},font:{family:'Inter, Arial',color:'#21364c'},xaxis:{domain:[0,.15],autorange:'reversed',title:{text:'Distance',standoff:4},anchor:'y',showgrid:false,zeroline:false},xaxis3:{domain:[labelEnd,labelEnd+.014],range:[-.5,.5],anchor:'y',visible:false},xaxis2:{domain:[labelEnd+.02,1],type:'linear',anchor:'y',tickmode:'array',tickvals:keys.map((_,i)=>i),ticktext:keys.map(k=>esc(axisLabel(k))),tickangle:-45,range:[-.5,cols-.5],automargin:true,showgrid:false,zeroline:false},yaxis:{anchor:'x',range:[order.length-.5,-.5],showticklabels:false,showgrid:false,zeroline:false},annotations:rowLabels,showlegend:false};
-  const heatTraces=[dendro,strip,heat];const gd=$('clusterHeatmap');
+  const heatTraces=[dendro,strip,heat];const gd=$('clusterHeatmap');gd._fedMetricInspector=point=>inspectClusterMetric(rows,point);
   Promise.resolve(plotWithCode(gd,heatTraces,heatLayout,{responsive:true})).then(()=>{if(gd.isConnected)bindClusterColorScale(gd,heatTraces,heatLayout,maxZ,z,order,cols)});
   bind('clusterCSV',()=>save('FEDViz_clustered_metrics',order.map((i,j)=>({Row:j+1,filename:rows[i].id,Mouse_ID:rows[i].mouseID,Group:rows[i].g,...Object.fromEntries(keys.map((k,l)=>[k,z[i][l]]))}))));
   bind('clusterTreeCSV',()=>save('FEDViz_cluster_tree',tree.merges.map(m=>({Cluster:m.id,Left:m.left.id,Right:m.right.id,Distance:m.height,Size:m.size}))));
@@ -116,4 +116,24 @@ function bindClusterColorScale(gd,traces,layout,maxZ,z,order,cols){
  gd.addEventListener('dblclick',e=>{if(!hitBar(e))return;e.preventDefault();e.stopImmediatePropagation();pending=maxZ;schedule()},true);
  gd.addEventListener('pointerleave',()=>{if(!start)gd.style.cursor=''});
  sync();
+}
+
+function inspectClusterMetric(rows,point){
+ const k=point.clusterMetric,selected=rows.find(r=>r.id===point.fedRecording);if(!selected||!finite(selected.v[k]))return;
+ const dialog=$('recordingInspector'),panel=$('recordingInspectorPlot');
+ $('recordingInspectorTitle').textContent=(selected.mouseID||selected.id.split(/[\\/]/).pop())+' · '+axisLabel(k);
+ for(const node of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(node);panel.replaceChildren();
+ if(!dialog.open)dialog.showModal();
+ const note=document.createElement('p');note.className='stats-compact-note';note.textContent='Value: '+Number(selected.v[k].toPrecision(5))+' · z-score: '+point.z.toFixed(2)+' · '+selected.g+' · Highlighted diamond = selected recording';panel.append(note);
+ const node=document.createElement('div');panel.append(node);const traces=[],ticks=[],labels=[];
+ const groups=uniq(rows.map(r=>r.g));let i=0;
+ for(const g of groups)for(const h of uniq(rows.filter(r=>r.g===g).map(r=>r.h))){
+  const a=rows.filter(r=>r.g===g&&r.h===h&&finite(r.v[k]));if(!a.length)continue;
+  const j=i++,c=color(g),v=a.map(r=>r.v[k]);ticks.push(j);labels.push(esc(g+(gh?' · '+h:''))+'<br>n='+a.length);
+  traces.push({type:'bar',x:[j],y:[mean(v)],marker:{color:c},opacity:.35,hoverinfo:'skip',showlegend:false});
+  const offsets=a.map((_,l)=>j+((l*.61803399)%1-.5)*.28);
+  traces.push({type:'scatter',mode:'markers',x:offsets,y:v,text:a.map(r=>esc(r.mouseID||r.id)),marker:{color:c,size:6,opacity:.65},hovertemplate:'%{text}<br>%{y:.4g}<extra></extra>',showlegend:false});
+  const index=a.indexOf(selected);if(index>=0)traces.push({type:'scatter',mode:'markers',x:[offsets[index]],y:[v[index]],marker:{symbol:'diamond',color:c,size:13,line:{color:'#d6a8ff',width:3}},name:'Selected recording',hovertemplate:'Selected: %{y:.4g}<extra></extra>',showlegend:false});
+ }
+ Plotly.newPlot(node,traces,{height:260,margin:{l:65,r:15,t:10,b:65},showlegend:false,xaxis:{tickmode:'array',tickvals:ticks,ticktext:labels,automargin:true,showgrid:false},yaxis:{title:axisLabel(k),automargin:true,showgrid:false,rangemode:'tozero'},font:{size:11}},{responsive:true,displayModeBar:false});
 }

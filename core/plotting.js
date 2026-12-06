@@ -163,7 +163,7 @@ function plotWithCode(id,data,layout,config={},exportData=null){
   el.append(button);
   if(el._fedInspectHandler&&el.removeListener)el.removeListener('plotly_click',el._fedInspectHandler);
   // Only Plotly's click event opens the full QC preview (a tap on touch screens).
-  el._fedInspectHandler=ev=>{const point=ev.points?.find(p=>typeof p.customdata?.fedRecording==='string'),name=point?.customdata?.fedRecording;if(typeof name==='string')inspectRecordingPoint(name)};
+  el._fedInspectHandler=ev=>{const point=ev.points?.find(p=>typeof p.customdata?.fedRecording==='string'),name=point?.customdata?.fedRecording;if(typeof name==='string'){if(point.customdata.clusterMetric&&typeof el._fedMetricInspector==='function')el._fedMetricInspector(point.customdata);else inspectRecordingPoint(name)}};
   if(data.some(t=>Array.isArray(t.customdata)&&t.customdata.some(v=>v&&typeof v.fedRecording==='string')))el.on?.('plotly_click',el._fedInspectHandler);
  }).catch(err=>console.error('Plot rendering failed',err));
  return result;
