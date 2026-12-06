@@ -44,6 +44,8 @@ function runScientificValidation(){
   test('Circadian start alignment',24,()=> (alignedBounds(aligned).start-T)/H);
   slice.timeEdge='Last';test('Circadian end alignment',48,()=> (alignedBounds(aligned).end-T)/H);
   test('End-aligned 24h interval',[25],()=>sliceRows(aligned).filter(choice).map(r=>(r.t-T)/H));
+  test('BEAM all-data clock alignment retains pre-anchor samples',[true,3,48,24],()=>{const old={...slice};try{Object.assign(slice,{mode:'All data',syncMode:'ClockTime',syncMinute:1080,timeEdge:null,trialEdge:null,requireFull:false});const f={...rec([row(1),row(25),row(49)]),sessionType:'BEAM',meta:{Session_type:'BEAM'}};return [meetsWindow(f),sliceRows(f).length,preBlockWindow(f).minutes/60,(clockAlignedBounds(f).start-T)/H]}finally{Object.assign(slice,old)}});
+  test('BEAM explicit clock window still trims samples',[1,24],()=>{const old={...slice};try{Object.assign(slice,{mode:'Time',syncMode:'ClockTime',syncMinute:1080,timeEdge:'First',timeN:24,timeMin:0,requireFull:false});const f={...rec([row(1),row(25),row(49)]),sessionType:'BEAM',meta:{Session_type:'BEAM'}};return [sliceRows(f).length,preBlockWindow(f).minutes/60]}finally{Object.assign(slice,old)}});
   test('Filtered metrics recalculate for every recording in either order',[[2,3],[3,2]],()=>{
    const oldFiles=files,oldProtocol=selectedProtocol,oldSlice={...slice};
    try{
