@@ -3,11 +3,12 @@ let circLightsOff=18;
 
 const circCountMetrics=new Set(['Total_pokes','Total_pellets','Active_Pokes','Inactive_Pokes','LeftinTimeOut','Left Poke with Pellet','Right_Poke','Left_Poke','Numberofblocks','Meal_count','Meal_pellets_within','Meal_pellets_outside']);
 const circBehaviorMetrics=new Set(['Accuracy','PeakAccuracy','Win-stay','Lose-shift','PokesPerPellet','RetrievalTime','PokeTime']);
-const circPRMetrics=new Set(['MedianBreakPoint','MaxBreakPoint','Numberofblocks','Demand_Q0_raw','Demand_alpha_raw','Demand_beta_raw','Demand_alpha_FR','Demand_beta_FR']);
+const circPRMetrics=new Set(['MedianBreakPoint','MaxBreakPoint','Numberofblocks','Demand_Q0_raw','Demand_alpha_raw','Demand_beta_raw','Demand_alpha_FR','Demand_beta_FR','PRExp_median_breakpoint_FR','PRExp_max_breakpoint_FR','PRExp_alpha_FR','PRExp_beta_FR','PRExp_median_run_pellets','PRExp_max_run_pellets','PRExp_priced_runs','PRExp_fit_R2']);
 function circMetricSupported(m){return circCountMetrics.has(m)||circBehaviorMetrics.has(m)||mealKeys.includes(m)}
 function circMetricLabel(m,phase=false){return axisLabel(m)+(circCountMetrics.has(m)?phase?' / 12 h':' / hour':'')}
 const circProfileCache=new WeakMap();
 function circProfile(f,metrics){const key=JSON.stringify([metrics,excludeCircadianGaps,mealGap,mealMinimum,f.observedStart,f.alignedEnd,f.secondsOK]);const old=circProfileCache.get(f.rows);if(old&&old.key===key)return old.value;const value=computeCircProfile(f,metrics);circProfileCache.set(f.rows,{key,value});return value}
+function circRecordingGaps(rows){const gaps=[];let previous;for(const r of rows){if(!finite(r.t))continue;if(finite(previous)&&r.t-previous>8*3600000)gaps.push([previous,r.t]);previous=r.t}return gaps}
 function computeCircProfile(f,metrics){
  const H=3600000,rows=f.rows.filter(r=>finite(r.t));
  if(!rows.length)return null;
@@ -15,7 +16,7 @@ function computeCircProfile(f,metrics){
  for(const r of rows){first=Math.min(first,r.t);last=Math.max(last,r.t)}
  if(finite(f.observedStart))first=f.observedStart;if(finite(f.alignedEnd))last=f.alignedEnd;
  if(last<=first||last-first>366*24*H)return null;
- const gaps=[];if(excludeCircadianGaps){for(let i=1;i<rows.length;i++){const a=rows[i-1].t,b=rows[i].t;if(b-a>8*H)gaps.push([a,b])}}
+ const gaps=excludeCircadianGaps?circRecordingGaps(rows):[];
  const bins=new Map();
  for(let h=Math.floor(first/H);h<=Math.floor(last/H);h++){
   const lo=Math.max(first,h*H),hi=Math.min(last,(h+1)*H);let exposure=(hi-lo)/H;for(const [a,b] of gaps)exposure-=Math.max(0,Math.min(hi,b)-Math.max(lo,a))/H;
@@ -35,13 +36,13 @@ function computeCircProfile(f,metrics){
   const get=t=>{const h=hour(t);if(!behaviorHours.has(h))behaviorHours.set(h,{wins:0,stays:0,loss:0,shifts:0,peak:[]});return behaviorHours.get(h)};
   const a=trials(f.rows);
   for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;const b=get(y.t);if(x.reward){b.wins++;b.stays+=x.e===y.e}else{b.loss++;b.shifts+=x.e!==y.e}}
-  for(let j=11;j<=a.length-11;j++){if(!a[j]||!['Left','Right'].includes(a[j].rich)||!['Left','Right'].includes(a[j-1].rich)||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))get(a[j].t).peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}
+  for(let j=11;j<=a.length-11;j++){if(!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))get(a[j].t).peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}
  }
  for(const [h,b] of bins){
-  const a=b.rows,p=a.filter(choice),target=p.filter(r=>r.rich==='Left'||r.rich==='Right'),correct=target.filter(r=>r.e===r.rich).length;
+  const a=b.rows,p=a.filter(choice),target=p.filter(probabilityChoiceEligible),correct=target.filter(r=>r.e===r.rich).length;
   const count=e=>a.reduce((n,r)=>n+(r.e===e),0),pellets=count('Pellet'),v={Total_pokes:p.length+count('Poke'),Total_pellets:pellets,Active_Pokes:target.length?correct:NaN,Inactive_Pokes:target.length?target.length-correct:NaN,Accuracy:target.length?correct/target.length:NaN,PokesPerPellet:pellets?(p.length+count('Poke'))/pellets:NaN,...timingMetrics(a),LeftinTimeOut:count('LeftinTimeOut'),'Left Poke with Pellet':count('LeftWithPellet'),Right_Poke:count('Right'),Left_Poke:count('Left')};
   const z=behaviorHours.get(h);if(needBehavior&&z)Object.assign(v,{'Win-stay':z.wins?z.stays/z.wins:NaN,'Lose-shift':z.loss?z.shifts/z.loss:NaN,PeakAccuracy:mean(z.peak)});
-  if(needPR&&isPR1(f))Object.assign(v,prMetrics(a));
+  if(needPR&&isPR1(f))Object.assign(v,isPRExp(f)?prExpSummary(a).metrics:prMetrics(a));
   const meal=needMeal&&secondsOK(f)?(mealHours.get(h)||{inside:0,outside:0,sizes:[],durations:[],ipi:[]}):null;
   if(meal){const z=meal,n=z.inside+z.outside;Object.assign(v,{Meal_count:z.sizes.length,Meal_mean_size:mean(z.sizes),Meal_mean_duration_s:mean(z.durations),Meal_pellets_within:z.inside,Meal_pellets_outside:z.outside,Meal_pct_within:n?100*z.inside/n:NaN,Meal_pct_outside:n?100*z.outside/n:NaN,Meal_mean_IPI_s:mean(z.ipi),Meal_median_IPI_s:median(z.ipi)})}
   const out=clock[((h%24)+24)%24];out.exposure+=b.exposure;
@@ -60,13 +61,16 @@ function circadian(fs){
  $('metricsCSV').style.display='none';
  const metrics=picked.filter(circMetricSupported);
  $('body').innerHTML='<div class="circadian-row"><div class="circ-slider"><label for="circOff">Lights off (ZT12): <output id="circOffValue">'+String(circLightsOff).padStart(2,'0')+':00</output></label><input id="circOff" type="range" min="6" max="30" step="1" value="'+(circLightsOff<6?circLightsOff+24:circLightsOff)+'"><div class="circ-ticks"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span><span>02:00</span><span>06:00</span></div></div></div>'+metrics.map((m,i)=>'<div class="circadian-row">'+plotDiv('circMetric'+i)+plotDiv('circMetric'+i+'Phase')+'</div>').join('')+(metrics.length?'':'<p>Select time-resolved metrics in Metrics to plot.</p>');
- const gapControl=document.createElement('label');gapControl.innerHTML='<input type="checkbox" id="excludeCircGaps" '+(excludeCircadianGaps?'checked':'')+'> Omit suspected recording gaps (>8 h) from exposure';$('body').prepend(gapControl);$('excludeCircGaps').onchange=e=>{excludeCircadianGaps=e.target.checked;savePreferences();circadian(fs)};
+ const hasGaps=fs.some(f=>circRecordingGaps(f.rows).length>0);
  const profiles=fs.map(f=>({f,clock:circProfile(f,metrics)})).filter(o=>o.clock),hours=Array.from({length:25},(_,i)=>i+6);
  let pending=0;
  $('circOff').oninput=()=>{circLightsOff=+$('circOff').value%24;$('circOffValue').textContent=String(circLightsOff).padStart(2,'0')+':00';if(!pending)pending=requestAnimationFrame(()=>{pending=0;if($('circOff'))drawCircadian()})};
  function drawCircadian(){
   const full=profiles.filter(({clock})=>clock.reduce((sum,b)=>sum+b.exposure,0)>=24-1e-9).length,short=profiles.length-full,invalid=fs.length-profiles.length;
   $('summary').innerHTML=(short?'<span class="circadian-duration-warning">Warning: '+short+' of '+fs.length+' files contain less than 24 hours of data.</span>':full+' of '+fs.length+' files contain at least 24 hours of data.')+(invalid?' <span class="circadian-duration-warning">'+invalid+' files omitted from circadian analysis: unusable timestamps or span exceeds 366 days.</span>':'');
+  if(hasGaps){const gapControl=document.createElement('label');gapControl.style.cssText='display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;color:var(--ink)';gapControl.innerHTML='<input type="checkbox" id="excludeCircGaps" '+(excludeCircadianGaps?'checked':'')+'> Omit suspected recording gaps (>8 h) from exposure';$('summary').append(gapControl);$('excludeCircGaps').onchange=e=>{excludeCircadianGaps=e.target.checked;savePreferences();circadian(fs)}}
+  $('body').style.setProperty('--circ-gap-spacing',hasGaps?'12px':'0px');
+  $('body').querySelector('.circadian-row').style.marginTop='var(--circ-gap-spacing)';
   $('circCSV').onclick=()=>save('FED3_Circadian_hourly',profiles.flatMap(({f,clock})=>Array.from({length:24},(_,zt)=>{const h=(zt+circLightsOff+12)%24,b=clock[h];return {filename:f.name,...f.meta,ZT:zt,Clock_hour:h,Observed_hours:b.exposure,...Object.fromEntries(metrics.map(m=>[m==='Total_pokes'?'Pokes_per_hour':m==='Total_pellets'?'Pellets_per_hour':m+(circCountMetrics.has(m)?'_per_hour':''),circValue(b,m)]))}})));
   $('circCSV').disabled=!profiles.length||!metrics.length;
   metrics.forEach((metric,i)=>{
@@ -87,9 +91,15 @@ function circadian(fs){
 function circPhasePlot(id,profiles,metric,label){
  $(id).dataset.helpMetric=metric;$(id).dataset.helpContext='circPhase';
  const groups=uniqueGroups(profiles.map(o=>o.f),gx),hues=uniqueGroups(profiles.map(o=>o.f),gh),data=[],ticks=[],labels=[];
- const phase=(o,p)=>{let sum=0,weight=0;for(let i=0;i<12;i++){const b=o.clock[(circLightsOff+12+p*12+i)%24];sum+=b.sums[metric]||0;weight+=b.weights[metric]||0}return weight>0?sum/weight*(circCountMetrics.has(metric)?12:1):NaN};
+ const phase=(o,p)=>{let sum=0,weight=0;for(let i=0;i<12;i++){const b=o.clock[(circLightsOff+12+p*12+i)%24];sum+=b.sums[metric]||0;weight+=b.weights[metric]||0}return weight>=(isBeam(o.f)?9:1e-12)?sum/weight*(circCountMetrics.has(metric)?12:1):NaN};
  for(let gi=0;gi<groups.length;gi++)for(let p=0;p<2;p++){const g=groups[gi],x=gi*3+p,ps=profiles.filter(o=>group(o.f,gx)===g);ticks.push(x);const vals=ps.map(o=>phase(o,p)).filter(finite);labels.push((p?'Night':'Day')+'<br><span style="font-size:10px">n='+vals.length+'</span>');data.push({type:'bar',x:[x],y:[mean(vals)],marker:{color:color(g)},opacity:.45,showlegend:false,hovertemplate:(p?'Night':'Day')+' '+esc(g)+': %{y:.2f}<extra></extra>'});}
- for(let gi=0;gi<groups.length;gi++){const ps=profiles.filter(o=>group(o.f,gx)===groups[gi]);for(let j=0;j<ps.length;j++){const o=ps[j],a=phase(o,0),b=phase(o,1),dx=((j*.61803399)%1-.5)*.25;if(!finite(a)&&!finite(b))continue;const symbol=['circle','x','diamond','square'][Math.max(0,hues.indexOf(group(o.f,gh)))%4];data.push({type:'scatter',mode:'lines+markers',x:[gi*3+dx,gi*3+1+dx],y:[finite(a)?a:null,finite(b)?b:null],name:esc(o.f.name),showlegend:false,line:{color:color(groups[gi]),width:0.5},marker:{color:color(groups[gi]),size:8,opacity:.5,symbol,line:{color:'#233448',width:1}},opacity:.65});}}
- plot(id,data,'',label,{height:370,margin:{l:60,r:12,t:45,b:85},xaxis:{tickmode:'array',tickvals:ticks,ticktext:labels,showgrid:false,zeroline:false},yaxis:{title:label,rangemode:'tozero',showgrid:false,showline:true,zeroline:false},annotations:groups.map((g,i)=>({x:i*3+.5,y:1.05,xref:'x',yref:'paper',text:esc(g),showarrow:false})),bargap:.35},{paired:true,groups,colors:groups.map(color),label,rows:profiles.flatMap(o=>[0,1].map(p=>({filename:o.f.name,group:group(o.f,gx),phase:p?'Night':'Day',value:phase(o,p)}))).filter(r=>finite(r.value))});
+ for(let gi=0;gi<groups.length;gi++){const ps=profiles.filter(o=>group(o.f,gx)===groups[gi]);for(let j=0;j<ps.length;j++){const o=ps[j],a=phase(o,0),b=phase(o,1),dx=((j*.61803399)%1-.5)*.25;if(!finite(a)&&!finite(b))continue;const symbol=['circle','x','diamond','square'][Math.max(0,hues.indexOf(group(o.f,gh)))%4];data.push({type:'scatter',mode:'lines+markers',x:[gi*3+dx,gi*3+1+dx],y:[finite(a)?a:null,finite(b)?b:null],name:esc(o.f.name),customdata:[{fedRecording:o.f.name},{fedRecording:o.f.name}],showlegend:false,line:{color:color(groups[gi]),width:0.5},marker:{color:color(groups[gi]),size:8,opacity:.5,symbol,line:{color:'#233448',width:1}},opacity:.65});}}
+ // For BEAM environmental measurements, zoom to the observed paired values.
+ // Keep a zero baseline for activity, inactivity and all existing FED plots.
+ const zoom=profiles.length>0&&profiles.every(o=>isBeam(o.f))&&['temperature','humidity','pressure','lux','battery'].includes(metric);
+ const values=zoom?profiles.flatMap(o=>[phase(o,0),phase(o,1)]).filter(finite):[];
+ const lo=values.length?Math.min(...values):0,hi=values.length?Math.max(...values):0,pad=hi>lo?(hi-lo)*.15:Math.max(Math.abs(lo)*.025,.01);
+ const phaseRange=values.length?{range:[lo-pad,hi+pad],autorange:false}:{rangemode:'tozero'};
+ plot(id,data,'',label,{height:370,margin:{l:60,r:12,t:45,b:85},xaxis:{tickmode:'array',tickvals:ticks,ticktext:labels,showgrid:false,zeroline:false},yaxis:{title:label,...phaseRange,showgrid:false,showline:true,zeroline:false},annotations:groups.map((g,i)=>({x:i*3+.5,y:1.05,xref:'x',yref:'paper',text:esc(g),showarrow:false})),bargap:.35},{paired:true,groups,colors:groups.map(color),label,rows:profiles.flatMap(o=>[0,1].map(p=>({filename:o.f.name,group:group(o.f,gx),phase:p?'Night':'Day',value:phase(o,p)}))).filter(r=>finite(r.value))});
 }
 

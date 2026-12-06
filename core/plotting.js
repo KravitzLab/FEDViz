@@ -1,5 +1,13 @@
+// Shared scatter traces preserve recording/mouse provenance for QC previews.
+function scatterMarkerTrace({x,y,ids,idKey,name,marker,...options}){
+ return {type:'scatter',mode:'markers',x,y,text:ids.map(id=>esc(id)),customdata:ids.map(id=>({[idKey]:id})),name,marker,...options};
+}
+function scatterFitTrace(x,fit,line,options={}){
+ const lo=x.reduce((a,b)=>Math.min(a,b),Infinity),hi=x.reduce((a,b)=>Math.max(a,b),-Infinity);
+ return {type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(v=>fit.intercept+fit.slope*v),line,showlegend:false,...options};
+}
 // FEDViz — core/plotting.js
-const group=(f,col)=>col?col.split(' ⊕ ').map(c=>String(f.meta[c]||'Unassigned')).join(' | '):'All',palette=['#38ad86','#819ffc','#c693e1','#8b6bab','#b78332','#587b85'],uniqueGroups=(fs,c)=>orderedGroups(defaultGroupOrder(fs,c),c),section=(title,html)=>'<section><h2>'+esc(title)+'</h2>'+html+'</section>',btn=(label,id)=>'<button id="'+id+'">'+esc(label)+'</button>',plotDiv=id=>'<div class="plot" id="'+id+'"></div>',active=()=>selectedFiles().filter(f=>!excludedFile(f)),summary=f=>f.analysisValues||({filename:f.name,...f.meta,...f.m,...mealMetrics(f),...(isBandit(f)?{ChoiceHistory_AUC:choiceHistory(f.rows)?.auc??NaN}:{}),Weight:num(f.meta.Weight5_Friday),...(f.rl||{}),...Object.fromEntries(metadataMetrics().map(k=>[k,metadataNumber(f.meta[k])]))});
+const group=(f,col)=>col?col.split(' ⊕ ').map(c=>String(f.meta[c]||'Unassigned')).join(' | '):'All',palette=['#38ad86','#819ffc','#c693e1','#8b6bab','#b78332','#587b85'],uniqueGroups=(fs,c)=>orderedGroups(defaultGroupOrder(fs,c),c),section=(title,html)=>'<section><h2>'+esc(title)+'</h2>'+html+'</section>',btn=(label,id)=>'<button id="'+id+'">'+esc(label)+'</button>',plotDiv=id=>'<div class="plot" id="'+id+'"></div>',active=()=> (beamOnly()?beamSelectedCohort().recordings:selectedFiles()).filter(f=>!excludedFile(f)),summary=f=>f.analysisValues||({filename:f.name,...f.meta,...f.m,...mealMetrics(f),...(isBandit(f)?{ChoiceHistory_AUC:choiceHistory(f.rows)?.auc??NaN}:{}),Weight:num(f.meta.Weight5_Friday),...(f.rl||{}),...Object.fromEntries(metadataMetrics().map(k=>[k,metadataNumber(f.meta[k])]))});
 const groupOrders=new Map();
 function defaultGroupOrder(fs,c){return uniq(fs.map(f=>group(f,c))).sort((a,b)=>Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(b))-Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(a))||a.localeCompare(b))}
 function orderedGroups(groups,column){const saved=groupOrders.get(column)||[];return [...saved.filter(g=>groups.includes(g)),...groups.filter(g=>!saved.includes(g))]}
@@ -149,10 +157,14 @@ function plotWithCode(id,data,layout,config={},exportData=null){
  if(groupPlotRefreshPending)groupPlotRefreshPending.push(Promise.resolve(result));
  Promise.resolve(result).then(()=>{
   if(!el.isConnected||plotCodeRequests.get(el)!==token)return;
-  if(el.dataset.helpMetric||el.dataset.helpXMetric)bindPlotMetricHelp(el,el.dataset.helpMetric,el.dataset.helpXMetric,el.dataset.helpContext);
+  
   const button=document.createElement('button');button.type='button';button.className='fed-plot-code';button.textContent='Export plot code';button.title='Download Python script with the plotted dataframe and code';
   button.onclick=()=>{const script=exportData?observationPlotCode(el.id,exportData,layout):pythonPlotCode(el.id,data,layout),blob=new Blob([script],{type:'text/x-python;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FEDViz_'+String(el.id).replace(/[^a-z0-9_-]/gi,'_')+'_'+plotDownloadStamp()+'.py';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
   el.append(button);
+  if(el._fedInspectHandler&&el.removeListener)el.removeListener('plotly_click',el._fedInspectHandler);
+  // Only Plotly's click event opens the full QC preview (a tap on touch screens).
+  el._fedInspectHandler=ev=>{const point=ev.points?.find(p=>typeof p.customdata?.fedRecording==='string'),name=point?.customdata?.fedRecording;if(typeof name==='string')inspectRecordingPoint(name)};
+  if(data.some(t=>Array.isArray(t.customdata)&&t.customdata.some(v=>v&&typeof v.fedRecording==='string')))el.on?.('plotly_click',el._fedInspectHandler);
  }).catch(err=>console.error('Plot rendering failed',err));
  return result;
 }
@@ -164,9 +176,124 @@ function plotWithCode(id,data,layout,config={},exportData=null){
   if(!demoMode)return {...layout,annotations};
   return {...layout,annotations:[...annotations,{name:'fedviz-synthetic-label',text:'Synthetic data',xref:'paper',yref:'paper',x:1,y:1,xanchor:'right',yanchor:'top',xshift:-4,yshift:-3,showarrow:false,font:{size:10,color:'#888888'},opacity:.85}]};
  }
+ // Reserve a small readout above the plot; hover never opens the inspector.
+ function bindQuietHover(node){
+  if(!node?.on)return;
+  if(node._fedQuietHover&&node.removeListener){node.removeListener('plotly_hover',node._fedQuietHover);node.removeListener('plotly_unhover',node._fedQuietUnhover)}
+  let note=node._fedHoverNote;
+  if(!note?.isConnected){note=document.createElement('div');note.className='fed-hover-note';note.setAttribute('aria-live','off');node.append(note);node._fedHoverNote=note}
+  const layout=node._fullLayout,stats=(layout?.annotations||[]).some(a=>a.xref==='paper'&&a.yref==='paper'&&a.y===1&&/Welch|ANOVA|p\s*[=<]/i.test(String(a.text||'')));
+  // Reserve the readout below the statistical line, above the data rectangle.
+  const inPlot=stats&&layout._size?.t>=24;
+  // Keep the readout inside its plot: sibling notes become unintended grid cells.
+  node.append(note);note.classList.add('fed-hover-inplot');node.classList.toggle('fed-hover-above',!inPlot);
+  note.style.top=inPlot?(layout._size.t-17)+'px':'-18px';note.style.left=inPlot?layout._size.l+'px':'0';note.style.width=inPlot?layout._size.w+'px':'100%';
+  const fmt=v=>typeof v==='number'&&finite(v)?Number(v.toPrecision(4)).toString():String(v??'');
+  node._fedQuietHover=ev=>{
+   const p=ev.points?.[0];if(!p)return;
+   const name=p.customdata?.fedRecording,f=typeof name==='string'?(files.find(r=>r.name===name)||(beamOnly()?beamSelectedCohort().recordings.find(r=>r.name===name):null)):null;
+   const id=f?String(f.meta.Mouse_ID||f.meta.id||f.name.split(/[\\/]/).pop().replace(/\.csv$/i,'')):String(p.customdata?.mouseID||'');
+   if(id){note.textContent=id+(finite(p.y)?' · '+fmt(p.y):'');return}
+   if(node.id==='selectionDurationHistogram'&&Array.isArray(p.customdata)){note.textContent=fmt(p.customdata[0])+'–'+fmt(p.customdata[1])+' · '+fmt(p.y)+' files';return}
+   const trace=p.data||{},label=trace.name&&!/^trace \d+$/.test(trace.name)?trace.name:'';
+   note.textContent=[label,fmt(p.x),fmt(p.y)].filter(Boolean).join(' · ');
+  };
+  node._fedQuietUnhover=()=>{if(!node._fedTouchState?.keep)note.textContent=''};
+  note.textContent='';
+  node.on('plotly_hover',node._fedQuietHover);node.on('plotly_unhover',node._fedQuietUnhover);
+  bindTouchExplore(node);
+ }
+ // Use Plotly's calculated axis coordinates, not the raw data scale.
+ function touchObservation(node,x,y,radius=30){
+  const rect=node.getBoundingClientRect(),layout=node._fullLayout;let best=null,dist=radius*radius;
+  if(!layout)return null;
+  for(const [i,trace] of (node._fullData||[]).entries()){
+   if(trace.visible!==true||!['scatter','scattergl'].includes(trace.type)||!trace.customdata?.some(v=>v?.fedRecording||v?.mouseID))continue;
+   const xa=layout[(trace.xaxis||'x').replace('x','xaxis')],ya=layout[(trace.yaxis||'y').replace('y','yaxis')];
+   if(!xa||!ya)continue;
+   for(const c of node.calcdata?.[i]||[]){
+    const j=c.i??c.index;if(!Number.isInteger(j))continue;
+    const customdata=trace.customdata[j];if(!customdata?.fedRecording&&!customdata?.mouseID)continue;
+    const px=rect.left+xa._offset+xa.c2p(c.x),py=rect.top+ya._offset+ya.c2p(c.y);
+    if(!finite(px)||!finite(py)||px<rect.left+xa._offset||px>rect.left+xa._offset+xa._length||py<rect.top+ya._offset||py>rect.top+ya._offset+ya._length)continue;
+    const d=(px-x)**2+(py-y)**2;if(d<=dist){dist=d;best={data:trace,customdata,x:trace.x[j],y:trace.y[j],px:px-rect.left,py:py-rect.top}}
+   }
+  }
+  return best;
+ }
+ function bindTouchExplore(node){
+  const enabled=(node._fullData||[]).some(t=>t.customdata?.some(v=>v?.fedRecording||v?.mouseID));
+  node.classList.toggle('fed-touch-explore',enabled);node.querySelector('.fed-touch-ring')?.remove();
+  if(node._fedTouchBound)return;
+  node._fedTouchBound=true;
+  const state=node._fedTouchState={id:null,keep:false,dragged:false};
+  const consume=e=>{if(e.cancelable)e.preventDefault();e.stopImmediatePropagation()};
+  const update=t=>{const point=touchObservation(node,t.clientX,t.clientY);if(point){state.point=point;node._fedQuietHover?.({points:[point]});let ring=node.querySelector('.fed-touch-ring');if(!ring){ring=document.createElement('span');ring.className='fed-touch-ring';ring.setAttribute('aria-hidden','true');node.append(ring)}ring.style.left=point.px+'px';ring.style.top=point.py+'px'}return point};
+  node.addEventListener('touchstart',e=>{
+   if(!node.classList.contains('fed-touch-explore')||e.touches.length!==1||!e.target.closest('.draglayer .nsewdrag'))return;
+   const t=e.changedTouches[0];Object.assign(state,{id:t.identifier,x:t.clientX,y:t.clientY,dragged:false,keep:true,point:null});consume(e);update(t);
+  },{capture:true,passive:false});
+  node.addEventListener('touchmove',e=>{
+   const t=Array.from(e.changedTouches).find(t=>t.identifier===state.id);if(!t)return;
+   consume(e);if(e.touches.length!==1||Math.hypot(t.clientX-state.x,t.clientY-state.y)>8)state.dragged=true;update(t);
+  },{capture:true,passive:false});
+  node.addEventListener('touchend',e=>{
+   const t=Array.from(e.changedTouches).find(t=>t.identifier===state.id);if(!t)return;
+   consume(e);const point=update(t);const tap=!state.dragged&&Math.hypot(t.clientX-state.x,t.clientY-state.y)<=8;state.id=null;
+   if(tap&&point?.customdata?.fedRecording)inspectRecordingPoint(point.customdata.fedRecording);
+  },{capture:true,passive:false});
+  node.addEventListener('touchcancel',e=>{if(state.id===null)return;consume(e);state.id=null;state.dragged=true},{capture:true,passive:false});
+  node.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){state.keep=false;node.querySelector('.fed-touch-ring')?.remove()}},{passive:true});
+ }
  for(const method of ['newPlot','react']){
   const original=Plotly[method];
   Plotly[method]=function(el,data,layout,config){
-   const locked=syntheticPlotLayout(layout);locked.dragmode=false;for(const k of Object.keys(locked))if(/^[xy]axis\d*$/.test(k))locked[k]={...locked[k],fixedrange:true};for(const k of ['xaxis','yaxis'])locked[k]={...locked[k],fixedrange:true};return original.call(this,el,data,locked,{...config,scrollZoom:false,doubleClick:false});
+   const locked=syntheticPlotLayout(layout);if((locked.annotations||[]).some(a=>a.xref==='paper'&&a.yref==='paper'&&a.y===1&&/Welch|ANOVA|p\s*[=<]/i.test(String(a.text||'')))){locked.margin={...locked.margin,t:Math.max(locked.margin?.t||0,58)};locked.annotations=locked.annotations.map(a=>a.xref==='paper'&&a.yref==='paper'&&a.y===1&&a.name!=='fedviz-synthetic-label'?{...a,yshift:Math.max(a.yshift||0,23)}:a)}locked.dragmode=false;for(const k of Object.keys(locked))if(/^[xy]axis\d*$/.test(k))locked[k]={...locked[k],fixedrange:true};for(const k of ['xaxis','yaxis'])locked[k]={...locked[k],fixedrange:true};const quietData=data.map(t=>({...t,hoverinfo:t.hoverinfo==='skip'?'skip':'none',hovertemplate:null}));const result=original.call(this,el,quietData,locked,{...config,scrollZoom:false,doubleClick:false});Promise.resolve(result).then(gd=>{const node=gd&&gd.nodeType===1?gd:typeof el==='string'?document.getElementById(el):el;if(node?.isConnected){bindPlotMetricHelp(node,node.dataset.helpMetric,node.dataset.helpXMetric,node.dataset.helpContext);bindQuietHover(node)}}).catch(()=>{});return result;
   };
  }
+
+// Clock-time dark phases, clipped to the observed time window.
+function previewNightShapes(start,end,unit=3600000){
+ const H=3600000,shapes=[];if(!finite(start)||!finite(end)||end<=start)return shapes;
+ const day=Math.floor(start/(24*H))*24*H;
+ for(let t=day+(circLightsOff-24)*H;t<end&&shapes.length<3660;t+=24*H){
+  const lo=Math.max(start,t),hi=Math.min(end,t+12*H);
+  if(hi>lo)shapes.push({type:'rect',xref:'x',yref:'paper',x0:(lo-start)/unit,x1:(hi-start)/unit,y0:0,y1:1,fillcolor:'#888888',opacity:.16,line:{width:0},layer:'below'});
+ }return shapes;
+}
+// Within-recording reference: constant average pellet rate or sample mean activity.
+function previewMeanTrace(end,value,name){
+ return {type:'scatter',mode:'lines',x:[0,end],y:name==='Mean pellet rate'?[0,value]:[value,value],name,line:{color:'#9299a5',dash:'dash',width:1.3},hovertemplate:name+'<extra></extra>',showlegend:false};
+}
+function inspectorReference(panel,text){if(!text)return;const note=document.createElement('div');note.className='inspector-reference';note.textContent=text;panel.append(note)}
+function inspectRecordingPoint(name){
+ const f=files.find(r=>r.name===name)||(beamOnly()?beamSelectedCohort().recordings.find(r=>r.name===name):null);if(!f)return;
+ const dialog=$('recordingInspector'),panel=$('recordingInspectorPlot');
+ $('recordingInspectorTitle').textContent=f.meta.Mouse_ID||f.meta.id||f.name.split(/[\\/]/).pop();
+ for(const p of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(p);panel.replaceChildren();
+ if(!dialog.open)dialog.showModal();
+ const a=qcSlice(f).rows.filter(r=>finite(r.t)),beam=isBeam(f);
+ if(!a.length){panel.textContent='No valid timestamps.';return}
+ const start=a.reduce((m,r)=>Math.min(m,r.t),Infinity),span=a.reduce((m,r)=>Math.max(m,r.t),start)-start,unit=span>48*3600000?86400000:3600000;
+ const x=[],y=[],jams=[],jamY=[],shapes=[];let count=0,prev=null;
+ for(const r of a){
+  const t=(r.t-start)/unit;
+  if(prev!==null&&r.t-prev>28800000){shapes.push({type:'rect',xref:'x',yref:'paper',x0:(prev-start)/unit,x1:t,y0:0,y1:1,fillcolor:'rgba(220,150,55,.23)',line:{width:0},layer:'below'});x.push(t);y.push(null)}
+  if(r.e==='Pellet')count++;
+  const v=beam?(finite(r.activity)?r.activity*100:null):count;
+  x.push(t);y.push(v);
+  if(!beam&&finite(r.mt)&&r.mt>50){jams.push(t);jamY.push(v)}
+  prev=r.t;
+ }
+ const traces=[{type:'scatter',mode:'lines',x,y,line:{color:'#7796bb',width:2,shape:beam?'linear':'hv'},name:beam?'Activity':'Pellets',showlegend:false,connectgaps:false}];
+ if(jams.length)traces.push({type:'scatter',mode:'markers',x:jams,y:jamY,name:'Potential jam',marker:{color:'#d66b6b',size:8,symbol:'diamond'},hovertemplate:'Potential pellet jam<extra></extra>'});
+ if(shapes.length)traces.push({type:'scatter',mode:'markers',x:[null],y:[null],name:'Gap >8 h',marker:{color:'#dca037',symbol:'square',size:9}});
+ const gapCount=shapes.length;shapes.unshift(...previewNightShapes(start,start+span,unit));
+ const reference=beam?mean(a.map(r=>r.activity).filter(finite))*100:count;
+ const hasReference=span>0&&finite(reference);
+ if(hasReference)traces.unshift({...previewMeanTrace(span/unit,reference,beam?'Mean activity':'Mean pellet rate'),name:beam?'Mean activity':'Average pellet rate',showlegend:true});
+ const node=document.createElement('div');panel.append(node);
+ Plotly.newPlot(node,traces,{height:190,margin:{l:48,r:10,t:22,b:35},showlegend:!!(hasReference||jams.length||gapCount),legend:{orientation:'h',x:1,xanchor:'right',y:1.02,yanchor:'bottom',bgcolor:'rgba(0,0,0,0)',font:{size:9,color:'#9299a5'}},xaxis:{title:unit===86400000?'Days':'Hours',showgrid:false},yaxis:{title:beam?'Activity (%)':'Pellets',rangemode:'tozero',showgrid:false},shapes,font:{size:11}},{responsive:true,displayModeBar:false,displaylogo:false});
+ if(f.beamSources)inspectorReference(panel,f.beamSources.length+' source files: '+f.beamSources.join(' · '));
+ const warnings=investigationWarnings(f);if(warnings.length){const note=document.createElement('div');note.className='inspector-qc-warnings';note.textContent=warnings.map(w=>w[0]+': '+w[1]).join(' · ');panel.append(note)}
+}

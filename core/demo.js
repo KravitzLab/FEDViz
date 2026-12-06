@@ -1,8 +1,11 @@
 // FEDViz — core/demo.js
 function demo(){
  if(files.length)return;demoMode=true;
- const start=Date.UTC(2025,0,1,18),duration=48*3600000;
+ const start=Date.UTC(2025,0,1,18);
+ // Balanced, reproducible duration variation across both experimental groups.
+ const demoHours=[24,27,30,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,48];
  for(let s=0;s<40;s++){
+  const duration=demoHours[((s%20)*7+Math.floor(s/20)*3)%20]*3600000;
   let rows=['DateTime,Event,Prob_left,Prob_right,High_prob_poke,Pellet_Count,Left_Poke_Count,Right_Poke_Count,Session_Type,Poke_Time,Retrieval_Time'],l=0,r=0,p=0,seed=135+s,qL=.5,qR=.5,alpha=s<20?.30+.075*s/19:.12+.045*(s-20)/19,beta=5.5,lapse=.05;
   let rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
   rand();const n=380+Math.floor(rand()*41),times=[];
@@ -10,8 +13,10 @@ function demo(){
   // Both types of activity preferentially occur during the dark phase.
   const burstTrials=Math.round(n/2);
   function boutStart(length){
-   const day=Math.floor(rand()*2),dark=rand()<.75;
-   return (day*24+(dark?0:12))*3600000+1000+Math.floor(rand()*(43200000-length-2000)/1000)*1000;
+   const dark=rand()<.75,windows=[];
+   for(let offset=dark?0:43200000;offset<duration;offset+=86400000){const end=Math.min(offset+43200000,duration);if(end-offset>length+2000)windows.push([offset,end]);}
+   const [lo,hi]=windows.length?windows[Math.floor(rand()*windows.length)]:[0,duration];
+   return lo+1000+Math.floor(rand()*(hi-lo-length-2000)/1000)*1000;
   }
   for(let i=0;i<burstTrials;){
    const count=Math.min(burstTrials-i,5+Math.floor(rand()*8)),offsets=[0];
@@ -21,7 +26,8 @@ function demo(){
   }
   for(let i=burstTrials;i<n;i++)times.push(boutStart(0));
   times.sort((a,b)=>a-b);
-  // Keep event timestamps strictly increasing and within the 48-hour session.
+  // Keep events ordered and reserve room for final reward/status.
+  for(let i=0;i<times.length;i++)times[i]=Math.min(times[i],duration-2000-(times.length-1-i)*5000);
   for(let i=1;i<times.length;i++)times[i]=Math.max(times[i],times[i-1]+5000);
   const stamp=t=>new Date(start+t).toISOString().slice(0,19);
   const row=(t,ev,rich,pt='',rt='')=>rows.push([stamp(t),ev,rich==='Left'?80:20,rich==='Left'?20:80,rich,p,l,r,'Bandit80',pt,rt].join(','));

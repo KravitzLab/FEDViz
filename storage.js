@@ -1,37 +1,67 @@
 // FEDViz — storage.js
-function preferenceSnapshot(){return {excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},trials:qc.trials,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,gx,gh,autoGroup,autoSex,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,satietyMode,learningBinTrials,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
-function savePreferences(){try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}}
+let protocolSettings={};
+function restoredProtocol(name){
+ // Older PRExp-only sessions were saved under the PR1 dataset key.
+ const counts=protocolCounts();
+ if(name!=='PR1'||counts.has('PR1')||!counts.has('PRExp'))return name;
+ if(protocolSettings.PR1&&!protocolSettings.PRExp)protocolSettings.PRExp={...protocolSettings.PR1};
+ return 'PRExp';
+}
+function captureProtocolSettings(){return {slice:{...slice},trials:qc.trials,hours:qc.hours,gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration,banditSwitchMin}}
+// Interactive switching and temporary cross-task collection intentionally use different defaults.
+function savedProtocolSettings(task){return Object.hasOwn(protocolSettings,task)?protocolSettings[task]:null}
+function applyProtocolSettings(p,temporary=false){
+ Object.assign(slice,sliceDefaults,p?.slice||{});
+ if(temporary)Object.assign(qc,qcDefaults,{trials:p?.trials??0,hours:p?.hours??0,excludeRTC:qc.excludeRTC});
+ else{qc.trials=p?p.trials:qcDefaults.trials;qc.hours=p?p.hours:qcDefaults.hours}
+ gx=temporary?(p?.gx||'Group'):(p?p.gx:'Group');gh=temporary?(p?.gh||''):(p?p.gh:'');
+ autoGroup=temporary?(p?.autoGroup??true):(p?p.autoGroup:true);autoSex=temporary?(p?.autoSex??false):(p?p.autoSex:false);
+ circLightsOff=Number.isFinite(p?.circLightsOff)?p.circLightsOff:18;
+ excludeCircadianGaps=p?.excludeCircadianGaps===true;fr1CommonDuration=p?.fr1CommonDuration===true;
+ banditSwitchMin=Number.isFinite(p?.banditSwitchMin)?Math.max(0,Math.round(p.banditSwitchMin)):1;
+}
+function captureTemporaryProtocolState(){return {protocol:selectedProtocol,settings:captureProtocolSettings(),qc:{...qc},view,banditSwitchMin,alignmentDatasetRows,alignmentDatasetProtocol}}
+function restoreTemporaryProtocolState(s){
+ selectedProtocol=s.protocol;Object.assign(slice,s.settings.slice);Object.assign(qc,s.qc);
+ ({gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration}=s.settings);
+ ({view,banditSwitchMin,alignmentDatasetRows,alignmentDatasetProtocol}=s);
+ invalidateMetadataMetrics();resetColorLookup();
+}
+
+function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {discovery:discoveryPreferenceSnapshot(),protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},trials:qc.trials,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,gx,gh,autoGroup,autoSex,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
+function savePreferences(){try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}scheduleProjectAutosave()}
 function restorePreferences(snapshot){
  try{
   const p=snapshot??JSON.parse(localStorage.getItem(PREF_KEY)||'null');if(!p||typeof p!=='object')return;
-  excludeCircadianGaps=p.excludeCircadianGaps===true;fr1CommonDuration=p.fr1CommonDuration===true;$('uploadAbsoluteTime').checked=p.uploadAbsoluteTime===true;
+  restoreDiscoveryPreferences(p.discovery);protocolSettings=p.protocolSettings&&typeof p.protocolSettings==='object'?p.protocolSettings:{};excludeCircadianGaps=p.excludeCircadianGaps===true;fr1CommonDuration=p.fr1CommonDuration===true;$('uploadAbsoluteTime').checked=p.uploadAbsoluteTime===true;
   const v=p.slice||{},bounded=(x,min,max,def)=>Number.isFinite(x)?Math.min(max,Math.max(min,x)):def;
   slice.syncManual=v.syncManual===true;slice.syncMode=v.syncMode==='None'?'None':v.syncMode==='DateTime'&&finite(v.syncDay)?'DateTime':'ClockTime';slice.syncDay=finite(v.syncDay)?v.syncDay:null;slice.syncMinute=Math.round(bounded(v.syncMinute,0,1380,1080)/60)*60;
-  slice.requireFull=v.requireFull!==false;slice.omitInitialBlock=v.omitInitialBlock!==false;slice.omitFinalBlock=v.omitFinalBlock!==false;
+  slice.requireFull=v.requireFull!==false;slice.omitInitialBlock=v.omitInitialBlock===true;slice.omitFinalBlock=v.omitFinalBlock===true;
   for(const k of ['trial','time'])slice[k+'Edge']=['First','Last'].includes(v[k+'Edge'])?v[k+'Edge']:null;
   if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;
   slice.mode=slice.trialEdge?(slice.timeEdge?'Both':'Trials'):(slice.timeEdge?'Time':'All data');
-  slice.trialN=Math.round(bounded(v.trialN,25,100000000,300)/25)*25;slice.timeN=Math.round(bounded(v.timeN,12,1000000,36)/12)*12;
-  qc.trials=Math.round(bounded(p.trials,0,100000000,0));qc.hours=Math.round(bounded(p.hours,0,1000000,0));qc.excludeRTC=false;banditSwitchMin=Math.round(bounded(p.banditSwitchMin,0,1000000,1));qc.switches=selectedSwitchMinimum();
+  slice.trialN=Math.round(bounded(v.trialN,1,100000000,300));slice.trialMin=finite(v.trialMin)?Math.min(slice.trialN,Math.max(0,Math.round(v.trialMin))):null;slice.timeN=Math.round(bounded(v.timeN,1,1000000,36));slice.timeMin=finite(v.timeMin)?Math.min(slice.timeN,Math.max(0,Math.round(v.timeMin))):null;
+  qc.trials=Math.round(bounded(p.trials,0,100000000,0));qc.hours=Math.round(bounded(p.hours,0,1000000,0));qc.excludeRTC=p.excludeRTC===true;banditSwitchMin=Math.round(bounded(p.banditSwitchMin,0,1000000,1));for(const [task,settings] of Object.entries(protocolSettings))if(settings&&typeof settings==='object'&&/^Bandit/i.test(task)&&!Number.isFinite(settings.banditSwitchMin))settings.banditSwitchMin=banditSwitchMin;qc.switches=selectedSwitchMinimum();
   if(typeof p.gx==='string')gx=p.gx;if(typeof p.gh==='string')gh=p.gh;autoGroup=p.autoGroup!==false;autoSex=p.autoSex===true;
-  for(const mode of Object.keys(p.metricPrefs||{}).filter(k=>/^(?:(?:Daily|Meal|BanditAnalysis):)?(?:Bandit|FR1|PR1|FREE_FEED)$/.test(k)))if(Array.isArray(p.metricPrefs?.[mode]))metricPrefs[mode]=p.metricPrefs[mode].filter(x=>typeof x==='string');
+  for(const mode of Object.keys(p.metricPrefs||{}).filter(k=>/^(?:FR1Analysis|(?:(?:Daily|Meal|BanditAnalysis|Correlations):)?(?:Bandit|FR1|PR1|PRExp|FREE_FEED|BEAM))$/.test(k)))if(Array.isArray(p.metricPrefs?.[mode]))metricPrefs[mode]=p.metricPrefs[mode].filter(x=>typeof x==='string');
+  for(const mode of ['Bandit','FR1','PR1','FREE_FEED','BEAM'])if(!Array.isArray(metricPrefs[mode])){const legacy=[...(mode==='FR1'?['FR1Analysis']:[]),'BanditAnalysis:'+mode,'Correlations:'+mode,'Meal:'+mode,'Daily:'+mode].find(k=>Array.isArray(metricPrefs[k]));if(legacy)metricPrefs[mode]=[...metricPrefs[legacy]];}
   for(const [k,v] of Object.entries(p.colors||{}))if(!['__proto__','constructor','prototype'].includes(k)&&/^#[0-9a-f]{6}$/i.test(v))colors[k]=v;
   groupOrders.clear();for(const entry of Array.isArray(p.groupOrders)?p.groupOrders:[]){if(Array.isArray(entry)&&typeof entry[0]==='string'&&Array.isArray(entry[1]))groupOrders.set(entry[0],uniq(entry[1].filter(x=>typeof x==='string')))}
-  dynamicsWindow=Math.round(bounded(p.dynamicsWindow,10,100,30)/5)*5;dynamicsCriterion=Math.round(bounded(p.dynamicsCriterion,50,100,80)/5)*5;dynamicsPeakWindow=Math.round(bounded(p.dynamicsPeakWindow,1,20,5));learningBinTrials=Math.round(bounded(p.learningBinTrials,25,300,100)/25)*25;satietyMode=p.satietyMode==='normalized'?'normalized':'absolute';mealGap=Math.round(bounded(p.mealGap,30,600,60)/30)*30;mealMinimum=Math.round(bounded(p.mealMinimum,2,10,2));mealBin=bounded(p.mealBin,1,50,10);mealMax=bounded(p.mealMax,.1,100000,1000);circLightsOff=Math.round(bounded(p.circLightsOff,0,23,18));
+  dynamicsWindow=Math.round(bounded(p.dynamicsWindow,10,100,30)/5)*5;dynamicsCriterion=Math.round(bounded(p.dynamicsCriterion,50,100,80)/5)*5;dynamicsPeakWindow=Math.round(bounded(p.dynamicsPeakWindow,1,20,5));learningBinTrials=Math.round(bounded(p.learningBinTrials,25,300,50)/25)*25;learningBinReversals=Math.round(bounded(p.learningBinReversals,1,10,1));mealGap=Math.round(bounded(p.mealGap,30,600,60)/30)*30;mealMinimum=Math.round(bounded(p.mealMinimum,2,10,2));mealBin=bounded(p.mealBin,1,50,10);mealMax=bounded(p.mealMax,.1,100000,1000);circLightsOff=Math.round(bounded(p.circLightsOff,0,23,18));
   pairMode=p.pairMode==='Select pairs'?'Select pairs':'Reference group';ref=typeof p.ref==='string'?p.ref:'';comparePairs=new Set(Array.isArray(p.comparePairs)?p.comparePairs.filter(x=>typeof x==='string'):[]);
  }catch(e){}
 }
-function resetPreferences(){
- if(!confirm('Reset analysis settings to defaults? Loaded recordings and exclusions will be retained.'))return;
- excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
- learningBinTrials=100;dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;satietyMode='absolute';mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
+async function resetPreferences(){
+ if(!await appConfirm('Reset analysis settings to defaults? Loaded recordings and exclusions will be retained.'))return;
+ restoreDiscoveryPreferences(null);excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};protocolSettings={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
+ learningBinTrials=50;learningBinReversals=1;dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
  try{localStorage.removeItem(PREF_KEY)}catch(e){}
  if(document.documentElement.dataset.theme==='light')$('themeToggle').click();
  render();
 }
 
 const DATASET_DB='fedviz-last-dataset-v1';
-let currentDatasetId=null,datasetAvailable=false,datasetBusy=false,datasetQueue=Promise.resolve(),datasetDB=null;
+let lastDatasetSessionName='',lastDatasetSessionBytes=null,lastDatasetSessionOrigin=null,currentDatasetId=null,datasetAvailable=false,datasetBusy=false,datasetQueue=Promise.resolve(),datasetDB=null;
 function openDatasetDB(){
  if(!datasetDB)datasetDB=new Promise((resolve,reject)=>{
   if(!window.indexedDB){reject(Error('Browser storage unavailable'));return}
@@ -55,6 +85,7 @@ function updateDatasetButtons(){
  if(!load||!forget)return;
  load.disabled=datasetBusy||!!files.length||!datasetAvailable;
  const loaded=files.length>0;
+ const sessionLabel=$('activeSessionName');if(sessionLabel){const name=loaded&&!demoMode?lastDatasetSessionName:'';sessionLabel.hidden=!name;$('activeSessionFilename').textContent=name;sessionLabel.title=name?'Current session: '+name:'';}
  $('lastDatasetRow').hidden=loaded||(!datasetAvailable&&!$('datasetCacheStatus').textContent);load.hidden=loaded; $('loadSampleData').hidden=loaded;
  $('alternateLoaders').hidden=loaded;
  forget.hidden=loaded||!datasetAvailable;forget.disabled=datasetBusy;
@@ -62,27 +93,40 @@ function updateDatasetButtons(){
  $('clearBtn').hidden=!files.length;
  $('uploadActionsDivider').hidden=!files.length&&!datasetAvailable;
 }
-function datasetNotice(message){const el=$('datasetCacheStatus');el.textContent=message;el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
-function describeLastDataset(state){const sources=state.sources?.length?state.sources:state.meta?.map(m=>m.name)||[];const names=sources.map(n=>String(n).split(/[\\/]/).pop());const name=names[0]||'Dataset';return 'Last used: '+name+(names.length>1?' + '+(names.length-1)+' more':'')+', '+state.count+' '+(state.count===1?'file':'files')+'.';}
+function sessionDetail(count,size){return (Number.isInteger(count)?count+' '+(count===1?'recording':'recordings'):'Recording count unavailable')+' · '+(Number.isFinite(size)?(size/1048576).toFixed(2)+' MB':'Size unavailable')}
+function lastDatasetTitle(state){const sources=state.sources?.length?state.sources:state.meta?.map(m=>m.name)||[];const names=sources.map(n=>String(n).split(/[\\/]/).pop());return state.sessionName||('Unsaved: '+(names[0]||'Dataset')+(names.length>1?' + '+(names.length-1)+' more':''))}
+function describeLastDataset(state){return lastDatasetTitle(state)+' · '+sessionDetail(state.count,state.sessionBytes)}
+function datasetNotice(message,state=null){if(!state)$('lastDatasetRow').classList.remove('last-used-in-list');const el=$('datasetCacheStatus');el.textContent=message;if(state){const name=document.createElement('strong');name.className='last-session-filename';name.textContent=lastDatasetTitle(state);const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=sessionDetail(state.count,state.sessionBytes);el.replaceChildren(name,detail)}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
+// Old session files did not distinguish inferred IDs from confirmed IDs.
+// Conservatively mark filename-derived legacy IDs as inferred unless supported by explicit metadata.
+function restoredGeneratedMouseID(r,m){
+ if(m&&Object.prototype.hasOwnProperty.call(m,'generatedMouseID'))return m.generatedMouseID??undefined;
+ const v=String(m?.meta?.Mouse_ID||'').trim(),explicit=String(m?.meta?.id||r.baseMeta?.Mouse_ID||'').trim();
+ if(!v||explicit===v)return undefined;
+ return v===inferredMouseID(r.name)||v===r.name.replace(/\.csv$/i,'')?v:undefined;
+}
 function metadataSnapshot(id){
- return {id,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
+ return {id,discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
 function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
 }
-async function rememberDataset(){
+async function rememberDataset(sessionName='',sessionBytes=null,origin=null){
  if(!files.length||demoMode)return;
+ lastDatasetSessionName=typeof sessionName==='string'?sessionName:'';lastDatasetSessionOrigin=origin;
  const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  const recordings=files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}));
  currentDatasetId=id;
+ lastDatasetSessionBytes=Number.isFinite(sessionBytes)?sessionBytes:new Blob([JSON.stringify(recordings)]).size;
  const state=metadataSnapshot(id);
  try{
   await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.put({id,recordings},'recordings');store.put(state,'state')}));
-  datasetAvailable=true;datasetNotice(describeLastDataset(state));
+  datasetAvailable=true;datasetNotice(describeLastDataset(state),state);
  }catch(e){if(currentDatasetId===id)currentDatasetId=null;datasetNotice('Could not save dataset locally (storage unavailable or full).');try{datasetAvailable=!!(await readDatasetState())}catch{}}
- updateDatasetButtons();
+ resetProjectAutosave();updateDatasetButtons();if($('recentSessionList'))void refreshRecentSessions();
 }
 function rememberMetadata(){
+ scheduleProjectAutosave();
  if(!currentDatasetId||!files.length||demoMode)return;
  const state=metadataSnapshot(currentDatasetId);
  enqueueDataset(()=>datasetTransaction('readwrite',store=>{const r=store.get('state');r.onsuccess=()=>{if(r.result?.id===state.id)store.put(state,'state')}})).catch(()=>datasetNotice('Could not save updated metadata locally.'));
@@ -101,34 +145,37 @@ async function loadLastDataset(){
   if(!data||!state||data.id!==state.id||!Array.isArray(data.recordings)||!data.recordings.length)throw Error('No saved dataset');
   const byName=new Map(state.meta.map(m=>[m.name,m]));
   const restored=[];let lastPaint=0;
-  for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key'};calc(f);restored.push(f)}
+  for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m)};calc(f);restored.push(f)}
+  // Pooling confirmation applies only to the currently loaded dataset.
+  const rememberedDiscovery=state.discovery??discoveryPreferenceSnapshot();
+  approvedMixed.clear();resetCrossTaskDatasetState();restoreDiscoveryPreferences(rememberedDiscovery);
   files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
-  currentDatasetId=state.id;selectedProtocol=state.selectedProtocol||'';protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();datasetNotice(describeLastDataset(state));
+  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionOrigin=state.sessionOrigin||null;lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();resetProjectAutosave();datasetNotice(describeLastDataset(state),state);
  }catch(e){datasetNotice('Could not restore saved dataset. Please choose the original files.')}
  finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 async function forgetLastDataset(){
- if(datasetBusy||!confirm('Remove the saved dataset from this browser? Currently loaded recordings will remain open.'))return;
+ if(datasetBusy||!await appConfirm('Remove the saved dataset from this browser? Currently loaded recordings will remain open.'))return;
  datasetBusy=true;updateDatasetButtons();
  try{await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.delete('recordings');store.delete('state')}));currentDatasetId=null;datasetAvailable=false;datasetNotice('Saved dataset removed.')}
  catch(e){datasetNotice('Could not remove saved dataset.')}
  finally{datasetBusy=false;updateDatasetButtons()}
 }
-$('protocolSelect').oninput=e=>{const p=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';e.target.setAttribute('aria-valuetext',p||'Choose session type');$('protocolTicks').querySelectorAll('button').forEach(b=>{const active=b.dataset.protocolIndex===e.target.value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})};$('protocolSelect').onchange=e=>{selectedProtocol=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';applyProtocolPreferences();applyDefaultSynchronization();render();rememberMetadata()};
+$('protocolSelect').oninput=e=>{const p=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';e.target.setAttribute('aria-valuetext',p||'Choose session type');$('protocolTicks').querySelectorAll('button').forEach(b=>{const active=b.dataset.protocolIndex===e.target.value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})};$('protocolSelect').onchange=e=>{const next=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';if(!transitionProtocol(next))return;applyDefaultSynchronization();render();savePreferences();rememberMetadata()};
 $('groupFilter').oninput=quickGroupUI;$('groupName').oninput=quickGroupUI;
 $('groupSelectAll').onchange=e=>{const query=$('groupFilter').value.trim().toLowerCase();for(const f of selectedFiles().filter(f=>f.name.toLowerCase().includes(query))){if(e.target.checked)quickGroupSelection.add(f.name);else quickGroupSelection.delete(f.name)}quickGroupUI()};
 bind('assignGroup',()=>{const name=$('groupName').value.trim();if(name)applyQuickGroup(selectedFiles().filter(f=>quickGroupSelection.has(f.name)),()=>name)});
 bind('groupByFolder',()=>applyQuickGroup(selectedFiles().filter(f=>groupFolder(f)),groupFolder));
 bind('clearGroupSelection',()=>{quickGroupSelection.clear();quickGroupAnchor=null;quickGroupUI()});
 bind('loadLastDataset',loadLastDataset);bind('forgetLastDataset',forgetLastDataset);
-readDatasetState().then(state=>{datasetAvailable=!!state;if(state)datasetNotice(describeLastDataset(state));updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
+readDatasetState().then(async state=>{datasetAvailable=!!state;if(state){if(!Number.isFinite(state.sessionBytes)){const data=await datasetTransaction('readonly',(store,done)=>{const req=store.get('recordings');req.onsuccess=()=>done(req.result)});if(data?.id===state.id&&Array.isArray(data.recordings))state.sessionBytes=new Blob([JSON.stringify(data.recordings)]).size;}datasetNotice(describeLastDataset(state),state)}updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
 
 
 const VIZ_FORMAT='FEDViz-session',VIZ_SCHEMA=1;
 function sessionSnapshot(){
- return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:metadataSnapshot(null),recordings:files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}))};
+ return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:{...metadataSnapshot(null),sessionOrigin:undefined},recordings:files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}))};
 }
 async function saveVizSession(){
  if(!files.length)return;
@@ -143,49 +190,63 @@ async function saveVizSession(){
    catch(e){if(e.name==='AbortError')return;if(e.name!=='SecurityError'&&e.name!=='NotAllowedError')throw e}
    if(handle){const writer=await handle.createWritable();await writer.write(blob);await writer.close();return}
   }
-  const answer=window.prompt('Save session as:',suggested);if(answer===null||!answer.trim())return;
+  const answer=await appPrompt('Save session as:',suggested);if(answer===null||!answer.trim())return;
   const name=answer.trim().replace(/[<>:"/\\|?*]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
   const url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
- }catch(e){alert('Could not save session: '+e.message)}
+ }catch(e){appAlert('Could not save session: '+e.message)}
 }
-function decodeVizSession(d){
+const sessionNumericFields=['t','pr','pl','lc','rc','pc','bpc','fr','rt','pt','mt','activity','inactivity','battery','temperature','humidity','pressure','lux','reboot'];
+function sessionDecodeContext(d){
  if(!d||d.format!==VIZ_FORMAT||d.schema!==VIZ_SCHEMA||!Array.isArray(d.recordings)||!d.recordings.length||!d.state||!Array.isArray(d.state.meta)||!d.preferences)throw Error('Not a supported FEDViz session file.');
- const names=new Set(),meta=new Map(d.state.meta.map(m=>[m.name,m]));
- const numericFields=['t','pr','pl','lc','rc','pc','bpc','rt','pt','mt'];
- const restored=d.recordings.map(r=>{
-  if(!r||typeof r.name!=='string'||names.has(r.name)||!Array.isArray(r.rows)||!r.rows.length||!r.baseMeta||typeof r.baseMeta!=='object')throw Error('Invalid recording in session.');
-  names.add(r.name);
-  const m=meta.get(r.name),rows=r.rows.map(o=>{
-   if(!o||typeof o.e!=='string')throw Error('Invalid event row.');
-   const row={...o};for(const k of numericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
-  });
-  const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);return f;
- });
- return restored;
+ return {names:new Set(),meta:new Map(d.state.meta.map(m=>[m.name,m]))};
 }
+function decodeSessionRecording(r,{names,meta}){
+ if(!r||typeof r.name!=='string'||names.has(r.name)||!Array.isArray(r.rows)||!r.rows.length||!r.baseMeta||typeof r.baseMeta!=='object')throw Error('Invalid recording in session.');
+ names.add(r.name);
+ const m=meta.get(r.name),rows=r.rows.map(o=>{
+  if(!o||typeof o.e!=='string')throw Error('Invalid event row.');
+  const row={...o};for(const k of sessionNumericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
+ });
+ const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m),sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);return f;
+}
+function decodeVizSession(d){const ctx=sessionDecodeContext(d);return d.recordings.map(r=>decodeSessionRecording(r,ctx))}
 let sessionLoadingActive=false,sessionLoadingRow=null,sessionLoadingInline=null;
 async function sessionLoadingStage(label){sessionLoadingActive=true;let el=$('tabLoading');if(sessionLoadingRow?.isConnected&&sessionLoadingRow.getClientRects().length){if(!sessionLoadingInline){sessionLoadingInline=document.createElement('div');sessionLoadingInline.className='session-inline-loading';sessionLoadingInline.setAttribute('role','status');sessionLoadingInline.setAttribute('aria-live','polite');sessionLoadingInline.innerHTML='<span></span><div class="tab-loading-track"><i></i></div>';sessionLoadingRow.append(sessionLoadingInline)}el.hidden=true;el=sessionLoadingInline}else if(sessionLoadingInline){sessionLoadingInline.remove();sessionLoadingInline=null}el.hidden=false;el.querySelector('span').textContent=label;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))}
 function endSessionLoading(){sessionLoadingActive=false;$('tabLoading').hidden=true;sessionLoadingInline?.remove();sessionLoadingInline=null;sessionLoadingRow=null}
 async function decodeVizSessionWithProgress(d){
- if(!d||d.format!==VIZ_FORMAT||d.schema!==VIZ_SCHEMA||!Array.isArray(d.recordings)||!d.recordings.length||!d.state||!Array.isArray(d.state.meta)||!d.preferences)throw Error('Not a supported FEDViz session file.');
- const names=new Set(),meta=new Map(d.state.meta.map(m=>[m.name,m]));
- const numericFields=['t','pr','pl','lc','rc','pc','bpc','rt','pt','mt'];
- const restored=[];let lastPaint=0;
- for(const r of d.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+d.recordings.length+')…');lastPaint=performance.now()}
-  if(!r||typeof r.name!=='string'||names.has(r.name)||!Array.isArray(r.rows)||!r.rows.length||!r.baseMeta||typeof r.baseMeta!=='object')throw Error('Invalid recording in session.');
-  names.add(r.name);
-  const m=meta.get(r.name),rows=r.rows.map(o=>{
-   if(!o||typeof o.e!=='string')throw Error('Invalid event row.');
-   const row={...o};for(const k of numericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
-  });
-  const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);restored.push(f);
- }
+ const ctx=sessionDecodeContext(d),restored=[];let lastPaint=0;
+ for(const r of d.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+d.recordings.length+')…');lastPaint=performance.now()}restored.push(decodeSessionRecording(r,ctx))}
  return restored;
 }
-async function loadVizSession(file,row=null){
+// Application dialogs follow the current theme instead of browser chrome.
+function appDialog(message,{title='FEDViz',kind='confirm',initial='',accept='OK',className=''}={}){
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');dialog.className='session-save-dialog app-dialog '+className;dialog.setAttribute('aria-label',title);
+  const heading=document.createElement('h3');heading.textContent=title;
+  const text=document.createElement('p');text.textContent=message;
+  const form=document.createElement('form');form.method='dialog';
+  let input=null;if(kind==='prompt'){input=document.createElement('input');input.type='text';input.value=initial;input.setAttribute('aria-label',message);form.append(input)}
+  const actions=document.createElement('div');actions.className='session-replace-actions';
+  if(kind!=='alert'){const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';cancel.onclick=()=>dialog.close('cancel');actions.append(cancel)}
+  const ok=document.createElement('button');ok.type='submit';ok.className='session-replace-primary';ok.textContent=accept;actions.append(ok);form.append(actions);
+  form.onsubmit=e=>{e.preventDefault();dialog.close('accept')};
+  dialog.append(heading,text,form);document.body.append(dialog);
+  dialog.addEventListener('close',()=>{const yes=dialog.returnValue==='accept',value=kind==='prompt'?(yes?input.value:null):yes;dialog.remove();resolve(value)},{once:true});
+  dialog.showModal();if(input){input.focus();input.select()}else actions.firstElementChild.focus();
+ });
+}
+function appConfirm(message){return appDialog(message)}
+function appPrompt(message,initial){return appDialog(message,{kind:'prompt',initial,title:'Save session',accept:'Save'})}
+function appAlert(message){return appDialog(message,{kind:'alert'})}
+function confirmSessionReplacement(){
+ if(document.querySelector('.session-replace-dialog'))return Promise.resolve(false);
+ return appDialog('Replace current recordings and settings with this saved session?',{title:'Load saved session?',accept:'Load session',className:'session-replace-dialog'});
+}
+async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=null){
  if(!file||datasetBusy)return;
- if(files.length&&!confirm('Replace current recordings and settings with this saved session?'))return;
+ if(files.length&&!(await confirmSessionReplacement()))return;
+ if(datasetBusy)return;
  sessionLoadingRow=row;datasetBusy=true;updateDatasetButtons();
  try{
   await sessionLoadingStage('Reading session…');
@@ -195,18 +256,20 @@ async function loadVizSession(file,row=null){
   await sessionLoadingStage('Restoring recordings…');
   const restored=await decodeVizSessionWithProgress(d);
   const state=d.state;
+  // Pooling confirmation applies only to the currently loaded dataset.
+  approvedMixed.clear();resetCrossTaskDatasetState();
   files=restored;key=Array.isArray(state.key)?state.key:[];keyMsg=typeof state.keyMsg==='string'?state.keyMsg:'';loadedSources=Array.isArray(state.sources)?state.sources.filter(x=>typeof x==='string'):[];logs=Array.isArray(d.logs)?d.logs.filter(x=>typeof x==='string'):[];uploadWarnings=Array.isArray(d.uploadWarnings)?d.uploadWarnings.filter(x=>typeof x==='string'):[];demoMode=d.demoMode===true;focusTask='';idx=0;currentDatasetId=null;
   overrides.clear();for(const pair of Array.isArray(state.overrides)?state.overrides:[])if(Array.isArray(pair)&&typeof pair[0]==='string'&&typeof pair[1]==='boolean')overrides.set(pair[0],pair[1]);
   duplicateReviewExclusions.clear();for(const name of Array.isArray(state.duplicateExclusions)?state.duplicateExclusions:[])if(typeof name==='string')duplicateReviewExclusions.add(name);
   quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';
   metricPrefs={};for(const k of Object.keys(colors))delete colors[k];
   restorePreferences(d.preferences);
-  selectedProtocol=typeof state.selectedProtocol==='string'?state.selectedProtocol:'';protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();
+  selectedProtocol=restoredProtocol(typeof state.selectedProtocol==='string'?state.selectedProtocol:'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();
   if(Array.isArray(d.picked))picked=d.picked.filter(m=>typeof m==='string'&&allNames().includes(m));
-  view=['Data Slicer','Data Selection','Quality Control','Analysis','Circadian','Daily Analysis','Meal analysis','Correlational analyses','PCA','Behavioral Variability','Learning','Stats'].includes(d.view)?(d.view==='Data Slicer'?'Data Selection':d.view):'Data Selection';page=d.page===2?2:d.page===1?1:0;
+  view=['Data Slicer','Data Selection','Quality Control','Analysis','Circadian','Daily Analysis','Meal analysis','Correlational analyses','PCA','Behavioral Variability','Learning','Stats','Cross-task'].includes(d.view)?(d.view==='Data Slicer'?'Data Selection':d.view):'Data Selection';page=0;
   if(['light','dark'].includes(d.theme)&&document.documentElement.dataset.theme!==d.theme)$('themeToggle').click();
-  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset();
- }catch(e){alert('Could not load session: '+e.message)}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
+  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size,origin);return true;
+ }catch(e){appAlert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 
 
@@ -215,11 +278,25 @@ async function loadVizSession(file,row=null){
  const folderSupported=typeof window.showDirectoryPicker==='function';
  async function folderPermission(ask=false){if(!sessionFolder)return false;const options={mode:'readwrite'};return await sessionFolder.queryPermission(options)==='granted'||(ask&&await sessionFolder.requestPermission(options)==='granted')}
  async function writeSessionFile(folder,name,blob){const handle=await folder.getFileHandle(name,{create:true}),writer=await handle.createWritable();try{await writer.write(blob);await writer.close()}catch(e){try{await writer.abort()}catch{}throw e}}
- async function chooseSessionFolder(entry){try{const folder=await window.showDirectoryPicker({mode:'readwrite'});if(entry){let exists=false;try{await folder.getFileHandle(entry.name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!confirm('Replace '+entry.name+' in this folder?'))return;await writeSessionFile(folder,entry.name,entry.blob)}await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));sessionFolder=folder;sessionStatus('');await refreshRecentSessions()}catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}}
+ async function chooseSessionFolder(entry){try{const folder=await window.showDirectoryPicker({mode:'readwrite'});if(entry){let exists=false;try{await folder.getFileHandle(entry.name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!await appConfirm('Replace '+entry.name+' in this folder?'))return;await writeSessionFile(folder,entry.name,entry.blob)}await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));sessionFolder=folder;sessionStatus('');await refreshRecentSessions()}catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}}
  const sessionPrefix='named-session:';
  function sessionStatus(message){const el=$('recentSessionStatus');if(el)el.textContent=message}
  async function sessionCacheEntries(){
   return datasetTransaction('readonly',(store,done)=>{const entries=[];const req=store.openCursor();req.onsuccess=()=>{const cursor=req.result;if(!cursor){done(entries);return}if(typeof cursor.key==='string'&&cursor.key.startsWith(sessionPrefix))entries.push(cursor.value);cursor.continue()}})
+ }
+ // Keep access times separate from saved file modification times and session data.
+ const sessionAccessKey='named-session-access';
+ async function readSessionAccess(){return (await datasetTransaction('readonly',(store,done)=>{const req=store.get(sessionAccessKey);req.onsuccess=()=>done(req.result)}))||[]}
+ async function sameSessionAccess(a,e){
+  if(a.name!==e.name||a.location!==e.location)return false;
+  if(e.location==='browser')return true;
+  try{return !!a.folder&&await e.folder.isSameEntry(a.folder)}catch{return false}
+ }
+ async function recordSessionAccess(e,remove=false){
+  const history=await readSessionAccess(),keep=[];
+  for(const a of history)if(!await sameSessionAccess(a,e))keep.push(a);
+  if(!remove)keep.push({name:e.name,location:e.location,...(e.folder?{folder:e.folder}:{}),opened:Date.now()});
+  await datasetTransaction('readwrite',store=>store.put(keep,sessionAccessKey));
  }
  async function refreshRecentSessions(){
   const list=$('recentSessionList');if(!list)return;
@@ -227,38 +304,205 @@ async function loadVizSession(file,row=null){
   try{
    const entries=(await sessionCacheEntries()).map(e=>({...e,location:'browser'}));
    let folderReadable=false;if(sessionFolder)try{folderReadable=await folderPermission();if(folderReadable)for await(const [name,handle] of sessionFolder.entries()){if(handle.kind!=='file'||!/\.(viz|json)$/i.test(name))continue;try{const file=await handle.getFile();entries.push({name,modified:file.lastModified,size:file.size,handle,location:'folder',folder:sessionFolder})}catch{}}}catch{}
+   const access=await readSessionAccess();
+   for(const e of entries){e.opened=0;for(const a of access)if(await sameSessionAccess(a,e))e.opened=Math.max(e.opened,a.opened||0)}
+   const lastState=await readDatasetState().catch(()=>null);
+   let lastEntry=null;
+   if(lastState?.sessionName&&lastState.sessionOrigin)for(const e of entries){if(await sameSessionAccess({name:lastState.sessionName,...lastState.sessionOrigin},e)){lastEntry=e;break}}
    if(generation!==sessionListGeneration)return;
+   // Only collapse recovery into a named row when its actual storage origin matches.
+   $('lastDatasetRow').classList.toggle('last-used-in-list',!!lastEntry);
    list.replaceChildren();
    if(folderSupported&&sessionFolder){const label=document.createElement('div');label.className='session-open-detail';label.textContent='Saving to: '+sessionFolder.name+' · ';const change=document.createElement('button');change.type='button';change.className='session-folder-link';change.textContent='Change folder';change.onclick=()=>chooseSessionFolder();label.append(change);if(!folderReadable){const reconnect=document.createElement('button');reconnect.type='button';reconnect.className='session-folder-link';reconnect.textContent='Reconnect folder';reconnect.onclick=async()=>{try{if(!await folderPermission(true))throw Error('Permission denied');await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',reconnect)}const disconnect=document.createElement('button');disconnect.type='button';disconnect.className='session-folder-link';disconnect.textContent='Use browser storage';disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>store.delete('session-folder'));sessionFolder=null;await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',disconnect);list.append(label)}
-   entries.sort((a,b)=>b.modified-a.modified||a.name.localeCompare(b.name));
+   entries.sort((a,b)=>Number(b===lastEntry)-Number(a===lastEntry)||Math.max(b.modified,b.opened)-Math.max(a.modified,a.opened)||a.name.localeCompare(b.name));
    if(!entries.length){const p=document.createElement('p');p.textContent='No saved sessions yet.';list.append(p)}
    for(const e of entries){
     const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border,#8884)';
     const info=document.createElement('button');info.type='button';info.className='session-open-link';info.title='Open '+e.name;
     const name=document.createElement('strong');name.textContent=e.name;
-    const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=new Date(e.modified).toLocaleString()+' · '+(e.size/1048576).toFixed(2)+' MB · '+(e.location==='folder'?'Saved in '+e.folder.name:'Saved in temp browser storage.');
+    if(e===lastEntry){const badge=document.createElement('span');badge.className='last-used-badge';badge.textContent='Last used';name.append(' ',badge)}
+    const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(e.count,e.size);
+    if(!Number.isInteger(e.count))void (async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;const data=JSON.parse(await blob.text());if(data.format!==VIZ_FORMAT||!Array.isArray(data.recordings))return;const count=data.recordings.length;if(generation===sessionListGeneration&&detail.isConnected)detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(count,e.size);if(!e.handle)await datasetTransaction('readwrite',store=>{const req=store.get(sessionPrefix+e.name);req.onsuccess=()=>{const old=req.result;if(old&&old.modified===e.modified&&old.size===e.size)store.put({...old,count},sessionPrefix+e.name)}})}catch{}})();
     info.append(name,detail);
-    info.onclick=async()=>{try{await loadVizSession(e.handle?await e.handle.getFile():e.blob,block)}catch(err){sessionStatus('Could not open session: '+err.message)}};
+    info.onclick=async()=>{try{const file=e.handle?await e.handle.getFile():e.blob,revision=e.handle?await folderSessionRevision(file):browserSessionRevision(e);if(await loadVizSession(file,block,e.name,{location:e.location,revision,...(e.folder?{folder:e.folder}:{})})){await recordSessionAccess(e);await refreshRecentSessions()}}catch(err){sessionStatus('Could not open session: '+err.message)}};
     const del=document.createElement('button');del.type='button';del.textContent='Delete';del.onclick=async()=>{
-     if(!confirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
+     if(!await appConfirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
      try{
       if(e.handle){if(sessionFolder!==e.folder||!await folderPermission(true))throw Error('Folder access unavailable');await e.folder.removeEntry(e.name)}else await datasetTransaction('readwrite',store=>store.delete(sessionPrefix+e.name));
-      sessionStatus('Deleted '+e.name);await refreshRecentSessions();
+      await recordSessionAccess(e,true);sessionStatus('Deleted '+e.name);await refreshRecentSessions();
      }catch(err){sessionStatus('Could not delete session: '+err.message)}
     };
     const download=document.createElement('button');download.type='button';download.textContent='Download';download.onclick=async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=e.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}catch(err){sessionStatus('Could not download session: '+err.message)}};
-    const block=document.createElement('div');block.style.cssText='flex:1;min-width:140px;display:flex;flex-direction:column;align-items:stretch';block.append(info);if(!e.handle&&folderSupported){const link=document.createElement('button');link.type='button';link.className='session-folder-link';link.textContent='Click here to select a folder';link.onclick=()=>chooseSessionFolder(e);block.append(link)}else if(!e.handle&&!folderSupported){const note=document.createElement('span');note.className='session-open-detail';note.textContent='Folder access unsupported in this browser. Download to save permanently.';block.append(note)}row.append(block,download,del);list.append(row);
+    const block=document.createElement('div');block.style.cssText='flex:1;min-width:140px;display:flex;flex-direction:column;align-items:stretch';block.append(info);if(!e.handle&&folderSupported){const link=document.createElement('button');link.type='button';link.className='session-folder-link';link.textContent='Click here to select a folder';link.onclick=()=>chooseSessionFolder(e);block.append(link)}row.append(block,download,del);list.append(row);
    }
   }catch(err){if(generation===sessionListGeneration)sessionStatus('Could not list local sessions: '+err.message)}
  }
+ function sessionSaveChoice(name,canOverwrite){
+  return new Promise(resolve=>{
+   const dialog=document.createElement('dialog');dialog.className='session-save-dialog';dialog.setAttribute('aria-label','Save session');
+   const title=document.createElement('h3');title.textContent='Save session';title.style.marginTop='0';
+   const message=document.createElement('p');message.textContent=canOverwrite?'Overwrite '+name+' or save a copy with a new name?':'Save a new copy of '+name+' (original location unavailable for overwrite).';
+   const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
+   for(const [label,value] of [['Cancel','cancel'],['Rename','rename'],...(canOverwrite?[['Overwrite','overwrite']]:[])]){
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{if(value==='overwrite'){dialog.replaceChildren();const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Saving '+name+'…';dialog.append(status);resolve({choice:value,dialog,status});}else dialog.close(value)};actions.append(b);
+   }
+   dialog.append(title,message,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{const result=dialog.returnValue||'cancel';dialog.remove();resolve({choice:result})},{once:true});dialog.addEventListener('cancel',e=>{if(!actions.isConnected)e.preventDefault()});dialog.showModal();actions.firstElementChild.focus();
+  });
+ }
  async function saveRecentSession(blob,suggested){
-  const answer=prompt('Save session as:',suggested);if(answer===null||!answer.trim())return;
-  const name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
-  if(sessionFolder){if(!await folderPermission(true))throw Error('Folder access denied. Reconnect the folder or choose browser storage.');let exists=false;try{await sessionFolder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!confirm('Replace existing session '+name+'?'))return;await writeSessionFile(sessionFolder,name,blob)}else{const entries=await sessionCacheEntries();if(entries.some(e=>e.name===name)&&!confirm('Replace existing session '+name+'?'))return;await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size},sessionPrefix+name))}
-  sessionStatus('');await refreshRecentSessions();
+  let origin=lastDatasetSessionOrigin,name='',overwrite=false,progress=null;
+  if(lastDatasetSessionName){
+   // A filename is not proof of origin: imported copies can have the same
+   // name as an unrelated session in the configured folder or browser.
+   const canOverwrite=!!origin?.revision&&!projectAutosaveConflict&&(origin.location==='browser'||(origin.location==='folder'&&!!origin.folder));
+   const decision=await sessionSaveChoice(lastDatasetSessionName,canOverwrite),choice=decision.choice;if(choice==='cancel')return;progress=decision.dialog?decision:null;
+   if(choice==='overwrite'){name=lastDatasetSessionName;overwrite=true}
+  }
+  if(!overwrite){
+   const answer=await appPrompt('Save session as:',lastDatasetSessionName?lastDatasetSessionName.replace(/\.(viz|json)$/i,'')+'_copy.json':suggested);if(answer===null||!answer.trim())return;
+   name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
+   if(projectAutosaveConflict&&name===lastDatasetSessionName){appAlert('Choose a different name to keep the newer save.');return}
+   origin=sessionFolder?{location:'folder',folder:sessionFolder}:{location:'browser'};
+  }
+  try{
+  if(origin.location==='folder'){
+   const folder=origin.folder,options={mode:'readwrite'};if(!folder||!(await folder.queryPermission(options)==='granted'||await folder.requestPermission(options)==='granted'))throw Error('Folder access denied.');
+   let exists=false;try{await folder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}
+   if(!overwrite&&exists&&!await appConfirm('Replace existing session '+name+'?'))return;
+   if(overwrite&&!exists&&!await appConfirm('Original session no longer exists. Save it again?'))return;
+   const previous=overwrite?origin.revision:null;
+   const result=await withFolderSessionLock(name,async()=>{
+    if(previous&&exists&&await folderSessionRevision(await (await folder.getFileHandle(name)).getFile())!==previous)return null;
+    await writeSessionFile(folder,name,blob);return folderSessionRevision(blob);
+   });
+   if(!result){showProjectAutosaveConflict();return}
+   origin={...origin,revision:result};
+  }else{
+   const entries=await sessionCacheEntries(),existing=entries.find(e=>e.name===name),exists=!!existing;
+   const expected=overwrite&&exists?origin.revision:browserSessionRevision(existing);
+   if(!overwrite&&exists&&!await appConfirm('Replace existing session '+name+'?'))return;
+   if(overwrite&&!exists&&!await appConfirm('Original session no longer exists. Save it again?'))return;
+   const entry=newBrowserSessionEntry(name,blob,files.length);
+   const written=await datasetTransaction('readwrite',(store,done)=>{const req=store.get(sessionPrefix+name);req.onsuccess=()=>{
+    if(browserSessionRevision(req.result)!==expected){done(false);return}
+    store.put(entry,sessionPrefix+name);done(true);
+   }});
+   if(!written){showProjectAutosaveConflict();return}
+   origin={...origin,revision:entry.revision};
+  }
+  await rememberDataset(name,blob.size,origin);sessionStatus('');await refreshRecentSessions();
+  if(progress){progress.status.textContent='Saved '+name;progress.dialog.classList.add('session-save-success');await new Promise(resolve=>setTimeout(resolve,1000));}
+  }finally{if(progress?.dialog.open)progress.dialog.close();}
  }
  function initRecentSessions(){
   if(!$('recentSessions'))return;
   if(folderSupported)datasetTransaction('readonly',(store,done)=>{const req=store.get('session-folder');req.onsuccess=()=>done(req.result)}).then(handle=>{sessionFolder=handle||null;return refreshRecentSessions()}).catch(()=>refreshRecentSessions());else refreshRecentSessions();
  }
  initRecentSessions();
+
+ // Compare the revision inside the same IndexedDB transaction as the write.
+ // Old browser entries have a modification time and size but no revision token.
+ function browserSessionRevision(e){return e?(e.revision||JSON.stringify([e.modified,e.size])):null}
+ function newBrowserSessionEntry(name,blob,count){return {name,blob,modified:Date.now(),size:blob.size,count,revision:crypto.randomUUID()}}
+ // Folder saves must also detect edits from outside the app. Read bounded chunks
+ // rather than allocating a second full copy of a potentially large project.
+ async function folderSessionRevision(file){
+  if(!crypto.subtle)return null;
+  const chunks=[],bytes=4*1024*1024;
+  for(let offset=0;offset<file.size;offset+=bytes){
+   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.slice(offset,offset+bytes).arrayBuffer()));
+   chunks.push(Array.from(hash,b=>b.toString(16).padStart(2,'0')).join(''));
+  }
+  return file.size+':'+chunks.join('');
+ }
+ function withFolderSessionLock(name,fn){return navigator.locks?navigator.locks.request('fedviz-folder-session:'+name,fn):fn()}
+ // Opening, restoring or explicitly saving a project establishes a clean baseline.
+ // Navigation alone does not rewrite named sessions.
+ var projectAutosaveTimer,projectAutosaveBusy=false,projectAutosaveEnabled=true,projectAutosaveBaseline=null,projectAutosaveConflict=false;
+ try{projectAutosaveEnabled=localStorage.getItem('fedviz-project-autosave')!=='off'}catch{}
+ function projectAutosaveStatus(message){const el=$('projectAutosaveStatus');if(el)el.textContent=message}
+ function projectAutosaveSignature(){
+  const {sessionBytes,sessionOrigin,...state}=metadataSnapshot(null);
+  return JSON.stringify([state,preferenceSnapshot(),document.documentElement.dataset.theme]);
+ }
+ function showProjectAutosaveConflict(){
+  projectAutosaveConflict=true;
+  projectAutosaveStatus('Newer save found. Your edits are in this tab. Use Save to name a copy.');
+ }
+ function resetProjectAutosave(){
+  clearTimeout(projectAutosaveTimer);projectAutosaveTimer=null;
+  projectAutosaveBaseline=projectAutosaveSignature();projectAutosaveConflict=false;
+  projectAutosaveStatus($('projectAutosave')?.checked?'':'Autosave off');
+ }
+ function scheduleProjectAutosave(){
+  if(datasetBusy||!$('projectAutosave')?.checked||!files.length||demoMode||projectAutosaveConflict||projectAutosaveSignature()===projectAutosaveBaseline)return;
+  projectAutosaveStatus('Changes pending');
+  if(projectAutosaveTimer==null)projectAutosaveTimer=setTimeout(()=>{projectAutosaveTimer=null;runProjectAutosave()},60000);
+ }
+ async function runProjectAutosave(){
+  if(!$('projectAutosave')?.checked||!files.length||demoMode||projectAutosaveConflict)return;
+  if(datasetBusy||projectAutosaveBusy||document.querySelector('dialog[open]')){
+   if(projectAutosaveTimer==null)projectAutosaveTimer=setTimeout(()=>{projectAutosaveTimer=null;runProjectAutosave()},60000);
+   return;
+  }
+  const signature=projectAutosaveSignature();
+  if(signature===projectAutosaveBaseline)return;
+  projectAutosaveBusy=true;
+  const id=currentDatasetId,origin=lastDatasetSessionOrigin,name=lastDatasetSessionName;
+  const current=()=>id===currentDatasetId&&origin===lastDatasetSessionOrigin&&!!files.length&&!datasetBusy&&$('projectAutosave').checked;
+  try{
+   projectAutosaveStatus('Saving…');
+   if(!id){await rememberDataset();if(!currentDatasetId)throw Error('Local storage unavailable');projectAutosaveStatus('Recovery saved locally · Save to name project');return}
+   const state=metadataSnapshot(id);
+   if(name&&(origin?.location==='browser'||origin?.location==='folder')){
+    const blob=new Blob([JSON.stringify(sessionSnapshot())],{type:'application/json'}),count=files.length;
+    let revision;
+    if(origin.location==='browser'){
+     const entry=newBrowserSessionEntry(name,blob,count);
+     const result=await datasetTransaction('readwrite',(store,done)=>{const req=store.get(sessionPrefix+name);req.onsuccess=()=>{
+      if(!current()){done('changed');return}
+      if(!origin.revision||browserSessionRevision(req.result)!==origin.revision){done('conflict');return}
+      store.put(entry,sessionPrefix+name);done('saved');
+     }});
+     if(result==='changed'||!current())return;
+     if(result==='conflict'){showProjectAutosaveConflict();return}
+     revision=entry.revision;
+    }else{
+     if(!navigator.locks||!origin.revision){projectAutosaveStatus('Folder Auto unavailable. Use Save to name a copy.');return}
+     if(await origin.folder.queryPermission({mode:'readwrite'})!=='granted'){projectAutosaveStatus('Reconnect the folder to use Auto');return}
+     const result=await withFolderSessionLock(name,async()=>{
+      if(!current())return 'changed';
+      const handle=await origin.folder.getFileHandle(name).catch(e=>{if(e.name==='NotFoundError')return null;throw e});
+      if(!handle||await folderSessionRevision(await handle.getFile())!==origin.revision)return 'conflict';
+      if(!current())return 'changed';
+      revision=await folderSessionRevision(blob);
+      const writer=await handle.createWritable({mode:'exclusive'});
+      try{
+       await writer.write(blob);
+       if(!current()){await writer.abort();return 'changed'}
+       if(await folderSessionRevision(await handle.getFile())!==origin.revision){await writer.abort();return 'conflict'}
+       if(!current()){await writer.abort();return 'changed'}
+       await writer.close();return 'saved';
+      }catch(e){try{await writer.abort()}catch{}throw e}
+     });
+     if(result==='changed'||!current())return;
+     if(result==='conflict'){showProjectAutosaveConflict();return}
+    }
+    origin.revision=revision;lastDatasetSessionBytes=blob.size;
+    state.sessionBytes=blob.size;state.sessionOrigin={...origin};
+    if($('upload').classList.contains('active'))void refreshRecentSessions();
+   }
+   const recovered=await enqueueDataset(()=>datasetTransaction('readwrite',(store,done)=>{const req=store.get('state');req.onsuccess=()=>{
+    if(req.result?.id===id&&current()){store.put(state,'state');done(true)}
+   }}));
+   if(!current())return;
+   projectAutosaveBaseline=signature;
+   projectAutosaveStatus(name&&origin?'Saved locally':recovered?'Recovery saved locally · Save to name project':'Recovery now belongs to another tab. Use Save to name this project.');
+   scheduleProjectAutosave();
+  }catch(e){if(current())projectAutosaveStatus('Autosave incomplete: '+e.message)}
+  finally{projectAutosaveBusy=false}
+ }
+ const projectAutosaveControl=$('projectAutosave');
+ if(projectAutosaveControl){projectAutosaveControl.checked=projectAutosaveEnabled;projectAutosaveControl.onchange=()=>{try{localStorage.setItem('fedviz-project-autosave',projectAutosaveControl.checked?'on':'off')}catch{}if(projectAutosaveControl.checked){if(projectAutosaveConflict)showProjectAutosaveConflict();else{projectAutosaveStatus('');scheduleProjectAutosave()}}else{clearTimeout(projectAutosaveTimer);projectAutosaveTimer=null;projectAutosaveStatus('Autosave off')}}}
+
+function transitionProtocol(next){if(next===selectedProtocol)return false;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));applyProtocolPreferences();return true}

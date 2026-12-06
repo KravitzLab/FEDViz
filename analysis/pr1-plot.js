@@ -19,3 +19,23 @@ function prDemandChart(fs){
  annotations.forEach((a,i)=>a.yshift=(annotations.length-1-i)*15);
  plot('prDemand',data,'Food Price (FR)','Normalized consumption (%)',{legend:{orientation:'h',y:1.1},margin:{l:75,r:30,t:45,b:65},xaxis:{title:'Food Price (FR)',type:'log',range:[0,2],tickvals:[1,2,3,5,10,15,20,30,40,50,75,100],showgrid:true,gridcolor:'rgba(128,128,128,0.13)',gridwidth:1},shapes,annotations,yaxis:{title:'Normalized consumption (%)',range:[0,105],showgrid:false}});
 }
+
+function prExpReachChart(fs){
+ const priced=fs.filter(f=>f.prExp?.endsFR.length),data=[];
+ const runs=fs.reduce((n,f)=>n+f.m.Numberofblocks,0),pricedRuns=priced.reduce((n,f)=>n+f.prExp.endsFR.length,0);
+ const fitCount=priced.filter(f=>finite(f.m.PRExp_alpha_FR)).length;
+ $('prPriceNote').textContent=(priced.length
+  ?'Each curve averages the percentage of completed runs reaching each logged poke cost, weighting recordings equally. Repeated prices count once per run. '+pricedRuns.toLocaleString()+'/'+runs.toLocaleString()+' runs had valid prices; '+fitCount+'/'+fs.length+' recordings had enough data to fit a half-reach price.'
+  :'No completed runs with valid logged FR. If you opened a session saved before FR was retained, reimport the original CSVs. Pellet counts do not depend on logged price.');
+ for(const g of uniqueGroups(priced,gx)){
+  const records=priced.filter(f=>group(f,gx)===g).map(f=>f.prExp);
+  const x=[...new Set(records.flatMap(r=>r.prices))].sort((a,b)=>a-b),indices=records.map(()=>0);
+  const y=x.map(p=>mean(records.map(({endsFR},i)=>{
+   while(indices[i]<endsFR.length&&endsFR[indices[i]]<p)indices[i]++;
+   return 100*(endsFR.length-indices[i])/endsFR.length;
+  })));
+  data.push({x,y,mode:'lines',name:g+' (n='+records.length+')',line:{color:color(g),width:2.8,shape:'vh'},hovertemplate:'FR %{x}<br>Runs reaching price: %{y:.1f}%<extra>%{fullData.name}</extra>'});
+ }
+ const priceLabel='Logged food price (pokes)',reachLabel='Completed runs reaching price (%)';
+ plot('prDemand',data,priceLabel,reachLabel,{legend:{orientation:'h',y:1.1},margin:{l:75,r:30,t:45,b:65},xaxis:{title:priceLabel,type:'log'},yaxis:{title:reachLabel,range:[0,105],showgrid:false}});
+}

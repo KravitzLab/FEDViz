@@ -23,7 +23,7 @@ const fedAnalytics=(()=>{
   }catch{}
  }
  function visit(){if(!enabled()||visited)return;visited=true;send('visit')}
- function task(f){return isBandit(f)?'Bandit':isPR1(f)?'PR':isFR1(f)?'FR1':isFreeFeed(f)?'Free Feed':'Mixed'}
+ function task(f){return isBeam(f)?'BEAM':isBandit(f)?'Bandit':isPR1(f)?'PR':isFR1(f)?'FR1':isFreeFeed(f)?'Free Feed':'Other'}
  function record(event,fs){
   if(!enabled()||demoMode||!seen[event]||!fs.length)return;
   try{

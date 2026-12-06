@@ -1,0 +1,522 @@
+import { chromium, firefox } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+
+const base = process.env.FEDVIZ_TEST_URL || 'http://127.0.0.1:8000/';
+await mkdir('test-results', {recursive:true});
+const engine = process.env.FEDVIZ_TEST_BROWSER || 'chromium';
+assert.ok(['chromium','firefox'].includes(engine), `Unsupported browser: ${engine}`);
+const browser = await ({chromium, firefox})[engine].launch({headless:true});
+const failures=[], results=[];
+async function check(name, fn){
+ try { await fn(); results.push({name,status:'PASS'}); console.log('PASS',name); }
+ catch(e){failures.push(name);results.push({name,status:'FAIL',error:String(e.stack||e)});console.error('FAIL',name,e);}
+}
+async function fresh(width=1440,height=1000){
+ const context=await browser.newContext({viewport:{width,height},acceptDownloads:true});
+ await context.route('**/*', route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',m=>{if(m.type()==='error'&&/Plot rendering failed/i.test(m.text()))errors.push(m.text())});
+ await page.goto(base,{waitUntil:'load'});
+ await page.waitForFunction(()=>typeof runScientificValidation==='function'&&typeof render==='function');
+ return {context,page,errors};
+}
+async function tab(page,name){
+ const button=page.locator('.top-nav button[data-tab="'+name+'"]');
+ await button.click();
+ await page.waitForFunction(name=>document.querySelector('.top-nav button[data-tab="'+name+'"]')?.getAttribute('aria-current')==='page'&&!document.querySelector('.top-nav').hasAttribute('aria-busy'),name);
+ await page.evaluate(async()=>{const plots=[...document.querySelectorAll('#body .js-plotly-plot')];await Promise.all(plots.map(p=>p._promises?Promise.all(p._promises):Promise.resolve()));});
+}
+try{
+ await check('Stylesheets load and theme switches preserve responsive layout',async()=>{
+  for(const width of [1440,390]){
+   const {page,context,errors}=await fresh(width,900);
+   try{
+    const snapshot=()=>page.evaluate(()=>({theme:document.documentElement.dataset.theme,darkDisabled:document.getElementById('darkStyles').disabled,styles:[...document.querySelectorAll('link[rel="stylesheet"]')].map(l=>({url:l.getAttribute('href'),loaded:!!l.sheet})),width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,nav:document.querySelector('.top-nav').getBoundingClientRect().width,background:getComputedStyle(document.body).backgroundColor}));
+    const dark=await snapshot();
+    assert.equal(dark.theme,'dark');
+    assert.equal(dark.darkDisabled,false);
+    assert.ok(dark.styles.every(s=>s.loaded));
+    await page.screenshot({path:'test-results/css-dark-'+width+'.png'});
+    await page.locator('#themeToggle').click();
+    const light=await snapshot();
+    assert.equal(light.theme,'light');
+    assert.equal(light.darkDisabled,true);
+    assert.notEqual(light.background,dark.background);
+    assert.ok(Math.abs(light.nav-dark.nav)<=2,'Theme changes navigation width');
+    assert.ok(light.scroll<=light.width+2,'Unexpected horizontal page overflow');
+    await page.screenshot({path:'test-results/css-light-'+width+'.png'});
+    await page.locator('#themeToggle').click();
+    assert.equal((await snapshot()).theme,'dark');
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ });
+ await check('Shared in-app scientific validation suite',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const suite=await page.evaluate(()=>runScientificValidation());
+   await writeFile('test-results/scientific-validation.json',JSON.stringify(suite,null,2));
+   assert.ok(suite.length>=125,'Validation suite unexpectedly empty or truncated');
+   assert.deepEqual(suite.filter(r=>r.Status!=='PASS'),[]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Bandit demo: visible tabs and learning consistency',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();
+   await page.waitForFunction(()=>files.length===40);
+   const duration=await page.evaluate(()=>files.map(f=>profile(f).minutes/60));
+   assert.ok(Math.max(...duration)-Math.min(...duration)>=20);
+   for(const name of ['Key','Data Selection','Quality Control','Analysis','Circadian','Meal analysis','Learning','Correlational analyses','PCA','Stats','Upload']){
+    await tab(page,name);
+    assert.deepEqual(errors,[],name);
+   }
+   await tab(page,'Learning');
+   const agreement=await page.evaluate(()=>{
+    const fs=analyzed(),cohort=taskLearningRecords(fs),other=correlationMetricRows(fs);
+    const key='Learning_index_pp_per_100_trials';
+    return {n:cohort.included.length,consistent:cohort.included.every(r=>other.find(o=>o.f.name===r.f.name)?.v[key]===r.v[key])};
+   });
+   assert.ok(agreement.n>0);assert.ok(agreement.consistent);
+   const download=page.waitForEvent('download');await page.evaluate(()=>saveMetricsExport());
+   const file=await download;await file.saveAs('test-results/learning-metrics.csv');
+   assert.deepEqual(errors,[]);
+  }catch(e){await page.screenshot({path:'test-results/bandit-failure.png',fullPage:true});throw e}
+  finally{await context.close()}
+ });
+ await check('Parsed FR1, PR1, free feeding, BEAM and session round trip',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const outcome=await page.evaluate(()=>{
+    const stamp=i=>new Date(Date.UTC(2025,0,1,18)+i*60000).toISOString().slice(0,19);
+    const fed=(mode,id)=>{
+     const lines=['DateTime,Event,Session_Type,Active_Poke,Prob_left,Prob_right,Pellet_Count,Left_Poke_Count,Right_Poke_Count,Block_Pellet_Count'];
+     let l=0,r=0,p=0;
+     for(let i=0;i<300;i++){const active=i%100<40+20*Math.floor(i/100);active?l++:r++;lines.push([stamp(i*2),active?'Left':'Right',mode,'Left',100,0,p,l,r,p%10].join(','));if(active){p++;lines.push([stamp(i*2+1),'Pellet',mode,'Left',100,0,p,l,r,p%10].join(','))}}
+     const f=parse(id+'.csv',lines.join('\n'));f.meta={...f.meta,Mouse_ID:id,Group:'Control'};return f;
+    };
+    const beam=(id)=>parse(id+'.csv',['DateTime,Activity_percent,Inactivity_percent,Mouse_ID',...Array.from({length:72},(_,i)=>[stamp(i*30),.2+(i%3)*.1,.8-(i%3)*.1,id].join(','))].join('\n'));
+    const fr=[fed('FR1','M1'),fed('FR1','M2')],pr=[fed('PR1','M1_PR'),fed('PR1','M2_PR')],ff=fed('Free Feed','M3'),b=beam('M4');
+    learningBinTrials=100;gx='Group';gh='';
+    const slopes=[instrumentalLearningRecords(fr,'FR1',100),instrumentalLearningRecords(pr,'PR1',100)].map(c=>c.records.map(r=>Math.round(r.v.Learning_index_pp_per_100_pokes)));
+    files=[...fr,...pr,ff,b];selectedProtocol='FR1';demoMode=true;render();
+    const snapshot=JSON.parse(JSON.stringify(sessionSnapshot())),restored=decodeVizSession(snapshot);
+    const result={types:files.map(recordingProtocol),slopes,beam:b.m.BEAM_activity_mean,roundTrip:restored.length===files.length&&restored.every((f,i)=>f.name===files[i].name&&f.rows.length===files[i].rows.length&&f.meta.Mouse_ID===files[i].meta.Mouse_ID)};
+    return result;
+   });
+   assert.deepEqual(outcome.types,['FR1','FR1','PR1','PR1','FREE_FEED','BEAM']);
+   assert.deepEqual(outcome.slopes,[[20,20],[20,20]]);
+   assert.ok(Math.abs(outcome.beam-.3)<1e-9);
+   assert.ok(outcome.roundTrip);
+   for(const mode of ['FR1','PR1','FREE_FEED','BEAM']){
+    await page.evaluate(mode=>{selectedProtocol=mode;applyProtocolPreferences();page=1;view=mode==='FREE_FEED'?'Circadian':'Analysis';render()},mode);
+    for(const name of ['Data Selection','Quality Control','Analysis','Learning','Circadian','Meal analysis','Correlational analyses','PCA','Stats']){
+     if(await page.locator('.top-nav button[data-tab="'+name+'"]').isVisible())await tab(page,name);
+     assert.deepEqual(errors,[],mode+' '+name);
+    }
+   }
+  }catch(e){await page.screenshot({path:'test-results/tasks-failure.png',fullPage:true});throw e}
+  finally{await context.close()}
+ });
+ await check('PRExp import, chart, metrics CSV, and legacy session',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const lines=['DateTime,Event,Session_Type,Active_Poke,Block_Pellet_Count,FR'];
+   let i=0;
+   const add=(e,b,fr)=>lines.push([new Date(Date.UTC(2025,0,1,18)+1000*i++).toISOString().slice(0,19),e,'PRExp','Left',b,fr].join(','));
+   add('Startup',0,1);
+   for(const n of [2,3,4,5,5,6]){for(let j=0;j<n;j++)add('Pellet',j+1,[1,1,2,2,3,4][j]);add('Status',0,99);}
+   await page.locator('#fileInput').setInputFiles({name:'pr-exp-fixture.csv',mimeType:'text/csv',buffer:Buffer.from(lines.join('\n'))});
+   await page.waitForFunction(()=>files.length===1&&!importingFED);
+   await tab(page,'Analysis');
+   const actual=await page.evaluate(()=>{
+    const chart=$('prDemand'),f=files[0],snapshot=JSON.parse(JSON.stringify(sessionSnapshot())),restored=decodeVizSession(snapshot)[0];
+    snapshot.recordings[0].rows.forEach(r=>delete r.fr);
+    const old=decodeVizSession(snapshot)[0];
+    return {prices:chart.data[0].x,reach:chart.data[0].y,maxPrice:restored.m.PRExp_max_breakpoint_FR,maxPellets:restored.m.PRExp_max_run_pellets,oldPellets:old.m.PRExp_max_run_pellets,oldPriceMissing:Number.isNaN(old.m.PRExp_max_breakpoint_FR),legacyDataset:restoredProtocol('PR1')};
+   });
+   assert.deepEqual(actual,{prices:[1,2,3,4],reach:[100,500/6,50,100/6],maxPrice:4,maxPellets:6,oldPellets:6,oldPriceMissing:true,legacyDataset:'PRExp'});
+   const download=page.waitForEvent('download');await page.locator('#metricsCSV').click();
+   const file=await download;await file.saveAs('test-results/prexp-metrics.csv');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Local session overwrite requires a known origin',async()=>{
+  const {page,context,errors}=await fresh();
+  const name='same-name.json',copy='imported-copy.json';
+  try{
+   await page.getByRole('heading',{name:'Load a locally saved session',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Import session',exact:true}).waitFor();
+   const payload=await page.evaluate(async name=>{
+    const make=filename=>{const f=parse(filename,'DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');files=[f];selectedProtocol='FR1';return JSON.stringify(sessionSnapshot())};
+    const blob=new Blob([make('original.csv')],{type:'application/json'});
+    await datasetTransaction('readwrite',store=>store.put({name,blob,modified:Date.now(),size:blob.size,count:1},sessionPrefix+name));
+    await refreshRecentSessions();
+    const imported=make('imported.csv');files=[];return imported;
+   },name);
+   const stored=filename=>page.evaluate(async filename=>{const e=(await sessionCacheEntries()).find(e=>e.name===filename);return e?JSON.parse(await e.blob.text()).recordings[0].name:null},filename);
+   await page.locator('#vizInput').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(payload)});
+   await page.waitForFunction(name=>lastDatasetSessionName===name&&!datasetBusy,name);
+   assert.equal(await page.evaluate(()=>lastDatasetSessionOrigin),null);
+   assert.equal(await page.locator('#activeSessionName').getAttribute('title'),'Current session: '+name);
+   assert.equal(await page.locator('#activeSessionFilename').textContent(),name);
+   assert.equal(await page.locator('#saveSession').textContent(),'Save');
+   assert.equal(await page.locator('#projectAutosave').isChecked(),true);
+   await page.setViewportSize({width:360,height:844});
+   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),save=$('saveSession').getBoundingClientRect(),auto=$('projectAutosave').getBoundingClientRect();const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,stacked:label.getBoundingClientRect().top>=document.querySelector('.nav[data-tab="Upload"]').getBoundingClientRect().bottom&&!!label.closest('.load-data-tab')&&!label.closest('button'),autoBeforeSave:auto.right<=save.left,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
+   assert.ok(width.visibleFilename>0&&width.visibleFilename>=width.fullFilename&&width.stacked&&width.autoBeforeSave&&!width.hasOverflow,JSON.stringify(width));
+   await page.setViewportSize({width:1440,height:1000});
+   await page.locator('#saveSession').click();
+   const dialog=page.getByRole('dialog',{name:'Save session'});
+   await dialog.getByRole('button',{name:'Rename',exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:'Overwrite',exact:true}).count(),0);
+   await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+   await page.locator('dialog.app-dialog input').fill(copy);await page.locator('dialog.app-dialog').getByRole('button',{name:'Save',exact:true}).click();
+   await page.waitForFunction(copy=>lastDatasetSessionName===copy&&lastDatasetSessionOrigin?.location==='browser',copy);
+   assert.equal(await stored(name),'original.csv');
+   assert.equal(await stored(copy),'imported.csv');
+   await tab(page,'Upload');
+   await page.locator('.session-open-link').filter({hasText:name}).click();
+   await page.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Load session',exact:true}).click();
+   await page.waitForFunction(name=>lastDatasetSessionName===name&&lastDatasetSessionOrigin?.location==='browser'&&!datasetBusy,name);
+   await page.evaluate(()=>{files[0].name='edited-original.csv'});
+   await page.locator('#saveSession').click();
+   const overwrite=dialog.getByRole('button',{name:'Overwrite',exact:true});
+   await overwrite.click();await dialog.waitFor({state:'hidden'});
+   assert.equal(await stored(name),'edited-original.csv');
+   assert.equal(await stored(copy),'imported.csv');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Autosave does not overwrite a newer edit in another tab',async()=>{
+  const {page:a,context,errors}=await fresh(),name='autosave-race.json';
+  try{
+   const b=await context.newPage();await b.goto(base);
+   await a.evaluate(async name=>{
+    const f=parse('toy.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');
+    f.meta.Group='A';f.meta.Exclude='0';files=[f];selectedProtocol='FR1';view='Meal Initiation';
+    const blob=new Blob([JSON.stringify(sessionSnapshot())]);files=[];view='Data Selection';
+    await datasetTransaction('readwrite',store=>store.put({name,blob,modified:1,size:blob.size,count:1},sessionPrefix+name));
+    await refreshRecentSessions();
+   },name);
+   await b.evaluate(()=>refreshRecentSessions());
+   for(const p of [a,b]){
+    assert.equal(await p.locator('#projectAutosave').isChecked(),true);
+    await p.locator('#recentSessionList .session-open-link').filter({hasText:name}).click();
+    await p.waitForFunction(n=>lastDatasetSessionName===n&&!datasetBusy,name);
+    assert.equal(await p.evaluate(()=>projectAutosaveTimer),null);
+    await p.evaluate(()=>runProjectAutosave());
+   }
+   const read=(n=name)=>a.evaluate(async n=>{
+    const e=(await sessionCacheEntries()).find(x=>x.name===n),s=JSON.parse(await e.blob.text());
+    return [e.modified,s.view,s.state.meta[0].meta.Group,s.state.meta[0].meta.Exclude,e.revision??null];
+   },n);
+   assert.deepEqual(await read(),[1,'Meal Initiation','A','0',null]);
+   await tab(a,'Key');await tab(b,'Key');
+   await a.getByRole('checkbox',{name:'Exclude toy.csv',exact:true}).check();
+   assert.equal(await a.evaluate(()=>projectAutosaveTimer!=null),true);
+   const editGroup=async(p,value)=>{const group=p.getByRole('textbox',{name:'Group toy.csv',exact:true});await group.fill(value);await group.press('Tab')};
+   await editGroup(b,'B');
+   // Force both queued saves now, against the same initial revision and store.
+   await Promise.all([a.evaluate(()=>runProjectAutosave()),b.evaluate(()=>runProjectAutosave())]);
+   const who=async p=>(await p.locator('#projectAutosaveStatus').textContent()).includes('Newer save found');
+   const loserA=await who(a),loserB=await who(b);
+   assert.notEqual(loserA,loserB);
+   const first=await read(),winner=loserA?b:a,loser=loserA?a:b;
+   assert.deepEqual(first.slice(2,4),loserA?['B','0']:['A','1']);
+   assert.ok(first[4]);
+   await editGroup(winner,'Winner');await winner.evaluate(()=>runProjectAutosave());
+   const second=await read();assert.equal(second[2],'Winner');assert.notEqual(second[4],first[4]);
+   await loser.evaluate(()=>runProjectAutosave());assert.deepEqual(await read(),second);
+   await loser.locator('#saveSession').click();
+   const dialog=loser.getByRole('dialog',{name:'Save session'});
+   assert.equal(await dialog.getByRole('button',{name:'Overwrite',exact:true}).count(),0);
+   await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+   await loser.locator('dialog.app-dialog input').fill('autosave-copy.json');await loser.locator('dialog.app-dialog').getByRole('button',{name:'Save',exact:true}).click();
+   await loser.waitForFunction(()=>lastDatasetSessionName==='autosave-copy.json');
+   assert.deepEqual((await read('autosave-copy.json')).slice(2,4),loserA?['A','1']:['B','0']);
+   assert.deepEqual(await read(),second);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Folder autosave detects a file changed outside the app',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   // The private test origin provides real browser file handles, without a picker or user files.
+   const result=await page.evaluate(async()=>{
+    if(!navigator.storage?.getDirectory)return null;
+    const folder=await navigator.storage.getDirectory(),name='folder-autosave.json';
+    const f=parse('folder.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');
+    f.meta.Group='A';files=[f];selectedProtocol='FR1';
+    const initial=sessionSnapshot();
+    await writeSessionFile(folder,name,new Blob([JSON.stringify(initial)]));
+    const handle=await folder.getFileHandle(name),file=await handle.getFile();
+    files=[];await loadVizSession(file,null,name,{location:'folder',folder,revision:await folderSessionRevision(file)});
+    const permission=typeof folder.queryPermission==='function';
+    if(!permission)return null;
+    files[0].meta.Group='Local';rememberMetadata();await runProjectAutosave();
+    const first=JSON.parse(await (await handle.getFile()).text()).state.meta[0].meta.Group;
+    initial.state.meta[0].meta.Group='External';
+    await writeSessionFile(folder,name,new Blob([JSON.stringify(initial)]));
+    files[0].meta.Group='Stale';rememberMetadata();await runProjectAutosave();
+    return [first,JSON.parse(await (await handle.getFile()).text()).state.meta[0].meta.Group,$('projectAutosaveStatus').textContent];
+   });
+   if(engine==='chromium')assert.ok(result);
+   if(result){assert.deepEqual(result.slice(0,2),['Local','External']);assert.match(result[2],/Newer save found/);}
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Mixed Bandit pooling must be confirmed for each loaded session',async()=>{
+  const {page,context,errors}=await fresh();
+  const saveB='cohort-b.json';
+  try{
+   const payload=await page.evaluate(async saveB=>{
+    function make(id){
+     const t=Date.UTC(2025,0,1,18),lines=['DateTime,Event,Session_Type,Prob_left,Prob_right,Left_Poke_Count,Right_Poke_Count,Pellet_Count,Block_Pellet_Count'];
+     for(let j=0;j<36;j++){const left=j<18;lines.push([new Date(t+j*60000+1000).toISOString().slice(0,19),left?'Left':'Right','Bandit',left?100:20,left?0:80,Math.min(18,j+1),Math.max(0,j-17),j,j%18].join(','))}
+     files=[parse(id+'.csv',lines.join('\n'))];selectedProtocol=recordingProtocol(files[0]);Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});page=0;view='Analysis';return JSON.stringify(sessionSnapshot());
+    }
+    const A=make('cohort-a'),B=make('cohort-b');files=[];selectedProtocol='';
+    const blob=new Blob([B],{type:'application/json'});
+    await datasetTransaction('readwrite',store=>store.put({name:saveB,blob,modified:Date.now(),size:blob.size,count:1},sessionPrefix+saveB));
+    await refreshRecentSessions();
+    return A;
+   },saveB);
+   const state=p=>p.evaluate(()=>({name:files[0].name,failures:failures(files[0]),analyzed:analyzed().map(f=>f.name)}));
+   const openB=async p=>{const replacing=await p.evaluate(()=>!!files.length);await p.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();if(replacing)await p.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Load session',exact:true}).click();await p.waitForFunction(n=>lastDatasetSessionName===n&&!datasetBusy,saveB);return state(p)};
+   await page.locator('#vizInput').setInputFiles({name:'cohort-a.json',mimeType:'application/json',buffer:Buffer.from(payload)});
+   await page.waitForFunction(()=>lastDatasetSessionName==='cohort-a.json'&&!datasetBusy);
+   await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
+   await page.locator('dialog.app-dialog').getByRole('button',{name:'OK',exact:true}).click();
+   await page.waitForFunction(()=>approvedMixed.has(selectedProtocol));
+   assert.deepEqual((await state(page)).analyzed,['cohort-a.csv']);
+   await page.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();
+   await page.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Cancel',exact:true}).click();
+   await page.getByRole('dialog',{name:'Load saved session?'}).waitFor({state:'hidden'});
+   assert.deepEqual((await state(page)).analyzed,['cohort-a.csv'],'Cancel must not clear the current approval');
+   const reused=await openB(page),clean=await context.newPage();
+   await clean.goto(base);const freshResult=await openB(clean);
+   assert.deepEqual(reused,freshResult);
+   assert.deepEqual(reused,{name:'cohort-b.csv',failures:['Mixed reward schedule requires confirmation'],analyzed:[]});
+   await page.getByRole('button',{name:'Allow pooling mixed schedules'}).waitFor();
+   await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
+   await page.locator('dialog.app-dialog').getByRole('button',{name:'OK',exact:true}).click();
+   await page.waitForFunction(()=>approvedMixed.has(selectedProtocol));
+   assert.deepEqual((await state(page)).analyzed,['cohort-b.csv']);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Discovery settings survive session and recovery snapshots',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(()=>{
+    const expected={task:'FR1',metric:'FR1 · Total_pellets',scope:'within',field:'Genotype',allowInferred:false};
+    restoreDiscoveryPreferences(expected);
+    const session=sessionSnapshot(),recovery=metadataSnapshot('test');
+    resetCrossTaskDatasetState();restorePreferences(session.preferences);
+    const named=discoveryPreferenceSnapshot();
+    resetCrossTaskDatasetState();restoreDiscoveryPreferences(recovery.discovery);
+    return {expected,named,recovered:discoveryPreferenceSnapshot()};
+   });
+   assert.deepEqual(result.named,result.expected);assert.deepEqual(result.recovered,result.expected);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Relationship discovery remains visible with one task',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
+   if(!await page.evaluate(()=>betaTestingEnabled))await page.locator('#betaTesting').click();
+   const nav=page.locator('[data-tab="Cross-task"]');
+   assert.ok(await nav.isVisible());
+   await tab(page,'Cross-task');
+   assert.ok(await page.locator('#crossAnchorMetric').isVisible());
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Relationship discovery outcome axes and selections stay with the loaded dataset',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const payload=await page.evaluate(()=>{
+    function build(letter,flip){
+     files=Array.from({length:12},(_,i)=>['FR1','Free'].map((protocol,j)=>{
+      const n=3+(j&&flip?11-i:i),name=letter+'_'+protocol+'_'+i+'.csv';
+      const lines=['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count','2025-01-01 18:00:00,Startup,'+protocol+',0,0'];
+      for(let k=1;k<=n;k++)lines.push([new Date(Date.UTC(2025,0,1,18,k,5)).toISOString().slice(0,19),'Pellet',protocol,k,k].join(','));
+      lines.push('2025-01-02 18:00:00,Right,'+protocol+','+n+','+n);
+      const f=parse(name,lines.join('\n'));f.meta={...f.meta,Group:'A',Mouse_ID:letter+i};return f;
+     })).flat();
+     selectedProtocol='FR1';Object.assign(qc,qcDefaults,{trials:0,hours:0,switches:0});
+     Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,mode:'All data'});return JSON.stringify(sessionSnapshot());
+    }
+    const out=[build('A',false),build('B',true)];files=[];return out;
+   });
+   const input=async(p,i)=>p.locator('#vizInput').setInputFiles({name:'discovery-'+i+'.json',mimeType:'application/json',buffer:Buffer.from(payload[i])});
+   const open=async(p,i)=>{
+    await p.waitForFunction(i=>lastDatasetSessionName==='discovery-'+i+'.json'&&!datasetBusy,i);
+    if(!await p.evaluate(()=>betaTestingEnabled))await p.locator('#betaTesting').click();
+    await tab(p,'Cross-task');
+   };
+   const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');await p.locator('#discScope').selectOption('across');};
+   const card=p=>p.locator('.discovery-card[data-metric="FREE_FEED · Total_pellets"]');
+   const plotR=async(p,sign)=>{
+    await p.waitForFunction(sign=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');const line=el?.data?.find(t=>t.mode==='lines');return el?.layout?.title?.text==='R²=1.000 · n=12'&&el.layout.xaxis.title.text.includes('Total pellets')&&el.layout.yaxis.title.text.includes('Total pellets')&&line&&Math.sign(line.y[1]-line.y[0])===sign},sign);
+   };
+   await input(page,0);await open(page,0);await pellets(page);await plotR(page,1);
+   assert.equal(await card(page).getByRole('button',{name:'Remove',exact:true}).count(),0);
+   assert.match(await card(page).locator('.discovery-p').textContent(),/Adjusted p/);
+   assert.match(await page.locator('#discWarning').textContent(),/by chance/);
+   assert.match(await page.locator('#discTechnical').textContent(),/Group differences/);
+   await page.locator('#discGroupField').selectOption('');await plotR(page,1);
+   await page.locator('#discGroupField').selectOption('Group');await plotR(page,1);
+   assert.equal(await page.locator('#discAdjustment').count(),0);
+   await page.locator('#discInferred').uncheck();await plotR(page,1);await page.locator('#discInferred').check();await plotR(page,1);
+   assert.ok(await page.locator('.discovery-card .js-plotly-plot').evaluateAll(plots=>plots.every(p=>p.getBoundingClientRect().right<=p.closest('.discovery-card').getBoundingClientRect().right+1)));
+   assert.equal(await page.locator('#analysisFilters #crossAnchorMetric').count(),1);
+   await page.locator('#discScope').selectOption('within');await page.waitForFunction(()=>!document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"]')&&!document.getElementById('discExport').disabled);await page.locator('#discScope').selectOption('across');await plotR(page,1);
+   await tab(page,'Upload');await input(page,1);
+   const replacement=page.getByRole('dialog',{name:'Load saved session?'});
+   await replacement.getByRole('button',{name:'Cancel',exact:true}).click();await replacement.waitFor({state:'hidden'});
+   await tab(page,'Cross-task');
+   await plotR(page,1);
+   assert.equal(await page.locator('#crossAnchorMetric').inputValue(),'FR1 · Total_pellets');
+   await tab(page,'Upload');await input(page,1);
+   await replacement.getByRole('button',{name:'Load session',exact:true}).click();await open(page,1);
+   await pellets(page);await plotR(page,-1);
+   assert.match(await card(page).locator('.discovery-p').textContent(),/Adjusted p/);
+   const clean=await context.newPage();await clean.goto(base);await input(clean,1);await open(clean,1);await pellets(clean);
+   await plotR(clean,-1);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Partial block help opens on tap and keyboard',async()=>{
+  const {page,context,errors}=await fresh(390,844);
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Data Selection');
+   await page.waitForFunction(()=>document.getElementById('selectionDurationHistogram')?.data?.length>0);
+   assert.ok(!(await page.locator('#blockTrimNote').textContent()).includes('Incomplete blocks are kept'));
+   const help=page.locator('.selection-block-options .meal-warning-help');await help.click();
+   assert.ok(await page.locator('#inlineHelpDialog').isVisible());assert.match(await page.locator('#inlineHelpBody').textContent(),/Leave both unchecked/);
+   await page.locator('#inlineHelpDialog button').click();await help.focus();await help.press('Enter');assert.ok(await page.locator('#inlineHelpDialog').isVisible());
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Filter exclusion popup shows filenames on hover and focus',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Data Selection');
+   await page.evaluate(()=>{const f=selectedFiles()[0];Object.assign(slice,{mode:'Time',timeEdge:'First',trialEdge:null,timeN:100000,timeMin:100000,syncMode:'None',requireFull:false});slicer()});
+   const trigger=page.locator('#shortCount .filter-exclusion-trigger').filter({hasText:'less usable data'});await trigger.hover();
+   const popup=trigger.locator('.filter-exclusion-popup');assert.ok(await popup.isVisible());const filename=await page.evaluate(()=>selectedFiles()[0].name);assert.ok((await popup.textContent()).includes(filename));
+   await trigger.focus();assert.ok(await popup.isVisible());assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Hover readout and click-to-open recording inspector',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
+   await tab(page,'Analysis');
+   await page.waitForFunction(()=>document.getElementById('choiceHistory')?.data?.some(t=>t.fill==='tonexty'));
+   const ribbons=await page.evaluate(()=>{const data=document.getElementById('choiceHistory').data;return data.filter(t=>t.showlegend===true).every(t=>{const group=data.filter(a=>a.legendgroup===t.legendgroup),lo=group[0],hi=group[1];return group.length===3&&hi.fill==='tonexty'&&!t.error_y&&t.y.every((m,i)=>lo.y[i]===null||lo.y[i]<=m&&m<=hi.y[i])})});
+   assert.ok(ribbons,'Rewarded choice plot must display confidence ribbons instead of whiskers');
+   await page.waitForFunction(()=>{const p=document.getElementById('preRevAccuracy');return p?._fedQuietHover&&p?._fedInspectHandler&&p.data?.some(t=>t.customdata?.some(v=>v?.fedRecording))});
+   const result=await page.evaluate(()=>{
+    const p=document.getElementById('preRevAccuracy'),trace=p.data.find(t=>t.customdata?.some(v=>v?.fedRecording)),i=trace.customdata.findIndex(v=>v?.fedRecording),point={data:trace,customdata:trace.customdata[i],y:trace.y[i],x:trace.x[i]},f=files.find(f=>f.name===point.customdata.fedRecording);
+    const dialog=document.getElementById('recordingInspector'),id=String(f.meta.Mouse_ID||f.meta.id||f.name.split(/[\\/]/).pop().replace(/\.csv$/i,''));
+    p.emit('plotly_hover',{points:[point]});
+    const hover=p._fedHoverNote.textContent,closed=!dialog.open,above=p._fedHoverNote.parentElement===p&&p._fedHoverNote.classList.contains('fed-hover-inplot')&&parseFloat(p._fedHoverNote.style.top)<p._fullLayout._size.t;
+    p.emit('plotly_unhover',{});const cleared=p._fedHoverNote.textContent==='';
+    p.emit('plotly_click',{points:[point]});
+    return {hover,expected:id+' · '+Number(point.y.toPrecision(4)).toString(),closed,above,cleared,opened:dialog.open};
+   });
+   assert.equal(result.hover,result.expected);assert.ok(result.closed&&result.above&&result.cleared&&result.opened);
+   await page.waitForSelector('#recordingInspectorPlot .js-plotly-plot');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Touch exploration retains readout without opening inspector',async()=>{
+  const {page,context,errors}=await fresh(390,844);
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Analysis');
+   await page.waitForFunction(()=>document.getElementById('preRevAccuracy')?.classList.contains('fed-touch-explore'));
+   const result=await page.evaluate(()=>{
+    const p=document.getElementById('preRevAccuracy'),target=p.querySelector('.draglayer .nsewdrag'),rect=p.getBoundingClientRect(),layout=p._fullLayout,coords=[];
+    for(const [i,tr] of p._fullData.entries())for(const c of p.calcdata[i]||[]){const j=c.i??c.index;if(!tr.customdata?.[j]?.fedRecording)continue;const xa=layout.xaxis,ya=layout.yaxis,x=rect.left+xa._offset+xa.c2p(c.x),y=rect.top+ya._offset+ya.c2p(c.y);if(Number.isFinite(x)&&Number.isFinite(y)&&touchObservation(p,x,y,2))coords.push({x,y});}
+    const first=coords[0],second=coords.find(c=>Math.hypot(c.x-first.x,c.y-first.y)>12);
+    if(!target||!first||!second)throw Error('No separated touch targets');
+    const send=(type,c)=>{const e=new Event(type,{bubbles:true,cancelable:true}),touch={identifier:1,clientX:c.x,clientY:c.y};Object.defineProperties(e,{changedTouches:{value:[touch]},touches:{value:type==='touchend'?[]:[touch]}});target.dispatchEvent(e)};
+    const dialog=document.getElementById('recordingInspector');
+    send('touchstart',first);send('touchmove',second);send('touchend',second);
+    const note=p._fedHoverNote.textContent,closed=!dialog.open;p.emit('plotly_unhover',{});const retained=p._fedHoverNote.textContent===note;
+    send('touchstart',first);send('touchend',first);
+    return {note,closed,retained,opened:dialog.open};
+   });
+   assert.ok(result.note&&result.closed&&result.retained&&result.opened);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('BEAM dated source files match a single undated key row',async()=>{
+  const {page,context}=await fresh();
+  try{
+   const result=await page.evaluate(()=>{
+    const mk=(name)=>({name,sessionType:'BEAM',meta:{Mouse_ID:''}});
+    const a=mk('BEAM_data.zip/C131_M1_BEAM001_2026101900.csv'),b=mk('BEAM_data.zip/C131_M1_BEAM001_2026102000.csv'),c=mk('BEAM_data.zip/C138_F2_BEAM001_2026102400.csv');
+    const entries=[{filename:'C131_M1_BEAM001.csv',Mouse_ID:'10'},{filename:'C138_F2_BEAM001.csv',Mouse_ID:'4'}],recordings=[a,b,c];
+    return {ids:recordings.map(f=>keyMatches(f,entries,recordings)?.map(k=>k.Mouse_ID)),ambiguous:keyMatches(a,[...entries,{...entries[0],Mouse_ID:'99'}],recordings)?.length,fed:keyMatches({...a,sessionType:'Bandit'},entries,recordings)?.length};
+   });
+   assert.deepEqual(result.ids,[['10'],['10'],['4']]);assert.equal(result.ambiguous,2);assert.equal(result.fed,0);
+  }finally{await context.close()}
+ });
+ await check('BEAM defaults to clock alignment',async()=>{
+  const {page,context}=await fresh();
+  try{assert.equal(await page.evaluate(()=>defaultSynchronization([{sessionType:'BEAM',rows:[],meta:{}}])),'ClockTime')}finally{await context.close()}
+ });
+ await check('BEAM sampling gaps are not counted as observed time',async()=>{
+  const {page,context}=await fresh();
+  try{const c=await page.evaluate(()=>beamCoverage([0,1,2,10,11].map(h=>({t:h*3600000,activity:.2}))));assert.equal(c.elapsed,11);assert.equal(c.observed,4);assert.equal(c.missing,7);assert.equal(c.gaps,1)}finally{await context.close()}
+ });
+ await check('BEAM weighting and coverage thresholds',async()=>{
+  const {page,context}=await fresh();try{
+   const x=await page.evaluate(()=>({mean:beamWeightedMean([0,1,2,10,11].map((h,i)=>({t:h*3600000,activity:[0,0,0,1,1][i]})),'activity'),phase8:beamPhaseMean(new Map(Array.from({length:8},(_,i)=>[i,10])),0,12),phase9:beamPhaseMean(new Map(Array.from({length:9},(_,i)=>[i,10])),0,12),short:beamCosFit(Array.from({length:17},(_,i)=>i)),long:!!beamCosFit(Array.from({length:18},(_,i)=>Math.cos(i*Math.PI/12)))}));
+   assert.ok(Math.abs(x.mean-.375)<1e-9);assert.equal(x.phase8,NaN);assert.equal(x.phase9,10);assert.equal(x.short,null);assert.equal(x.long,true);
+  }finally{await context.close()}
+ });
+ await check('Mobile page widths',async()=>{
+  for(const width of [360,390,430]){const {page,context}=await fresh(width,844);try{
+   const checkWidth=async()=>{const w=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));assert.ok(w.scroll<=w.client+2,JSON.stringify(w))};
+   await checkWidth();await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Data Selection');await checkWidth();await tab(page,'Analysis');await checkWidth();
+  }finally{await context.close()}}
+ });
+ await check('Meal initiation Beta conditional probability and censoring',async()=>{
+  const {page,context}=await fresh();
+  try{
+   const x=await page.evaluate(()=>mealInitiationHazard([{duration:5,event:true},{duration:7,event:false},{duration:15,event:true},{duration:20,event:false},{duration:25,event:true}],[0,10,20,30],1));
+   assert.ok(Math.abs(x[0].probability-20)<1e-9);assert.ok(Math.abs(x[1].probability-100/3)<1e-9);assert.equal(x[2].probability,100);
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
+   await page.locator('#betaTesting').click();await tab(page,'Meal Initiation');assert.ok(await page.locator('#initCoverage').isVisible());assert.equal(await page.locator('#initGap').count(),0);
+   for(const id of ['initOverall','initRMST'])assert.equal(await page.locator('#body .bandit-overview #'+id).count(),1);
+   for(const id of ['initEarly','initMealFree','initSize'])assert.equal(await page.locator('#body .bandit-metrics #'+id).count(),1);
+   const agreement=await page.evaluate(()=>{const fs=analyzed(),cohort=mealInitiationCohort(fs),other=correlationMetricRows(fs);return cohort.edges.at(-1)===90&&cohort.records.every(o=>Object.keys(correlationExtraLabels).filter(k=>k.startsWith('Meal_init_')).every(k=>Object.is(o.v[k],other.find(r=>r.f===o.f).v[k])))});assert.ok(agreement);
+   const checks=await page.evaluate(()=>{const all=(duration,event)=>Array.from({length:10},()=>({duration,event,size:3}));const a=mealInitiationMetrics(all(130,false)),b=mealInitiationMetrics(all(12,true)),c=mealInitiationMetrics(all(20,false));return [a.Meal_init_early_pct,a.Meal_init_rmst_90_min,a.Meal_init_meal_free_60_pct,b.Meal_init_rmst_90_min,b.Meal_init_meal_free_60_pct,Number.isNaN(c.Meal_init_rmst_90_min),Number.isNaN(mealInitiationSurvival(all(130,false).slice(0,4),90).rmst)]});assert.deepEqual(checks,[0,89,100,11,0,true,true]);
+  }finally{await context.close()}
+ });
+ await check('Mobile recording inspector',async()=>{
+  const {page,context,errors}=await fresh(390,844);
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
+   await page.evaluate(()=>inspectRecordingPoint(files[0].name));
+   assert.ok(await page.locator('#recordingInspector').isVisible());
+   await page.waitForSelector('#recordingInspectorPlot .js-plotly-plot');
+   const bounds=await page.locator('#recordingInspector').boundingBox();assert.ok(bounds.width<=390);
+   await page.screenshot({path:'test-results/mobile-inspector.png'});
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+}finally{
+ await browser.close();
+ await writeFile('test-results/browser-summary.json',JSON.stringify(results,null,2));
+}
+if(failures.length)process.exitCode=1;

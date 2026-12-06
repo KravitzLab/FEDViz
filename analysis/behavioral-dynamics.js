@@ -33,143 +33,22 @@ function dynamicsGroups(records){
  }return groups;
 }
 function dynamicsScalar(id,records,key,label,extra={}){
+ $(id).dataset.helpMetric=key;
  const gs=dynamicsGroups(records),data=[],ticks=[],names=[];
  for(const [i,o] of gs.entries()){const a=o.a.filter(r=>finite(r.v[key]));if(!a.length)continue;ticks.push(i);names.push(esc(o.name)+'<br>n='+a.length);
   data.push({type:'bar',x:[i],y:[mean(a.map(r=>r.v[key]))],marker:{color:color(o.g)},opacity:.4,showlegend:false});
-  data.push({type:'scatter',mode:'markers',x:a.map((_,j)=>i+((j*.61803399)%1-.5)*.25),y:a.map(r=>r.v[key]),text:a.map(r=>esc(r.f.name)),marker:{color:color(o.g),size:8,opacity:.75},showlegend:false,hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
+  data.push({type:'scatter',mode:'markers',x:a.map((_,j)=>i+((j*.61803399)%1-.5)*.25),y:a.map(r=>r.v[key]),text:a.map(r=>esc(r.f.name)),customdata:a.map(r=>({fedRecording:r.f.name})),marker:{color:color(o.g),size:8,opacity:.75},showlegend:false,hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
  }
  const test=recordingGroupTest(records.map(r=>({y:r.v[key],f:[group(r.f,gx),group(r.f,gh)]})));plot(id,data,'',label,{height:300,margin:{l:65,r:15,t:test?48:20,b:65},xaxis:{tickmode:'array',tickvals:ticks,ticktext:names,showgrid:false,automargin:true},...extra,annotations:barTestAnnotations(test,false)});
 }
 function dynamicsCurve(id,records,x,get,labelX,labelY,extra={}){
- const {shadedCI=false,...layout}=extra,traces=[];
+ const {shadedCI=false,observedDash,...layout}=extra,traces=[];
  for(const [i,o] of dynamicsGroups(records).entries()){
   const samples=x.map((v,j)=>o.a.map(r=>get(r,v,j)).filter(finite)),n=samples.map(a=>a.length);
   if(!n.some(Boolean))continue;
   if(shadedCI){const ci=samples.map(a=>a.length>1?jStat.studentt.inv(.975,a.length-1)*dynamicsSD(a)/Math.sqrt(a.length):NaN),rgb=color(o.g).match(/^#([0-9a-f]{6})$/i),fill=rgb?'rgba('+[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16)).join(',')+',0.18)':'rgba(128,128,128,.18)';for(const sign of [-1,1])traces.push({type:'scatter',mode:'lines',x,y:samples.map((a,i)=>finite(ci[i])?mean(a)+sign*ci[i]:null),line:{width:0},showlegend:false,hoverinfo:'skip',connectgaps:false,...(sign===1?{fill:'tonexty',fillcolor:fill}:{})})}
-  traces.push({type:'scatter',mode:'lines+markers',x,y:samples.map(a=>a.length?mean(a):null),customdata:n,name:o.name+' (n≤'+Math.max(...n)+')',line:{color:color(o.g),dash:['solid','dash','dot','dashdot'][gh?uniqueGroups(records.map(r=>r.f),gh).indexOf(o.h)%4:0]},marker:{size:4},connectgaps:false,error_y:{type:'data',array:samples.map(a=>a.length>1?dynamicsSD(a)/Math.sqrt(a.length):null),visible:!shadedCI},hovertemplate:'%{x}<br>%{y:.3g}<br>n=%{customdata}<extra>%{fullData.name}</extra>'});
+  traces.push({type:'scatter',mode:'lines+markers',x,y:samples.map(a=>a.length?mean(a):null),customdata:n,name:o.name+' (n≤'+Math.max(...n)+')',line:{color:color(o.g),dash:observedDash||['solid','dash','dot','dashdot'][gh?uniqueGroups(records.map(r=>r.f),gh).indexOf(o.h)%4:0],...(observedDash?{width:2}: {})},marker:{size:4},connectgaps:false,error_y:{type:'data',array:samples.map(a=>a.length>1?dynamicsSD(a)/Math.sqrt(a.length):null),visible:!shadedCI},hovertemplate:'%{x}<br>%{y:.3g}<br>n=%{customdata}<extra>%{fullData.name}</extra>'});
  }
  plot(id,traces,labelX,labelY,{height:330,margin:{l:65,r:20,t:40,b:65},legend:{orientation:'h',x:.5,xanchor:'center',y:1.04,yanchor:'bottom'},...layout});
 }
 const dynamicsGrid=(ids)=>'<div class="dashboard-grid">'+ids.map(id=>'<div class="mini-card">'+plotDiv(id)+'</div>').join('')+'</div>';
-let dynamicsWindow=30,dynamicsCriterion=80,dynamicsPeakWindow=5;
-// Same pre-reversal accuracy definition as PeakAccuracy: ten choices before the forced final choice.
-function rollingPreReversalAccuracy(rows,window=dynamicsPeakWindow){
- const values=rev(rows,11).map(v=>mean(v.slice(0,10))),rolling=[];let sum=0;
- for(let i=0;i<values.length;i++){sum+=values[i];if(i>=window)sum-=values[i-window];rolling.push(i+1>=window?sum/window:null)}
- return {values,rolling};
-}
-let learningBinTrials=100;
-function learningProgress(values,bin=learningBinTrials){
- const bins=Array.from({length:Math.floor(values.length/bin)},(_,i)=>mean(values.slice(i*bin,(i+1)*bin)));
- const n=bins.length,mid=(n-1)/2,den=n*(n*n-1)/12;
- return {values:bins,index:n>=2?100*bins.reduce((s,v,i)=>s+(i-mid)*v,0)/den:NaN};
-}
-function learningRecord(f){
- const validChoices=trials(f.rows).filter(r=>finite(r.t)&&['Left','Right'].includes(r.rich)&&['Left','Right'].includes(r.e)&&!r.probConflict).map(r=>+(r.e===r.rich));
- const progress=learningProgress(validChoices);
- return {progress,v:{Learning_index_pp_per_100_trials:progress.index*100/learningBinTrials,Learning_bin_trials:learningBinTrials,Learning_progress_bins:progress.values.length,Learning_progress_early_accuracy:progress.values[0]??NaN,Learning_progress_late_accuracy:progress.values.at(-1)??NaN,Learning_valid_trials:validChoices.length}};
-}
-function learningCohort(records){
- const groups=dynamicsGroups(records),max=Math.max(0,...records.map(r=>r.progress.values.length));let cutoff=0;
- for(let n=2;n<=max;n++){if(!groups.length||!groups.every(g=>g.a.filter(r=>r.progress.values.length>=n).length>=Math.max(2,Math.ceil(g.a.length*.5))))break;cutoff=n}
- for(const r of records){const a=r.progress.values,n=cutoff,eligible=n>=2&&a.length>=n,mid=(n-1)/2,den=n*(n*n-1)/12;r.v.Learning_index_pp_per_100_trials=eligible?10000/learningBinTrials*a.slice(0,n).reduce((s,v,i)=>s+(i-mid)*v,0)/den:NaN;r.v.Learning_progress_bins=eligible?n:0;r.v.Learning_progress_early_accuracy=eligible?a[0]:NaN;r.v.Learning_progress_late_accuracy=eligible?a[n-1]:NaN;r.v.Learning_common_trials=n*learningBinTrials;}
- return {cutoff,included:records.filter(r=>finite(r.v.Learning_index_pp_per_100_trials))};
-}
-function learningView(fs){
- fs=fs.filter(isBandit);
- const records=fs.map(f=>({f,...learningRecord(f)}));
- $('summary').textContent=fs.length+' bandit recordings';
- $('body').innerHTML='<h2>Learning</h2><div class="meal-controls">'+rangeControl('learnBinTrials','Bin size (trials):',25,300,learningBinTrials,25)+'</div>'+dynamicsGrid(['learnRolling','learnIndex'])+'<div id="learnCoverage" class="stats-compact-note"></div><details><summary>Methods</summary><p>Learning curve: consecutive complete bins of the selected number of choices; incomplete final bins are omitted. Learning Index = linear slope across the common window (percentage points per 100 choices), requiring at least two bins. The common window is the longest complete-bin window retaining at least half and at least two recordings in every group. Only recordings completing that window contribute to either graph; dotted lines show the mean individual linear fits. Sample size is constant across bins. Positive values indicate improvement. This measures improvement across the task, including reversals, not initial acquisition alone. Accuracy is choice of the higher-probability port, not reward receipt. Unknown or conflicting target labels are skipped. Means ± 95% t confidence intervals across recordings, no extrapolation.</p></details>';
- for(const [id,set] of [['learnBinTrials',v=>learningBinTrials=v]]){$(id).oninput=e=>$(id+'Value').textContent=e.target.value;$(id).onchange=e=>{set(+e.target.value);savePreferences();dashboard()}}
- const chance={type:'line',xref:'paper',x0:0,x1:1,y0:.5,y1:.5,line:{color:'#999',dash:'dash'}};
- const {cutoff,included}=learningCohort(records),bin=learningBinTrials,labels=Array.from({length:cutoff},(_,i)=>(i+1)*bin);
- const bounds=[.5];for(const g of dynamicsGroups(included))for(let j=0;j<labels.length;j++){const a=g.a.map(r=>r.progress.values[j]).filter(finite);if(!a.length)continue;const m=mean(a),ci=a.length>1?jStat.studentt.inv(.975,a.length-1)*dynamicsSD(a)/Math.sqrt(a.length):0;bounds.push(m-ci,m+ci)}
- const fits=dynamicsGroups(included).map(g=>{const slope=mean(g.a.map(r=>r.v.Learning_index_pp_per_100_trials))/10000,center=(cutoff+1)*bin/2,y=mean(g.a.map(r=>mean(r.progress.values.slice(0,cutoff))));const y0=y+slope*(bin-center),y1=y+slope*(cutoff*bin-center);bounds.push(y0,y1);return {type:'line',xref:'x',yref:'y',x0:bin,x1:cutoff*bin,y0,y1,line:{color:color(g.g),dash:'dot',width:2},opacity:.8}});
- const lo=Math.min(...bounds),hi=Math.max(...bounds),pad=Math.max(.005,(hi-lo)*.035),learningRange=[Math.max(0,lo-pad),Math.min(1,hi+pad)];
- dynamicsCurve('learnRolling',included,labels,(r,k,j)=>r.progress.values[j],'Trials','Accuracy',{shadedCI:true,xaxis:{title:'Trials',type:'linear',tickmode:'auto',nticks:6},yaxis:{title:'Accuracy',range:learningRange},shapes:[chance,...fits]});
- dynamicsScalar('learnIndex',included,'Learning_index_pp_per_100_trials','Learning Index<br><span style="font-size:10px">Percentage points / 100 trials</span>',{shapes:[{...chance,y0:0,y1:0}]});
- $('learnCoverage').textContent=(cutoff?'Common window: '+cutoff*bin+' trials · ':'No common window with sufficient data · ')+included.length+' of '+records.length+' recordings. '+dynamicsGroups(records).map(g=>g.name+': '+g.a.filter(r=>finite(r.v.Learning_index_pp_per_100_trials)).length+'/'+g.a.length).join(' · ');
-
-}
-function saveLearningMetrics(fs){const records=fs.filter(isBandit).map(f=>({f,...learningRecord(f)}));learningCohort(records);save('FEDViz_learning',records.map(r=>({...summary(r.f),...r.v})))}
-// Within-recording OLS: subsequent interval (min) versus meal size (pellets).
-let satietyMode='absolute';
-function mealSatietyFit(pairs,meals=[],mode=satietyMode){
- const m=Math.max(2,mealMinimum),valid=pairs.filter(p=>finite(p.gap)&&p.gap>0&&finite(p.size)),avg=mean(meals.map(a=>a.length)),typical=median(valid.map(p=>p.gap)),normalized=mode==='normalized';
- const bins=[[],[],[]];
- for(const p of valid){if(normalized){if(!(avg>0&&typical>0))continue;const ratio=p.size/avg;bins[ratio<.85?0:ratio<=1.15?1:2].push(100*p.gap/typical)}else bins[p.size===m?0:p.size===m+1?1:2].push(p.gap)}
- const counts=bins.map(a=>a.length),values=bins.map(a=>a.length>=3?median(a):NaN);
- // Equal spacing of ordered categories: OLS slope is (large-small)/2.
- // Require all three bins for normalized curves and index; never split tied sizes.
- const index=values.every(finite)?(values.at(-1)-values[0])/2:NaN;
- return {values,counts,index,avg,typical};
-}
-function microstructureRecord(f){
- const seg=dynamicsSegments(f.rows),meals=[],pairs=[],within=[],satiationMeals=[];if(secondsOK(f))for(const rows of seg){
-  const data=mealData({...f,rows}),runs=data.meals||[];meals.push(...runs);
-  // Require observation of both meal boundaries within the same valid segment.
-  for(const a of runs)if(a[0]-rows[0].t>=mealGap*1000&&rows.at(-1).t-a.at(-1)>=mealGap*1000)satiationMeals.push(a.length);
-  for(const a of runs)for(let j=1;j<a.length;j++){const dt=(a[j]-a[j-1])/1000;if(dt>0)within.push({position:j,dt})}
-  // Interior meals are less vulnerable to observation-window censoring.
-  for(let i=1;i<runs.length-1;i++){const a=runs[i],next=runs[i+1],gap=(next[0]-a.at(-1))/60000;if(gap>0)pairs.push({size:a.length,gap})}
- }
- const rates=meals.filter(a=>a.length>=2&&a.at(-1)>a[0]).map(a=>60*(a.length-1)/((a.at(-1)-a[0])/1000));
- const satiety=mealSatietyFit(pairs,meals),absolute=mealSatietyFit(pairs,meals,'absolute'),normalized=mealSatietyFit(pairs,meals,'normalized');
- return {f,meals,pairs,within,satiationMeals,satiety,v:{Meal_termination_at_minimum_pct:mealSatiationSummary({satiationMeals}),Meal_satiety_index_min_per_bin:absolute.index,Meal_satiety_small_interval_min:absolute.values[0],Meal_satiety_medium_interval_min:absolute.values[1],Meal_satiety_large_interval_min:absolute.values[2],Meal_satiety_small_n:absolute.counts[0],Meal_satiety_medium_n:absolute.counts[1],Meal_satiety_large_n:absolute.counts[2],Meal_satiety_normalized_index_pct_per_bin:normalized.index,Meal_satiety_normalized_small_pct:normalized.values[0],Meal_satiety_normalized_medium_pct:normalized.values[1],Meal_satiety_normalized_large_pct:normalized.values[2],Meal_satiety_normalized_small_n:normalized.counts[0],Meal_satiety_normalized_medium_n:normalized.counts[1],Meal_satiety_normalized_large_n:normalized.counts[2],Meal_mean_size_microstructure:mean(meals.map(a=>a.length)),Meal_size_CV:dynamicsCV(meals.map(a=>a.length)),Meal_within_rate_per_min:mean(rates),Meal_intermeal_interval_min:mean(pairs.map(p=>p.gap)),Meal_satiety_ratio_min_per_pellet:mean(pairs.map(p=>p.gap/p.size)),Meal_microstructure_meals:meals.length,Meal_intermeal_pairs:pairs.length}};
-}
-function mealSatiationSummary(r){const n=r.satiationMeals.length;return n>=5?100*r.satiationMeals.filter(k=>k===Math.max(2,mealMinimum)).length/n:NaN}
-function mealMicrostructure(fs){
- const records=fs.filter(secondsOK).map(microstructureRecord),container=document.createElement('section');container.id='mealMicrostructure';
- container.innerHTML='<h2>Meal microstructure</h2>'+dynamicsGrid(['mealSizeDist','mealWithinCurve'])+'<div class="actions" id="satietyControls"></div>'+dynamicsGrid(['mealSatietyScatter','mealSatietySlope'])+'<details><summary>Methods</summary><p>Uses the selected meal interval and minimum size. Microstructure excludes intervals across startup, concatenation, backward timestamps and gaps >8 h. Size distribution weights each recording equally and shows mean ± 95% t confidence intervals. Mean meal size is the average pellet count across qualifying meals within each recording. First and last meals in each segment are not index meals; the final meal may serve as the next onset. Absolute: minimum-sized, minimum + 1, and minimum + 2 or more pellets; index = slope of median subsequent intervals (min/bin). Normalized: meal size divided by the recording mean; small &lt;85%, medium 85–115%, large &gt;115%. Subsequent intervals are expressed as % of the recording median eligible interval. Index = slope across the three equally spaced ordered categories (percentage points/bin). All bins require ≥3 eligible pairs; tied sizes remain together. Both plots use the same eligible recordings. Curves show group means ± 95% t confidence intervals. Medians reduce the influence of unusually long gaps; no recordings are excluded based on the index value. This exploratory association is not a direct measure of physiological satiety and may reflect time of day, activity or grazing. </p></details>';
- $('body').append(container);
- const maxSize=Math.max(0,...records.map(r=>r.meals.reduce((m,a)=>Math.max(m,a.length),0))),cap=Math.min(maxSize,50),minimum=Math.max(2,mealMinimum),x=Array.from({length:Math.max(0,cap-minimum+1)},(_,i)=>i+minimum);
- const meanMarkers=dynamicsGroups(records).map((g,i)=>{const values=g.a.map(r=>r.v.Meal_mean_size_microstructure).filter(finite);return {g,i,m:mean(values)}}).filter(o=>finite(o.m));
- const meanShapes=meanMarkers.map(({g,m})=>({type:'line',xref:'x',yref:'paper',x0:Math.min(50,m),x1:Math.min(50,m),y0:0,y1:.88,line:{color:color(g.g),width:1.2,dash:'dot'},opacity:.55}));
- const meanNotes=meanMarkers.map(({g,i,m})=>({xref:'paper',yref:'paper',x:.98,y:.93-i*.055,xanchor:'right',yanchor:'top',showarrow:false,text:esc(g.name)+': mean '+m.toFixed(2)+' pellets',font:{size:11,color:color(g.g)},opacity:.8}));
- dynamicsCurve('mealSizeDist',records,x,(r,k)=>r.meals.length?100*r.meals.filter(a=>k===50?a.length>=50:a.length===k).length/r.meals.length:NaN,cap===50?'Meal size (pellets; 50 = ≥50)':'Meal size (pellets)','Meals (%)',{shadedCI:true,xaxis:{title:cap===50?'Meal size (pellets; 50 = ≥50)':'Meal size (pellets)',type:'log',range:[Math.log10(minimum-.15),Math.log10(Math.max(minimum+.5,cap+.5))],tickmode:'array',tickvals:[...new Set([minimum,3,4,5,6,8,10,15,20,30,40,50])].filter(k=>k>=minimum&&k<=Math.max(minimum,cap)).sort((a,b)=>a-b),showgrid:false},yaxis:{title:'Meals (%)',rangemode:'tozero',showgrid:false},shapes:meanShapes,annotations:meanNotes});
- dynamicsScalar('mealWithinCurve',records,'Meal_mean_size_microstructure','Mean meal size (pellets)',{yaxis:{title:'Mean meal size (pellets)',rangemode:'tozero',showgrid:false}});
- const normalized=satietyMode==='normalized',labels=normalized?['Small<br>(&lt;85%)','Medium<br>(85–115%)','Large<br>(&gt;115%)']:['Small<br>('+minimum+' pellets)','Medium<br>('+(minimum+1)+' pellets)','Large<br>(≥'+(minimum+2)+' pellets)'],satietyRecords=records.filter(r=>finite(r.satiety.index)),intervalLabel=normalized?'Median interval (%)':'Median subsequent interval (min)',indexLabel='Satiety Index';
- const controls=$('satietyControls');controls.innerHTML='<label>Satiety analysis <select id="satietyMode"><option value="absolute">Absolute</option><option value="normalized">Relative</option></select></label>';$('satietyMode').value=satietyMode;$('satietyMode').onchange=e=>{satietyMode=e.target.value;savePreferences();dashboard()};
- dynamicsCurve('mealSatietyScatter',satietyRecords,labels,(r,k,j)=>r.satiety.values[j],normalized?'Relative meal size (% of mean)':'Meal size (pellets)',intervalLabel,{shadedCI:true,xaxis:{title:normalized?'Relative meal size (% of mean)':'Meal size (pellets)',type:'category',categoryorder:'array',categoryarray:labels},yaxis:{title:intervalLabel,rangemode:'tozero'}});
- dynamicsScalar('mealSatietySlope',satietyRecords,normalized?'Meal_satiety_normalized_index_pct_per_bin':'Meal_satiety_index_min_per_bin',indexLabel,{shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:0,y1:0,line:{color:'#999',dash:'dash',width:1}}]});
- const coverage=document.createElement('p');coverage.style.cssText='font-size:11px;color:var(--mute);margin:4px 0';coverage.textContent=satietyRecords.length+' of '+records.length+' recordings eligible (≥3 meals per bin). '+dynamicsGroups(records).map(g=>g.name+': '+g.a.filter(r=>finite(r.satiety.index)).length+'/'+g.a.length).join(' · ');$('mealSatietySlope').after(coverage);
-
-}
-function mealAnalysisWithMicrostructure(fs){mealAnalysis(fs);mealMicrostructure(fs);for(const id of ['mealGap','mealMinimum']){const el=$(id);el.onchange=e=>{const v=+e.target.value;if(!finite(v)||v<=0)return;if(id==='mealGap')mealGap=Math.round(v*60);else mealMinimum=Math.round(v);dashboard()}}}
-
-
-
- // Beta: chosen-action Rescorla-Wagner, chronological validation.
- const rlBetaCache=new WeakMap(),rlBetaPredictions=new WeakMap();
- function rlBetaFit(rows){
-  if(rlBetaCache.has(rows))return rlBetaCache.get(rows);
-  const a=trials(rows).filter(r=>finite(r.t)&&['Left','Right'].includes(r.e)),data=a.map((r,i)=>({right:+(r.e==='Right'),reward:+r.reward,reset:!i||r.concat!==a[i-1].concat||r.t-a[i-1].t>dynamicsGap||r.t<a[i-1].t})),cut=Math.floor(data.length*.7);
-  const balanced=d=>[0,1].every(k=>d.filter(r=>r.right===k).length>=10&&d.filter(r=>r.reward===k).length>=10);
-  if(cut<140||data.length-cut<60||!balanced(data.slice(0,cut))||!balanced(data.slice(cut))){rlBetaCache.set(rows,null);return null}
-  const lo=[.001,0,0,-6],hi=[.999,20,.3,6],clamp=(v,i)=>Math.max(lo[i],Math.min(hi[i],v));
-  function evaluate(p,end,start=0,predictions=null){let l=.5,r=.5,loss=0;const [alpha,beta,lapse,bias]=p;
-   for(let i=0;i<end;i++){const t=data[i];if(t.reset)l=r=.5;const q=Math.max(1e-12,Math.min(1-1e-12,lapse*.5+(1-lapse)/(1+Math.exp(-(beta*(r-l)+bias)))));if(i>=start){loss-=Math.log(t.right?q:1-q);if(predictions)predictions.push({trial:i+1,observed:t.right,predicted:q})}if(t.right)r+=alpha*(t.reward-r);else l+=alpha*(t.reward-l)}
-   return loss/Math.max(1,end-start);
-  }
-  function optimize(end,seeds){let best=null;for(const seed of seeds){let p=seed.slice(),score=evaluate(p,end),step=[.2,3,.06,1];for(let it=0;it<70;it++){let improved=false;for(let j=0;j<4;j++){let next=p,ns=score;for(const sign of [-1,1]){const q=p.slice();q[j]=clamp(p[j]+sign*step[j],j);if(q[j]===p[j])continue;const s=evaluate(q,end);if(s<ns-1e-9){next=q;ns=s}}if(ns<score){p=next;score=ns;improved=true}}if(!improved)step=step.map(x=>x*.5);if(Math.max(...step)<.001)break}if(!best||score<best.score)best={p,score}}return best}
-  const seeds=[[.1,2,.02,0],[.5,5,.1,0],[.9,10,.02,0],[.25,12,.2,0]],fit=optimize(cut,seeds),full=optimize(data.length,[fit.p,...seeds.slice(0,3)]),[alpha,beta,lapse,bias]=full.p;
-  const base=Math.max(.001,Math.min(.999,mean(data.slice(0,cut).map(r=>r.right)))),test=data.slice(cut),baseline=-mean(test.map(r=>Math.log(r.right?base:1-base))),predictions=[],loss=evaluate(fit.p,data.length,cut,predictions);
-  rlBetaPredictions.set(rows,predictions);
-  const v={RL_alpha:alpha,RL_beta:beta,RL_lapse:lapse,RL_bias:bias,RL_test_logloss:loss,RL_test_gain:baseline-loss,RL_test_accuracy:mean(predictions.map(t=>t.predicted===.5?.5:+((t.predicted>.5)===Boolean(t.observed)))),RL_test_auc:historyAUC(predictions.map(t=>t.observed),predictions.map(t=>t.predicted)),RL_test_pseudo_R2:baseline>0?1-loss/baseline:NaN,RL_train_trials:cut,RL_test_trials:test.length,RL_boundary_fit:+full.p.some((q,i)=>Math.abs(q-lo[i])<.002*(hi[i]-lo[i])||Math.abs(q-hi[i])<.002*(hi[i]-lo[i]))};rlBetaCache.set(rows,v);return v;
- }
- function rlBetaView(fs){
-  fs=fs.filter(isBandit);const records=fs.map(f=>({f,v:rlBetaFit(f.rows)})).filter(r=>r.v),quality=[['RL_test_pseudo_R2','Held-out pseudo-R²'],['RL_test_auc','Held-out ROC AUC'],['RL_test_logloss','Held-out log loss'],['RL_test_gain','Held-out gain vs side bias']],metrics=[['RL_alpha','Learning rate (α)'],['RL_beta','Inverse temperature (β)'],['RL_lapse','Lapse rate'],['RL_bias','Right-port bias (log odds)']];
-  $('summary').textContent=records.length+' of '+fs.length+' recordings fitted';
-  const beats=records.filter(r=>r.v.RL_test_gain>0),discriminates=records.filter(r=>r.v.RL_test_gain>0&&r.v.RL_test_auc>=.6),usable=discriminates.filter(r=>!r.v.RL_boundary_fit),boundary=records.filter(r=>r.v.RL_boundary_fit);
-  const fitGroups=dynamicsGroups(fs.map(f=>({f,v:rlBetaFit(f.rows)}))),passes=r=>!!r.v&&r.v.RL_test_gain>0&&r.v.RL_test_auc>=.6&&!r.v.RL_boundary_fit;
-  const showParameters=fitGroups.length>0&&fitGroups.every(g=>g.a.filter(passes).length/g.a.length>.8);
-  const fitSummary='<div class="rl-fit-review"><p><strong>Model screening:</strong> '+usable.length+'/'+fs.length+' passed · '+fitGroups.map(g=>esc(g.name)+': '+g.a.filter(passes).length+'/'+g.a.length).join(' · ')+'. Requires >80% passing in every group.</p><p class="stats-compact-note">Recommended ≥1,000 trials; minimum 200. Pass: positive held-out gain, AUC ≥0.60, no boundary fit. Parameter recovery unvalidated.</p></div>';
-  const gateNote=showParameters?'':'<p class="circadian-duration-warning" role="alert"><strong>Warning:</strong> Only '+fitGroups.map(g=>g.a.filter(passes).length+'/'+g.a.length+' '+esc(g.name)).join(' and ')+' files passed model fitting.<br>Reinforcement learning analyses will only be performed if &gt;80% of the files pass fitting.<br>Recommend at least 1000 trials for fitting.</p>';
-  if(!showParameters){$('summary').textContent='';$('body').innerHTML='<h2>Reinforcement learning · Beta</h2>'+gateNote;return}
-  $('body').innerHTML='<h2>Reinforcement learning · Beta</h2>'+fitSummary+gateNote+'<h2>Model performance</h2>'+dynamicsGrid(quality.map(([k])=>k))+'<h2>Observed vs predicted choices</h2><div class="actions"><label>Recording <select id="rlRecording"></select></label></div>'+dynamicsGrid(['rlPredictionCurve'])+'<p class="stats-compact-note">Held-out trials only · 25 trials per bin · predicted probability versus observed right-choice fraction.</p>'+(showParameters?'<h2>Model parameters</h2>'+dynamicsGrid(metrics.map(([k])=>k)):'')+'<p id="rlCoverage" class="stats-compact-note"></p><details><summary>Methods</summary><p>Chosen-action Rescorla–Wagner: Q ← Q + α(reward − Q); right-choice probability = lapse/2 + (1−lapse) × logistic(β(Qright−Qleft)+bias). Values start at 0.5 and reset at recording boundaries and gaps greater than 8 hours. Uses observed pellet delivery as reward, no reversal labels. Bounded multi-start coordinate search minimizes negative log likelihood. Parameters use all eligible choices; chronological 70% training / 30% testing fits separately and predicts each test choice using only preceding outcomes. Positive held-out gain indicates lower log loss than a constant right-choice probability estimated from training. Held-out pseudo-R² = 1 − model log loss / baseline log loss (negative means worse than baseline; not variance explained). ROC AUC measures discrimination (0.5 = chance). Observed versus predicted curves use complete 25-choice test bins from the training-only fit, with no future outcomes used. Requires 140 training and 60 test choices, with at least 10 of each side and outcome in both sets. Bounds: α 0.001–0.999, β 0–20, lapse 0–0.3, bias −6 to 6. Parameters can be confounded, particularly β and lapse. Fits at bounds are flagged; not evidence of a specific neural mechanism. Group tests assume independent recordings.</p></details>';
-  for(const [k,label] of [...quality,...(showParameters?metrics:[])])if(records.length)dynamicsScalar(k,records,k,label,k==='RL_test_auc'?{yaxis:{range:[0,1],title:label},shapes:[{type:'line',xref:'paper',x0:0,x1:1,y0:.5,y1:.5,line:{color:'#999',dash:'dash'}}]}:k==='RL_test_pseudo_R2'||k==='RL_test_gain'?{shapes:[{type:'line',xref:'paper',x0:0,x1:1,y0:0,y1:0,line:{color:'#999',dash:'dash'}}]}:{});else $(k).textContent='Insufficient eligible choices.';
-  const select=$('rlRecording');records.forEach((r,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=r.f.name;select.append(option)});select.disabled=!records.length;
-  function drawPrediction(){const rec=records[Number(select.value)];if(!rec){$('rlPredictionCurve').textContent='Insufficient eligible choices.';return}const p=rlBetaPredictions.get(rec.f.rows)||[],bins=[];for(let i=0;i+25<=p.length;i+=25){const b=p.slice(i,i+25);bins.push({x:b.at(-1).trial,observed:mean(b.map(t=>t.observed)),predicted:mean(b.map(t=>t.predicted))})}plot('rlPredictionCurve',[{type:'scatter',mode:'lines+markers',name:'Observed',x:bins.map(b=>b.x),y:bins.map(b=>b.observed),line:{color:color(group(rec.f,gx)),width:2},marker:{size:5}},{type:'scatter',mode:'lines+markers',name:'Predicted',x:bins.map(b=>b.x),y:bins.map(b=>b.predicted),line:{color:'#999',dash:'dash',width:2},marker:{size:4}}],'Trials','Right-choice probability',{height:330,yaxis:{title:'Right-choice probability',range:[0,1]},legend:{orientation:'h',x:.5,xanchor:'center',y:1.08}})}select.onchange=drawPrediction;drawPrediction();
-  $('rlCoverage').textContent=(fs.length-records.length)+' omitted · '+records.filter(r=>r.v.RL_boundary_fit).length+' fits near parameter bounds · '+dynamicsGroups(records).map(g=>g.name+': '+g.a.length).join(' · ');
- }
- function saveRLBetaMetrics(fs){save('FEDViz_RL_beta',fs.filter(isBandit).map(f=>({...summary(f),...(rlBetaFit(f.rows)||{}),RL_eligible:+!!rlBetaFit(f.rows)})))}

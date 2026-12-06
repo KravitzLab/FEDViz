@@ -1,16 +1,11 @@
-# FED3 Bandit Analyzer developer guide
+# FEDViz developer guide
 
-Static GitHub Pages application; no build step. Read app.js for application logic, styles.css for main styling, and index.html for markup and script order. Do not load or edit vendor files for ordinary changes. Libraries are pinned local copies; preserve their order and licenses. Small embedded SVG styles remain in index.html.
+Static GitHub Pages app; no build step. The active script order is in index.html. Use core/ for data handling, UI, selection and QC; analysis/ for scientific computations and plots; definitions.js for metric definitions; storage.js for sessions and preferences; exports.js and core/events.js for exports; validation.js for regression tests. The legacy app.js has been removed; use the active modules listed in index.html. Do not edit vendor files for routine changes.
 
-## Function map (app.js)
-- Upload and parsing: load, parse, readKey, keyView, match, keyRow.
-- Behavioral analysis: trials, rev, behavior, calc, modelStats, fit.
-- Slicing: sliceRows, sliceFile, qcSlice, meetsWindow, analyzed, slicer, windowControl.
-- Quality control: qcReport, qcWarnings, investigationWarnings, investigationPlot, investigationList, setExclude, reasons, exportKeyRow.
-- Plotting and statistics: plotMetric, barTest, reversalBand, revChart, statistics.
-- Circadian: circProfile, circadian, drawCircadian, circPhasePlot.
-- Meals: secondsOK, mealData, mealMetrics, mealAnalysis.
-- Correlations: metadataNumber, correlationFit, correlationMatrix.
-- UI and exports: bind, switchTab, render, refresh, dashboard, exportPlots.
+Keep scientific calculations, grouping and exclusion semantics consistent across plots, CSV exports, statistics and cross-task analyses. Preserve recording-level independence disclosures and explicit subject identity provenance. Use shared cohort functions for learning and complete-case PCA. Preserve local-only experimental data processing.
 
-Preserve scientific calculations and exclusion semantics unless explicitly requested. Keep existing version convention in index.html; bump patch for fixes and refactors. Test upload, slicing, QC, exclusions/key export, analysis tabs and plot exports after changes. Keep changes focused. The site uses relative local assets; downloading index.html alone is no longer a standalone offline copy.
+Bump the semantic version in index.html and cache-bust changed script URLs. Run syntax checks and the app's Run validation tests control; smoke-test import, filters, QC, analysis tabs, session round trips and exports. Do not claim browser tests passed unless actually run.
+
+Theme CSS: edit styles.css, themes/dark-overrides.css, or layout.css as appropriate. dark.css is generated; run `node scripts/generate-dark-css.mjs` and commit the output whenever its source changes. See themes/README.md. Do not edit dark.css directly.
+
+Analysis modules: behavioral-dynamics.js holds common dynamics helpers; learning.js, meal-microstructure.js, reinforcement-learning.js and beam-circadian.js hold task-specific analysis. core/selection.js holds window and block filtering; core/beam-cohort.js holds mouse-level merging and eligibility; core/selection-ui.js holds filter controls and previews. Maintain classic script order in index.html.

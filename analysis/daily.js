@@ -28,7 +28,7 @@ function dailyRecords(f){
  const gaps=bounds.length?dailyGaps(source):[];
  for(const r of bounds.length?f.rows:[]){
   if(!finite(r.t))continue;
-  const i=Math.floor((r.t-bounds[0].clockStart)/DAILY_MS);
+  const i=r.t===last?bins.length-1:Math.floor((r.t-bounds[0].clockStart)/DAILY_MS);
   if(i>=0&&i<bins.length)bins[i].push(r);
  }
  const records=[];
@@ -42,7 +42,7 @@ function dailyRecords(f){
 }
 function dailyDataset(fs){return fs.flatMap(dailyRecords)}
 // Daily metrics come from the daily calculation, not recording-wide metadata.
-const dailyPlotMetrics=['Pokes_per_hour','Pellets_per_hour','Meals_per_hour','PokesPerPellet','Accuracy','PeakAccuracy','Win-stay','Lose-shift','RetrievalTime','PokeTime','MedianBreakPoint','MaxBreakPoint','Demand_alpha_FR','Demand_beta_FR','Meal_mean_size','Meal_mean_duration_s','Meal_pct_outside','Meal_median_IPI_s'];
+const dailyPlotMetrics=['Pokes_per_hour','Pellets_per_hour','Meals_per_hour','PokesPerPellet','Accuracy','PeakAccuracy','Win-stay','Lose-shift','RetrievalTime','PokeTime','MedianBreakPoint','MaxBreakPoint','Demand_alpha_FR','Demand_beta_FR','PRExp_median_breakpoint_FR','PRExp_max_breakpoint_FR','PRExp_alpha_FR','PRExp_beta_FR','PRExp_median_run_pellets','PRExp_max_run_pellets','Meal_mean_size','Meal_mean_duration_s','Meal_pct_outside','Meal_median_IPI_s'];
 function dailyValues(r){const m={...r.m,...mealMetrics(r)},h=r.dailyHours;return {...m,Pokes_per_hour:h>0?m.Total_pokes/h:NaN,Pellets_per_hour:h>0?m.Total_pellets/h:NaN,Meals_per_hour:h>0?m.Meal_count/h:NaN}}
 function dailyMetricNames(records){const available=new Set();for(const r of records)for(const [m,v] of Object.entries(dailyValues(r)))if(finite(v))available.add(m);return dailyPlotMetrics.filter(m=>available.has(m)&&(!freeFeedOnly()||!/poke|accuracy|win.stay|lose.shift|breakpoint|demand/i.test(m)))}
 function dailyBuckets(records,metrics,primary,secondary){
@@ -85,12 +85,12 @@ function dailyAnalysis(fs){
    const means=byDay.map(a=>a.length?mean(a.map(r=>r.v[m])):null);
    data.push({type:'bar',x:days.map(d=>d+offset),y:means,customdata:byDay.map(a=>[a.length,a.length?mean(a.map(r=>r.hours)):null,a.length?Math.min(...a.map(r=>r.hours)):null,a.length?Math.max(...a.map(r=>r.hours)):null]),width:.75/groups.length,name:g,marker:{color:m==='Recording_hours'?means.map(v=>finite(v)&&v<23.99?'#8a8f98':c):c},opacity:.75,error_y:{type:'data',array:byDay.map(a=>dailySEM(a.map(r=>r.v[m]))),visible:true,color:c,thickness:1.4,width:2},hovertemplate:'%{fullData.name}<br>Mean: %{y:.3g}<br>n=%{customdata[0]}<br>Mean observed hours: %{customdata[1]:.2f}<br>Range: %{customdata[2]:.2f}–%{customdata[3]:.2f} h<extra></extra>'});
    for(const [hi,h] of hues.entries()){
-    const x=[],y=[],text=[];
+    const x=[],y=[],text=[],customdata=[];
     for(const [di,a] of byDay.entries())for(const [j,r] of a.entries())if(r.h===h){
-     const v=r.v[m];if(dailyShowRaw){x.push(days[di]+offset+((j*.61803399)%1-.5)*.45/groups.length);y.push(v);text.push(esc(r.filename)+' · Day '+days[di]+' · '+r.hours.toFixed(2)+' h')}
+     const v=r.v[m];if(dailyShowRaw){x.push(days[di]+offset+((j*.61803399)%1-.5)*.45/groups.length);y.push(v);customdata.push({fedRecording:r.filename});text.push(esc(r.filename)+' · Day '+days[di]+' · '+r.hours.toFixed(2)+' h')}
      rows.push({filename:r.filename,group:g,day:days[di],hours:r.hours,value:v,...(gh?{secondary_group:h}:{})});
     }
-    if(dailyShowRaw&&x.length)data.push({type:'scatter',mode:'markers',x,y,text,showlegend:false,marker:{color:c,symbol:['circle','x','diamond','square'][hi%4],size:6,opacity:.6},hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
+    if(dailyShowRaw&&x.length)data.push({type:'scatter',mode:'markers',x,y,text,customdata,showlegend:false,marker:{color:c,symbol:['circle','x','diamond','square'][hi%4],size:6,opacity:.6},hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
    }
   }
   $('dailyMetric'+i).dataset.metric=m;$('dailyMetric'+i).dataset.helpMetric=m;$('dailyMetric'+i).dataset.helpContext='daily';

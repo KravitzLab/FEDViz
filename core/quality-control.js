@@ -1,10 +1,10 @@
 // FEDViz — core/quality-control.js
 const qcDefaults=Object.freeze({trials:0,switches:0,hours:0,excludeRTC:false});
 const qc={...qcDefaults};
-const sliceDefaults=Object.freeze({mode:'All data',requireFull:true,trialEdge:null,trialN:300,timeEdge:null,timeN:36,syncMode:'ClockTime',syncMinute:1080,syncDay:null,syncManual:false,omitInitialBlock:true,omitFinalBlock:true});
+const sliceDefaults=Object.freeze({mode:'All data',requireFull:true,trialEdge:null,trialN:300,trialMin:null,timeEdge:null,timeN:36,timeMin:null,syncMode:'ClockTime',syncMinute:1080,syncDay:null,syncManual:false,omitInitialBlock:false,omitFinalBlock:false});
 const slice={...sliceDefaults};
 const overrides=new Map(),duplicateReviewExclusions=new Set();
-function subject(f){return f.meta.id||f.meta.Mouse_ID||f.name.split(/[\\/]/).pop()}
+function subject(f){return resolveMouseIdentity(f,{allowInferred:true}).id||f.name.split(/[\\/]/).pop()}
 function profile(f){
  if(f.profile)return f.profile;
  let first=NaN,last=NaN,trials=0,stamped=0,switches=0,previous='',unknown=0,previousRow=null;
@@ -14,7 +14,7 @@ function profile(f){
    if(!choice(r))continue;
    trials++;if(finite(r.t))stamped++;
    const side=r.rich;
-   if(side!=='Left'&&side!=='Right'){unknown++;continue}
+   if(r.probConflict){unknown++;previous='';continue}if(side!=='Left'&&side!=='Right'){unknown++;continue}
    if(previous&&side!==previous)switches++;
    previous=side;
  }
@@ -28,17 +28,19 @@ function beamOnly(fs=selectedFiles()){return fs.length>0&&fs.every(isBeam)}
 function isFreeFeed(f){return /free/i.test(effectiveSession(f))}
 function freeFeedOnly(fs=selectedFiles()){return fs.length>0&&fs.every(isFreeFeed)}
 function isFR1(f){return /^FR1$/i.test(effectiveSession(f))}
+function isPRExp(f){return /^prexp$/i.test(effectiveSession(f))}
 function isPR1(f){return isPRSession(effectiveSession(f))}
 function pr1Only(fs=selectedFiles()){return fs.length>0&&fs.every(isPR1)}
 function nonSwitchingOnly(fs=selectedFiles()){return fs.length>0&&fs.every(f=>isFR1(f)||isPR1(f))}
 function fr1Only(fs=selectedFiles()){return fs.length>0&&fs.every(isFR1)}
-function qcHours(f){const o=sliceFile(f,false),p=profile(o);return finite(o.observedStart)&&finite(o.alignedEnd)?Math.max(0,(o.alignedEnd-o.observedStart)/3600000):finite(p.minutes)?p.minutes/60:0}
-function failures(f){const p=profile(qcSlice(f)),r=[];if(recordingProtocol(f).startsWith('Bandit mixed')&&!approvedMixed.has(recordingProtocol(f)))r.push('Mixed reward schedule requires confirmation');if(qc.excludeRTC&&rtcIssues(f).length)r.push('Possible RTC issue');if(key.length&&f.status==='Ambiguous')r.push('Ambiguous key match');if(qc.hours>0&&qcHours(f)<qc.hours-1e-9)r.push('Too little time');if(!isBeam(f)&&!isFreeFeed(f)&&p.trials<qc.trials)r.push('Too few trials');if(p.switches<minimumSwitches(f))r.push('Too few switches');return r}
+function qcHours(f){if(isBeam(f))return beamCoverage(f.beamSources?sliceRows(f):f.rows).observed;const w=preBlockWindow(f);return finite(w.minutes)?Math.max(0,w.minutes/60):0}
+function failures(f){const p=profile(qcSlice(f)),r=[];if(recordingProtocol(f).startsWith('Bandit mixed')&&!approvedMixed.has(recordingProtocol(f)))r.push('Mixed reward schedule requires confirmation');if(qc.excludeRTC&&rtcIssues(f).length)r.push('Possible RTC issue');if(key.length&&f.status==='Ambiguous')r.push('Ambiguous key match');if(qc.hours>0&&(!isBeam(f)||f.beamSources)&&qcHours(f)<qc.hours-1e-9)r.push('Too little time');if(!isBeam(f)&&!isFreeFeed(f)&&p.trials<qc.trials)r.push('Too few trials');if(p.switches<minimumSwitches(f))r.push('Too few switches');return r}
 function keyExcludes(f){return /^(1(?:\.0+)?|true|yes|y|x|exclude[d]?)$/i.test(String(f.meta.Exclude??'').trim())}
 function excludedFile(f){return failures(f).length>0||(overrides.get(f.name)??keyExcludes(f))}
 function reasons(f){let r=failures(f);if(keyExcludes(f)&&overrides.get(f.name)!==false)r.unshift('Key');if(overrides.get(f.name)===true)r.push('Manually excluded');return r}
-function setExclude(f,value,fromDuplicateReview=false){if(!fromDuplicateReview&&failures(f).length)return;duplicateReviewExclusions.delete(f.name);const auto=keyExcludes(f);if(value===auto)overrides.delete(f.name);else overrides.set(f.name,value);rememberMetadata()}
+function setExclude(f,value,fromDuplicateReview=false){if(!fromDuplicateReview&&failures(f).length)return;pushMetadataUndo([f]);duplicateReviewExclusions.delete(f.name);const auto=keyExcludes(f);if(value===auto)overrides.delete(f.name);else overrides.set(f.name,value);rememberMetadata()}
 function exclusionPanel(){
+ if(beamOnly())return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+beamSourceGroups().map(g=>'<details><summary>'+esc(g.id||g.sources[0].name)+' · '+g.sources.length+' files</summary>'+g.sources.map(f=>'<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+files.indexOf(f)+'"> '+esc(f.name.split(/[\\\\/]/).pop())+'</label>').join('')+'</details>').join('')+'</div></details>';
  return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+selectedFiles().map(f=>{const i=files.indexOf(f);return '<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+i+'"> '+esc(subject(f))+'</label>'}).join('')+'</div></details>';
 }
 function bindExclusions(){
@@ -55,6 +57,7 @@ function qcStyle(reason){const [border,bg,ink]=qcColors[reason]||({'Recording ga
 function qcChip(reason,n){return '<span class="qc-chip" style="'+qcStyle(reason)+'">'+esc(reason)+(n===undefined?'':' ('+n+')')+'</span>'}
 function qcReport(){
  const scoped=selectedFiles();
+ if(beamOnly()){const units=beamUnitStatus(),counts=new Map();for(const u of units.filter(u=>u.excluded))for(const reason of new Set(u.reasons))counts.set(reason,(counts.get(reason)||0)+1);return [...counts].map(([reason,n])=>qcChip(reason,n)).join(' ')}
  const heading=$('keyExclusionCount');if(heading)heading.textContent=scoped.filter(excludedFile).length+' of '+scoped.length+' recordings excluded';
  const counts=new Map();
  for(const f of scoped.filter(excludedFile)){
@@ -66,28 +69,37 @@ function qcWarnings(f){const warnings=[],seen=new Set(),a=qcSlice(f).rows;let du
 const investigationCache=new WeakMap();
 function investigationWarnings(f){const selected=qcSlice(f),old=investigationCache.get(f);if(old&&old.rows===selected.rows)return old.warnings;const warnings=computeInvestigationWarnings(f);investigationCache.set(f,{rows:selected.rows,warnings});return warnings}
 function computeInvestigationWarnings(f){
- const rtc=rtcIssues(f);f=qcSlice(f);
+ const rtc=rtcIssues(f),original=f.rows;f=qcSlice(f);
+ const rowNumbers=new Map(original.map((r,i)=>[r,i+2]));const locations={invalid:[],backward:[],gap:[],reset:[],jam:[],prob:[]};let previousRow;
  const out=[],last={},counts={lc:0,rc:0,pc:0};
  let prev=NaN,gaps=0,maxGap=0,jams=0,maxMotor=0,valid=0,subminute=0,backward=0;
  for(const r of f.rows){
-  if(finite(r.t)){valid++;if(r.t%60000!==0)subminute++;if(finite(prev)&&r.t<prev)backward++;if(finite(prev)&&r.t-prev>28800000){gaps++;maxGap=Math.max(maxGap,r.t-prev)}prev=r.t}
-  for(const k of ['lc','rc','pc'])if(finite(r[k])){if(finite(last[k])&&r[k]<last[k])counts[k]++;last[k]=r[k]}
-  if(finite(r.mt)&&r.mt>50){jams++;maxMotor=Math.max(maxMotor,r.mt)}
+  if(finite(r.t)){valid++;if(r.t%60000!==0)subminute++;if(finite(prev)&&r.t<prev){backward++;locations.backward.push(rowNumbers.get(previousRow),rowNumbers.get(r))}if(finite(prev)&&r.t-prev>28800000){gaps++;maxGap=Math.max(maxGap,r.t-prev);locations.gap.push(rowNumbers.get(previousRow),rowNumbers.get(r))}prev=r.t;previousRow=r}else locations.invalid.push(rowNumbers.get(r));
+  if(choice(r)&&r.probConflict)locations.prob.push(rowNumbers.get(r));
+  for(const k of ['lc','rc','pc'])if(finite(r[k])){if(finite(last[k])&&r[k]<last[k]){counts[k]++;locations.reset.push(rowNumbers.get(r))}last[k]=r[k]}
+  if(finite(r.mt)&&r.mt>50){jams++;maxMotor=Math.max(maxMotor,r.mt);locations.jam.push(rowNumbers.get(r))}
  }
- if(rtc.length)out.push(['Possible RTC issue',rtc.join('; ')]);
- const inconsistent=f.rows.filter(r=>choice(r)&&r.probConflict).length;if(inconsistent)out.push(['Probability disagreement',inconsistent+' choice events disagree with recorded high-probability side']);
- if(gaps)out.push(['Recording gaps',gaps+' >8 h; longest '+(maxGap/3600000).toFixed(1)+' h']);
+ if(isBeam(f)){const coverage=beamCoverage(f.rows);if(coverage.gaps)out.push(['Missing BEAM samples',coverage.gaps+' sampling gaps; estimated '+coverage.observed.toFixed(1)+' of '+coverage.elapsed.toFixed(1)+' h observed']);const intervals=f.rows.slice(1).map((r,i)=>r.t-f.rows[i].t).filter(x=>finite(x)&&x>0),typical=median(intervals);const irregular=intervals.filter(x=>Math.abs(x-typical)>.25*typical).length;if(intervals.length>=4&&irregular>0)out.push(['Irregular BEAM sampling',irregular+' of '+intervals.length+' intervals differ by >25% from median; time-weighted means use capped sample support']);}if(rtc.length)out.push(['Possible RTC issue',rtc.join('; ')]);
+ const inconsistent=f.rows.filter(r=>choice(r)&&r.probConflict).length;if(inconsistent)out.push(['Probability disagreement',inconsistent+' choice events disagree with recorded high-probability side',locations.prob]);
+ if(gaps)out.push(['Recording gaps',gaps+' >8 h; longest '+(maxGap/3600000).toFixed(1)+' h',locations.gap]);
  
- if(valid<f.rows.length)out.push(['Invalid timestamps',(f.rows.length-valid)+' unreadable timestamps']);if(backward)out.push(['Invalid timestamps',backward+' backward timestamps']);
+ if(valid<f.rows.length)out.push(['Invalid timestamps',(f.rows.length-valid)+' unreadable timestamps',locations.invalid]);if(backward)out.push(['Invalid timestamps',backward+' backward timestamps',locations.backward]);
  const resets=[['lc','Left'],['rc','Right'],['pc','Pellet']].filter(([k])=>counts[k]).map(([k,n])=>n+' '+counts[k]);
- if(resets.length)out.push(['Counter resets',resets.join(', ')]);
- if(jams)out.push(['Potential pellet jam',jams+' events >50; max '+maxMotor]);
+ if(resets.length)out.push(['Counter resets',resets.join(', '),locations.reset]);
+ if(jams)out.push(['Potential pellet jam',jams+' events >50; max '+maxMotor,locations.jam]);
  if(isBandit(f)){const m=reversalMetrics(f.rows),b=behavior(f.rows);if(m.Bandit_reversals>0&&m.Bandit_reversals_eligible/m.Bandit_reversals<.5)out.push(['Limited reversal coverage',m.Bandit_reversals_eligible+' of '+m.Bandit_reversals+' switches have matched pre/post windows']);if(!finite(b['Win-stay'])||!finite(b['Lose-shift']))out.push(['Limited strategy data','Win-stay or lose-shift undefined']);}
  return out;
 }
 
+function investigationHover(rows){const n=[...new Set((rows||[]).filter(Number.isFinite))].sort((a,b)=>a-b);return n.length?'Inspect spreadsheet rows (header = row 1; blank rows may shift numbering): '+n.slice(0,30).join(', ')+(n.length>30?' … (+'+(n.length-30)+' more)':'')+' — Click to inspect recording':'Click to inspect recording'}
 function investigationPlot(f,reason,el){
- if(isBeam(f)){const a=qcSlice(f).rows.filter(r=>finite(r.t));const node=document.createElement('div');el.replaceChildren(node);Plotly.newPlot(node,[{x:a.map(r=>new Date(r.t)),y:a.map(r=>r.activity),mode:'lines',name:'Activity'}],{height:180,margin:{t:12,l:50,r:12,b:40},yaxis:{title:'Activity (%)'},xaxis:{title:'Time'}},{responsive:true,displayModeBar:false});return}
+ if(isBeam(f)){
+  const node=document.createElement('div'),note=document.createElement('div');note.className='trace-note';
+  const merged=beamSelectedCohort().recordings.find(m=>m.beamSources.includes(f.name));
+  const recording=merged||f;
+  note.textContent=merged?'Mouse '+subject(merged)+' · '+merged.beamSources.length+' files · red shading marks the warning region': 'Full mouse concatenation unavailable (excluded source, missing ID or merge conflict); showing source file only.';
+  el.replaceChildren(note,node);beamQCFullPlot(recording,node,true,{source:f,reason});return
+ }
  f=qcSlice(f);
  const rows=f.rows, valid=rows.filter(r=>finite(r.t)), byRow=!valid.length;
  const a=byRow?rows:valid, start=byRow?0:valid.reduce((m,r)=>Math.min(m,r.t),Infinity);
@@ -119,17 +131,34 @@ function investigationPlot(f,reason,el){
 function bindInvestigationPlots(){
  document.querySelectorAll('[data-investigation]').forEach(button=>button.onclick=()=>{
   const panel=button.closest('tr').nextElementSibling.querySelector('.investigation-plot');
-  const same=panel.dataset.active===button.dataset.reason&&!panel.hidden;
+  const active=button.dataset.investigation+':'+button.dataset.reason;
+  const same=panel.dataset.active===active&&!panel.hidden;
   panel.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.purge(p));
-  panel.replaceChildren();panel.hidden=same;panel.closest('tr').hidden=same;panel.dataset.active=button.dataset.reason;
+  panel.replaceChildren();panel.hidden=same;panel.closest('tr').hidden=same;panel.dataset.active=active;
   button.closest('td').querySelectorAll('[data-investigation]').forEach(b=>b.setAttribute('aria-expanded',String(b===button&&!same)));
   if(!same)investigationPlot(files[Number(button.dataset.investigation)],button.dataset.reason,panel);
  });
 }
 function investigationList(retained){
- const included=selectedFiles().filter(f=>!excludedFile(f)||overrides.get(f.name)===true||retained.has(f)||failures(f).includes('Possible RTC issue'));
- const flagged=included.map(f=>[f,investigationWarnings(f)]).filter(([f,w])=>w.length);
- return '<section style="margin:8px 0 18px"><h3>Files to investigate ('+flagged.length+' of '+included.length+')'+(flagged.length?'':'. <span class="qc-no-warnings">No warnings detected.</span>')+'</h3>'+(flagged.length?'<div class="scroll"><table><thead><tr><th style="width:44px;text-align:center;padding:4px 6px">Exclude</th><th>Filename</th><th>Warnings (click to inspect graph)</th></tr></thead><tbody>'+flagged.map(([f,w])=>'<tr><td style="vertical-align:middle;text-align:center;padding:4px 6px"><input style="width:12px;height:12px;min-height:0;padding:0;margin:0;vertical-align:middle" type="checkbox" data-qc-exclude="'+files.indexOf(f)+'" aria-label="Exclude '+esc(f.name)+'" '+(excludedFile(f)?'checked ':'')+(failures(f).length?'disabled ':'')+'></td><td>'+esc(f.name)+'</td><td>'+w.map(([reason,detail])=>'<button type="button" class="qc-chip" style="'+qcStyle(reason)+';cursor:pointer" data-investigation="'+files.indexOf(f)+'" data-reason="'+esc(reason)+'" aria-expanded="false" title="Click to inspect recording">'+esc(reason+' · '+detail)+'</button>').join(' ')+'</td></tr><tr hidden><td colspan="3"><div class="investigation-plot" hidden style="width:min(660px,100%);margin:0"></div></td></tr>').join('')+'</tbody></table></div>':'')+'</section>';
+ const included=beamOnly()?selectedFiles():selectedFiles().filter(f=>!excludedFile(f)||overrides.get(f.name)===true||retained.has(f)||failures(f).includes('Possible RTC issue'));
+ const beam=beamOnly(),merge=beam?beamSelectedCohort():null;
+ const mergedGaps=(merge?.recordings||[]).map(f=>({f,c:beamCoverage(f.rows)})).filter(o=>o.c.gaps&&o.c.missing>0);
+ const groups=groupRecordingSources(included,beam?beamExplicitID:()=>'',f=>files.indexOf(f)).map(g=>({...g,warnings:[]}));
+ for(const g of groups)for(const f of g.sources){
+  for(const w of investigationWarnings(f))g.warnings.push({f,w});
+  for(const o of (merge?.issues||[]).filter(o=>o.sources.includes(f.name)))if(!g.warnings.some(v=>v.issue===o))g.warnings.push({f,w:[o.reason,o.detail],issue:o});
+  for(const o of mergedGaps.filter(o=>o.f.beamSources.includes(f.name)))if(!g.warnings.some(v=>v.coverage===o))g.warnings.push({f,w:['Mouse-level BEAM coverage',o.f.meta.Mouse_ID+': '+o.c.observed.toFixed(1)+' of '+o.c.elapsed.toFixed(1)+' h estimated observed; '+o.c.gaps+' sampling gaps'],coverage:o});
+ }
+ if(beam){for(const g of groups){const excluded=g.sources.filter(f=>excludedFile(f));for(const f of excluded)for(const reason of reasons(f))if(!g.warnings.some(v=>v.f===f&&v.w[0]===reason))g.warnings.push({f,w:[reason,'Source file excluded']});}}
+ const flagged=groups.filter(g=>g.warnings.length);
+ const box=f=>'<input style="width:12px;height:12px;min-height:0;padding:0;margin:0;vertical-align:middle" type="checkbox" data-qc-exclude="'+files.indexOf(f)+'" aria-label="Exclude '+esc(f.name)+'" '+(excludedFile(f)?'checked ':'')+(failures(f).length?'disabled ':'')+'>';
+ const chip=({f,w:[reason,detail,rows],coverage,issue})=>'<button type="button" class="qc-chip" style="'+qcStyle(reason)+';cursor:pointer" data-investigation="'+files.indexOf(f)+'" data-reason="'+esc(reason)+'" aria-expanded="false" title="'+esc((beam&&!coverage&&!issue?f.name+' — ':'')+investigationHover(rows))+'">'+esc(reason+' · '+detail)+'</button>';
+ const row=g=>{
+  const grouped=beam&&g.id;
+  const controls=grouped?'<details><summary>'+g.sources.length+' source file'+(g.sources.length===1?'':'s')+'</summary>'+g.sources.map(f=>'<div style="display:flex;align-items:center;gap:6px;margin:5px 0">'+box(f)+'<span style="overflow-wrap:anywhere">'+esc(f.name.split(/[\\\\/]/).pop())+'</span></div>').join('')+'</details>':box(g.sources[0]);
+  return '<tr><td style="vertical-align:middle;padding:4px 6px">'+controls+'</td><td>'+esc(grouped?g.id:g.sources[0].name)+'</td><td>'+g.warnings.map(chip).join(' ')+'</td></tr><tr hidden><td colspan="3"><div class="investigation-plot" hidden style="width:min(660px,100%);margin:0 0 20px"></div></td></tr>';
+ };
+ return '<section style="margin:8px 0 42px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">'+(beam?'Mice / recordings to investigate':'Files to investigate')+' ('+flagged.length+' of '+groups.length+')'+(flagged.length?'':'. <span class="qc-no-warnings">No warnings detected.</span>')+'</h3>'+(flagged.length&&!beam?'<div style="display:flex;gap:6px"><button type="button" id="investigationSelectAll" title="Exclude all selectable flagged recordings">Select all</button><button type="button" id="investigationSelectNone" title="Clear manual exclusions for selectable flagged recordings">Select none</button></div>':'')+'</div>'+(flagged.length?'<div class="scroll"><table><thead><tr><th style="width:44px;text-align:center;padding:4px 6px">'+(beam?'Source files / exclude':'Exclude')+'</th><th>'+(beam?'Mouse ID / filename':'Filename')+'</th><th>Warnings (click to inspect graph)</th></tr></thead><tbody>'+flagged.map(row).join('')+'</tbody></table></div>':'')+'</section>';
 }
 function exportKeyRow(f){
  const excluded=excludedFile(f), rs=failures(f), notesKey=Object.keys(f.meta).find(k=>k.trim().toLowerCase()==='notes')||'Notes';
@@ -167,29 +196,46 @@ function prQCPlot(f,id,sharedHours){
 function inspect(){
  bind('exportUpdatedKey',()=>save('FEDViz_key',files.map(exportKeyRow)));
  const retained=new Set();
- const scoped=selectedFiles(),ps=scoped.map(f=>profile(qcSlice(f)));const sharedHours=Math.max(1,maximum(ps.map(p=>p.minutes/60),0));qc.switches=selectedSwitchMinimum();
- $('body').innerHTML='<div id="qcReport" aria-live="polite"></div><div class="qc-grid">'+rangeControl('qTrials','Minimum trials',0,maximum(ps.map(p=>p.trials),qc.trials||1),qc.trials)+rangeControl('qSwitch','Minimum switches',0,maximum(ps.map(p=>p.switches),Math.max(3,qc.switches)),qc.switches)+rangeControl('qHours','Minimum time (hours)',0,Math.max(1,qc.hours,Math.ceil(maximum(scoped.map(qcHours),0))),qc.hours,1)+'</div><div id="investigationList"></div><div class="qc-group-legend" aria-label="Group colors">'+uniqueGroups(scoped,gx).map(g=>'<span><i style="background:'+esc(color(g))+'"></i>'+esc(g)+'</span>').join('')+'</div><div class="inspect-grid'+(scoped.some(isPR1)?' pr-qc-grid':'')+'">'+scoped.map(f=>{const i=files.indexOf(f);return '<article class="trace-card" id="card'+i+'"><div class="trace-header"><h3>'+esc(isPR1(f)&&/[\\/]/.test(subject(f))?subject(f).split(/[\\/]/).pop():subject(f))+' · '+esc(group(f,gx))+'</h3><div class="trace-note">'+(isPR1(f)?completedPRRuns(qcSlice(f).rows).length+' completed runs · '+qcSlice(f).rows.filter(r=>r.e==='Pellet').length+' pellets':isBeam(f)?qcSlice(f).rows.length+' samples':isFreeFeed(f)?qcSlice(f).rows.filter(r=>r.e==='Pellet').length+' pellets':profile(qcSlice(f)).trials+' trials · '+profile(qcSlice(f)).switches+' switches')+'</div></div><div id="trace'+i+'"></div><div class="trace-status"></div></article>'}) .join('')+ '</div>';
- function update(refreshList=true){scoped.forEach(f=>{const i=files.indexOf(f);let c=$('card'+i);const excluded=excludedFile(f),rs=excluded?reasons(f):[];c.classList.toggle('excluded-card',excluded);c.style.removeProperty('--qc-border');c.style.removeProperty('--qc-bg');c.style.removeProperty('border-image');if(rs.length){const palettes=rs.map(r=>qcColors[r]||['#cbd5e1','#f8fafc','#64748b']);c.style.setProperty('--qc-border',palettes[0][0]);c.style.setProperty('--qc-bg',rs.length===1?palettes[0][1]:'var(--qc-mixed-bg,#faf9fc)');if(rs.length>1){const stops=palettes.flatMap((p,j)=>[p[0]+' '+100*j/palettes.length+'%',p[0]+' '+100*(j+1)/palettes.length+'%']).join(',');c.style.setProperty('--qc-border','transparent');c.style.background='linear-gradient(var(--qc-mixed-bg,#faf9fc),var(--qc-mixed-bg,#faf9fc)) padding-box,linear-gradient(90deg,'+stops+') border-box'}else c.style.removeProperty('background')}else c.style.removeProperty('background');c.querySelector('.trace-status').innerHTML=excluded?'Excluded · '+rs.map(r=>qcChip(r)).join(' '):''});$('qcReport').innerHTML=qcReport();updateSummary();updateExcludeLink();const list=$('investigationList');if(!refreshList)return;list.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.purge(p));list.innerHTML=investigationList(retained);bindInvestigationPlots();document.querySelectorAll('[data-qc-exclude]').forEach(el=>el.onchange=()=>{const f=files[el.dataset.qcExclude];retained.add(f);setExclude(f,el.checked);update(false)})}
+ const sourceFiles=selectedFiles(),beam=beamOnly(sourceFiles),scoped=beam?beamSelectedCohort().recordings:sourceFiles,cardIndex=f=>scoped.indexOf(f),ps=scoped.map(f=>profile(qcSlice(f)));const sharedHours=Math.max(1,maximum(ps.map(p=>p.minutes/60),0));qc.switches=selectedSwitchMinimum();
+ $('qcSidebarControls').innerHTML='<div class="qc-grid">'+rangeControl('qTrials','Minimum trials',0,maximum(ps.map(p=>p.trials),qc.trials||1),qc.trials)+rangeControl('qSwitch','Minimum switches',0,maximum(ps.map(p=>p.switches),Math.max(3,qc.switches)),qc.switches)+rangeControl('qHours','Minimum time (hours)',0,Math.max(1,qc.hours,Math.ceil(maximum(scoped.map(qcHours),0))),qc.hours,1)+'</div>';
+ $('body').innerHTML='<div id="qcReport" aria-live="polite"></div><div id="investigationList"></div><div class="qc-group-legend" aria-label="Group colors">'+uniqueGroups(scoped,gx).map(g=>'<span><i style="background:'+esc(color(g))+'"></i>'+esc(g)+'</span>').join('')+'</div><div class="inspect-grid'+(scoped.some(isPR1)?' pr-qc-grid':'')+'">'+scoped.map(f=>{const i=cardIndex(f);return '<article class="trace-card" id="card'+i+'"><div class="trace-header"><h3>'+esc(isPR1(f)&&/[\\/]/.test(subject(f))?subject(f).split(/[\\/]/).pop():subject(f))+' · '+esc(group(f,gx))+'</h3><div class="trace-note">'+(isPR1(f)?completedPRRuns(qcSlice(f).rows).length+' completed runs · '+qcSlice(f).rows.filter(r=>r.e==='Pellet').length+' pellets':isBeam(f)?(()=>{const c=beamCoverage(f.rows);return c.elapsed.toFixed(1)+' h elapsed · '+c.observed.toFixed(1)+' h estimated observed'+(f.beamSources?.length?' · '+f.beamSources.length+' files':'')})():isFreeFeed(f)?qcSlice(f).rows.filter(r=>r.e==='Pellet').length+' pellets':profile(qcSlice(f)).trials+' trials · '+profile(qcSlice(f)).switches+' switches')+'</div></div><div id="trace'+i+'"></div><div class="trace-status"></div></article>'}) .join('')+ '</div>';
+ function update(refreshList=true){scoped.forEach(f=>{const i=cardIndex(f);let c=$('card'+i);const excluded=excludedFile(f),rs=excluded?reasons(f):[];c.classList.toggle('excluded-card',excluded);c.style.removeProperty('--qc-border');c.style.removeProperty('--qc-bg');c.style.removeProperty('border-image');if(rs.length){const palettes=rs.map(r=>qcColors[r]||['#cbd5e1','#f8fafc','#64748b']);c.style.setProperty('--qc-border',palettes[0][0]);c.style.setProperty('--qc-bg',rs.length===1?palettes[0][1]:'var(--qc-mixed-bg,#faf9fc)');if(rs.length>1){const stops=palettes.flatMap((p,j)=>[p[0]+' '+100*j/palettes.length+'%',p[0]+' '+100*(j+1)/palettes.length+'%']).join(',');c.style.setProperty('--qc-border','transparent');c.style.background='linear-gradient(var(--qc-mixed-bg,#faf9fc),var(--qc-mixed-bg,#faf9fc)) padding-box,linear-gradient(90deg,'+stops+') border-box'}else c.style.removeProperty('background')}else c.style.removeProperty('background');c.querySelector('.trace-status').innerHTML=excluded?'Excluded · '+rs.map(r=>qcChip(r)).join(' '):''});$('qcReport').innerHTML=qcReport();updateSummary();updateExcludeLink();const list=$('investigationList');if(!refreshList)return;list.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.purge(p));list.innerHTML=investigationList(retained);bindInvestigationPlots();document.querySelectorAll('[data-qc-exclude]').forEach(el=>el.onchange=()=>{const f=files[el.dataset.qcExclude];retained.add(f);setExclude(f,el.checked);beam?inspect():update(false)});for(const [id,value] of [['investigationSelectAll',true],['investigationSelectNone',false]])if($(id))$(id).onclick=()=>{const boxes=[...list.querySelectorAll('[data-qc-exclude]:not(:disabled)')].filter(el=>el.checked!==value),targets=boxes.map(el=>files[el.dataset.qcExclude]);if(!targets.length)return;pushMetadataUndo(targets);for(const f of targets){retained.add(f);duplicateReviewExclusions.delete(f.name);if(value===keyExcludes(f))overrides.delete(f.name);else overrides.set(f.name,value)}for(const el of boxes)el.checked=value;rememberMetadata();beam?inspect():update(false)}}
  if(freeFeedOnly()||beamOnly()){for(const id of ['qTrials','qSwitch']){$(id).disabled=true;$(id).closest('label').hidden=true}}
  for(const [id,k] of [['qTrials','trials'],['qSwitch','switches'],['qHours','hours']])$(id).oninput=e=>{qc[k]=+e.target.value;if(k==='switches'){if(scoped.some(isBandit))banditSwitchMin=qc.switches;else{qc.switches=0;e.target.value=0}}savePreferences();$(id+'Value').textContent=qc[k];update()};
 
  if(nonSwitchingOnly())$('qSwitch').disabled=true;
- const drawQC=f=>{const i=files.indexOf(f);perfCounts.qcPlots++;
+ const drawQC=f=>{const i=cardIndex(f);perfCounts.qcPlots++;
  if(isPR1(f)){prQCPlot(f,'trace'+i,sharedHours);return}
- if(isBeam(f)){const a=qcSlice(f).rows.filter(r=>finite(r.t)),start=profile(qcSlice(f)).first;Plotly.newPlot('trace'+i,[{x:a.map(r=>(r.t-start)/3600000),y:a.map(r=>r.activity),mode:'lines',line:{color:color(group(f,gx)),width:1}}],{height:98,margin:{t:3,l:36,r:5,b:23},showlegend:false,xaxis:{title:'Hours',range:[0,sharedHours]},yaxis:{title:'Activity (%)',range:[0,100]},font:{size:9}},{responsive:true,displayModeBar:false});return}
+ if(isBeam(f)){beamQCFullPlot(f,'trace'+i);return}
  if(isFreeFeed(f)){
   const rows=qcSlice(f).rows.filter(r=>finite(r.t)),start=profile(qcSlice(f)).first;
   let count=0;const x=[],y=[];
   for(const r of rows){if(r.e==='Pellet')count++;if(!x.length||r.e==='Pellet'||r===rows.at(-1)){x.push((r.t-start)/3600000);y.push(count)}}
-  Plotly.newPlot('trace'+i,[{x,y,mode:'lines',line:{color:color(group(f,gx)),width:1.6,shape:'hv'}}],{height:98,margin:{t:3,l:36,r:5,b:23},showlegend:false,xaxis:{title:{text:'Hours',font:{size:9}},range:[0,sharedHours],showgrid:false},yaxis:{title:{text:'Pellets',font:{size:9}},rangemode:'tozero',showgrid:false},font:{size:9}},{responsive:true,displayModeBar:false});return;
+  const end=rows.reduce((m,r)=>Math.max(m,r.t),start),span=(end-start)/3600000;const refs=span>0?[previewMeanTrace(span,count,'Mean pellet rate')]:[];
+  Plotly.newPlot('trace'+i,[...refs,{x,y,mode:'lines',line:{color:color(group(f,gx)),width:1.6,shape:'hv'}}],{shapes:previewNightShapes(start,end),height:98,margin:{t:3,l:36,r:5,b:23},showlegend:false,xaxis:{title:{text:'Hours',font:{size:9}},range:[0,sharedHours],showgrid:false},yaxis:{title:{text:'Pellets',font:{size:9}},rangemode:'tozero',showgrid:false},font:{size:9}},{responsive:true,displayModeBar:false});return;
  }
  const a=qcSlice(f).rows.filter(choice),x=a.map((_,k)=>k+1),y=[];let left=0;
  a.forEach((r,k)=>{left+=r.e==='Left';if(k>=10)left-=a[k-10].e==='Left';y.push(k>=9?left/10:null)});
  const traces=[{x,y:a.map(r=>finite(r.pl)?r.pl/100:null),mode:'lines',name:'Programmed P(left reward)',line:{color:'#8795a4',width:1.2}},{x,y,mode:'lines',name:'P(left choice), 10 trials',line:{color:color(group(f,gx)),width:1.6}}];
- Plotly.newPlot('trace'+i,traces,{height:98,margin:{t:3,l:25,r:5,b:23},showlegend:false,xaxis:{title:{text:'Trial',font:{size:9}},showgrid:false},yaxis:{range:[-.05,1.05],tickvals:[0,.5,1],showgrid:false},font:{size:9}},{responsive:true,displayModeBar:false});
- };scheduleQCPlots(scoped,drawQC,sharedHours);update();
+ Plotly.newPlot('trace'+i,traces,{height:110,margin:{t:3,l:39,r:5,b:23},showlegend:false,xaxis:{title:{text:'Trial',font:{size:9}},showgrid:false},yaxis:{range:[-.05,1.05],tickmode:'array',tickvals:[0,1],ticktext:['Right','Left'],showgrid:false},font:{size:9}},{responsive:true,displayModeBar:false});
+ };scheduleQCPlots(scoped,drawQC,sharedHours,cardIndex);update();
 }
 
 let qcObserver=null;
 function stopQCPlots(){if(qcObserver){qcObserver.disconnect();qcObserver=null}}
-function scheduleQCPlots(scoped,draw,hours){stopQCPlots();const tasks=new Map();for(const f of scoped){const el=$('trace'+files.indexOf(f));if(!el)continue;el.style.minHeight=(isPR1(f)?(hours>96||qcSlice(f).rows.filter(r=>r.e==='Pellet').length>1200?225:175):98)+'px';tasks.set(el,f)}if(typeof IntersectionObserver==='undefined'){for(const f of tasks.values())draw(f);return}qcObserver=new IntersectionObserver(entries=>{for(const e of entries){if(!e.isIntersecting)continue;const f=tasks.get(e.target);if(!f)continue;qcObserver?.unobserve(e.target);tasks.delete(e.target);if(e.target.isConnected&&view==='Quality Control'&&page===1)draw(f)}},{rootMargin:'350px 0px'});for(const el of tasks.keys())qcObserver.observe(el)}
+function scheduleQCPlots(scoped,draw,hours,cardIndex=f=>files.indexOf(f)){stopQCPlots();const tasks=new Map();for(const f of scoped){const el=$('trace'+cardIndex(f));if(!el)continue;el.style.minHeight=(isPR1(f)?(hours>96||qcSlice(f).rows.filter(r=>r.e==='Pellet').length>1200?225:175):98)+'px';tasks.set(el,f)}if(typeof IntersectionObserver==='undefined'){for(const f of tasks.values())draw(f);return}qcObserver=new IntersectionObserver(entries=>{for(const e of entries){if(!e.isIntersecting)continue;const f=tasks.get(e.target);if(!f)continue;qcObserver?.unobserve(e.target);tasks.delete(e.target);if(e.target.isConnected&&view==='Quality Control'&&page===1)draw(f)}},{rootMargin:'350px 0px'});for(const el of tasks.keys())qcObserver.observe(el)}
+
+function beamQCFullPlot(f,id,large=false,warning=null){
+ const H=3600000,p=profile(f),start=p.first,end=p.last,span=(end-start)/H,x=[],y=[],shapes=[];
+ let previous=NaN;
+ for(const r of f.rows){if(!finite(r.t))continue;if(finite(previous)&&(r.t<previous||r.t-previous>H)){x.push(null);y.push(null)}x.push((r.t-start)/H);y.push(finite(r.activity)?r.activity:null);previous=r.t}
+ if(finite(span)&&span>=0){const firstDay=Math.floor(start/(24*H))*24*H;for(let t=firstDay+(circLightsOff-24)*H;t<end&&shapes.length<3660;t+=24*H){const lo=Math.max(0,(t-start)/H),hi=Math.min(span,(t+12*H-start)/H);if(hi>lo)shapes.push({type:'rect',xref:'x',yref:'paper',x0:lo,x1:hi,y0:0,y1:1,fillcolor:'#888888',opacity:.20,line:{width:0},layer:'below'})}}
+ if(warning){
+  const times=[...new Set(f.rows.filter(r=>finite(r.t)&&finite(r.activity)).map(r=>r.t))].sort((a,b)=>a-b),step=beamCoverage(f.rows).step;
+  const highlight=(a,b)=>{if(finite(a)&&finite(b)&&b>=a)shapes.push({type:'rect',xref:'x',yref:'paper',x0:(a-start)/H,x1:(b-start)/H,y0:0,y1:1,fillcolor:'rgba(220,65,65,.22)',line:{color:'#e05252',width:1},layer:'below'})};
+  if(['Mouse-level BEAM coverage','Missing BEAM samples'].includes(warning.reason)&&finite(step)&&step>0){for(let i=1;i<times.length;i++)if(times[i]-times[i-1]>1.5*step)highlight(times[i-1]+step/2,times[i]-step/2)}
+  else{const source=warning.source.rows.filter(r=>finite(r.t));if(source.length){const bounds=profile(warning.source);highlight(bounds.first,bounds.last)}}
+ }
+ const avg=mean(y.filter(finite)),refs=finite(avg)&&span>0?[previewMeanTrace(span,avg,'Mean activity')]:[];
+ Plotly.newPlot(id,[{x,y,mode:'lines',connectgaps:false,fill:'tozeroy',line:{color:color(group(f,gx)),width:large?1.5:1}},...refs],{height:large?200:125,margin:{t:5,l:large?55:40,r:8,b:30},showlegend:false,xaxis:{title:'Hours',range:[0,finite(span)&&span>0?Math.ceil(span/24)*24:1],tick0:0,dtick:24,showgrid:false,tickfont:{color:'#8993a1'},titlefont:{color:'#8993a1'}},yaxis:{title:'Activity (fraction)',rangemode:'tozero',autorange:true,showgrid:false,tickfont:{color:'#8993a1'},titlefont:{color:'#8993a1'}},shapes,font:{size:large?11:9,color:'#8993a1'}},{responsive:true,displayModeBar:false});
+}

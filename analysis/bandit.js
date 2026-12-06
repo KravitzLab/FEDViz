@@ -2,21 +2,22 @@
 const banditTrialCache=new WeakMap();
 function trials(rows){const cached=banditTrialCache.get(rows);if(cached)return cached;const out=[];let current=null,previous=null,segment=0;for(const r of rows){
  if(previous&&(r.concat!==previous.concat||r.e==='Startup'||(finite(r.t)&&finite(previous.t)&&r.t<previous.t))){current=null;segment++}
- if(choice(r)){current={...r,concat:segment,reward:false};out.push(current)}
+ if(r.e==='Poke'){if(current&&!current.reward)current.rewardUnknown=true;current=null;segment++;}
+ else if(choice(r)){current={...r,concat:segment,reward:false};out.push(current)}
  else if(current&&r.e==='Pellet'&&finite(r.t)&&finite(current.t)&&r.t>=current.t&&r.t-current.t<=120000)current.reward=true;
  previous=r;
  }banditTrialCache.set(rows,out);return out}
-function rev(rows,w){const a=trials(rows),out=[];for(let j=w;j<=a.length-w;j++){if(!a[j]||!['Left','Right'].includes(a[j].rich)||!['Left','Right'].includes(a[j-1].rich)||a[j].rich===a[j-1].rich)continue;const v=a.slice(j-w,j+w);if(v.every((r,i)=>r.concat===a[j].concat&&r.rich===(i<w?a[j-1].rich:a[j].rich)))out.push(v.map(r=>+(r.e===r.rich)))}return out}
+function rev(rows,w){const a=trials(rows),out=[];for(let j=w;j<=a.length-w;j++){if(!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const v=a.slice(j-w,j+w);if(v.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<w?a[j-1].rich:a[j].rich)))out.push(v.map(r=>+(r.e===r.rich)))}return out}
 const WIN_STAY_MAX_MS=600000,LOSE_SHIFT_MAX_MS=120000;
-function eligibleChoicePair(x,y){const dt=y.t-x.t;return x.concat===y.concat&&dt>=0&&dt<=(x.reward?WIN_STAY_MAX_MS:LOSE_SHIFT_MAX_MS)}
+function eligibleChoicePair(x,y){const dt=y.t-x.t;return !x.rewardUnknown&&x.concat===y.concat&&dt>=0&&dt<=(x.reward?WIN_STAY_MAX_MS:LOSE_SHIFT_MAX_MS)}
 function behavior(rows){let wins=0,stays=0,loss=0,shifts=0;const a=trials(rows);for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;if(x.reward){wins++;stays+=x.e===y.e}else{loss++;shifts+=x.e!==y.e}}return {'Win-stay':wins?stays/wins:NaN,'Lose-shift':loss?shifts/loss:NaN,PeakAccuracy:mean(rev(rows,11).map(v=>mean(v.slice(0,10))))}}
 
 function reversalMetrics(rows){
  const a=trials(rows),post=[],cost=[],perseveration=[],criterion=[],pre=[],total={n:0},eligible={n:0};
  for(let j=1;j<a.length;j++){
-  const l=a[j-1],r=a[j];if(l.concat!==r.concat||!['Left','Right'].includes(l.rich)||!['Left','Right'].includes(r.rich)||l.rich===r.rich)continue;total.n++;
-  const before=[],after=[];for(let k=j-2;k>=0&&before.length<10;k--){if(a[k].concat!==r.concat||a[k].rich!==l.rich)break;before.push(+(a[k].e===l.rich))}
-  for(let k=j;k<a.length;k++){if(a[k].concat!==r.concat||a[k].rich!==r.rich)break;after.push(+(a[k].e===r.rich))}
+  const l=a[j-1],r=a[j];if(l.concat!==r.concat||!probabilityChoiceEligible(l)||!probabilityChoiceEligible(r)||l.rich===r.rich)continue;total.n++;
+  const before=[],after=[];for(let k=j-2;k>=0&&before.length<10;k--){if(!probabilityChoiceEligible(a[k])||a[k].concat!==r.concat||a[k].rich!==l.rich)break;before.push(+(a[k].e===l.rich))}
+  for(let k=j;k<a.length;k++){if(!probabilityChoiceEligible(a[k])||a[k].concat!==r.concat||a[k].rich!==r.rich)break;after.push(+(a[k].e===r.rich))}
   if(after.length>=5)post.push(mean(after.slice(0,5)));
   if(before.length===10&&after.length>=10){eligible.n++;pre.push(mean(before));cost.push(mean(before)-mean(after.slice(0,10)))}
   const firstCorrect=after.indexOf(1);if(firstCorrect>=0)perseveration.push(firstCorrect);
@@ -30,7 +31,7 @@ function reversalMetrics(rows){
  function historyDesign(rows){
   const a=trials(rows),out=[];
   for(let i=HISTORY_LAGS;i<a.length;i++){const x=[1,...Array(2*HISTORY_LAGS).fill(0)];let ok=true;
-   for(let k=1;k<=HISTORY_LAGS;k++){const p=a[i-k],q=a[i-k+1],dt=q.t-p.t;if(p.concat!==q.concat||!finite(dt)||dt<0||dt>600000||!['Left','Right'].includes(p.e)){ok=false;break}x[1+(p.reward?0:HISTORY_LAGS)+k-1]=p.e==='Right'?1:-1}
+   for(let k=1;k<=HISTORY_LAGS;k++){const p=a[i-k],q=a[i-k+1],dt=q.t-p.t;if(p.rewardUnknown||p.concat!==q.concat||!finite(dt)||dt<0||dt>600000||!['Left','Right'].includes(p.e)){ok=false;break}x[1+(p.reward?0:HISTORY_LAGS)+k-1]=p.e==='Right'?1:-1}
    if(ok&&['Left','Right'].includes(a[i].e))out.push({x,y:+(a[i].e==='Right'),index:i});
   }return out;
  }
@@ -54,11 +55,17 @@ function reversalMetrics(rows){
  }
  function choiceHistoryPlots(fs){
   const fits=fs.map(f=>({f,m:choiceHistory(f.rows)})).filter(o=>o.m),x=[-1,-2,-3,-4,-5],traces=[];
-  for(const g of uniqueGroups(fs,gx)){const v=fits.filter(o=>group(o.f,gx)===g);if(!v.length)continue;for(const [k,label] of ['Rewarded','Unrewarded'].entries()){const samples=x.map((_,i)=>v.map(o=>o.m.b[1+k*HISTORY_LAGS+i])),y=samples.map(mean),se=samples.map(a=>a.length>1?Math.sqrt(a.reduce((s,q)=>s+(q-mean(a))**2,0)/(a.length-1)/a.length):null);traces.push({x,y,mode:'lines+markers',name:g+' (n='+v.length+')',legendgroup:g,showlegend:k===0,hovertemplate:esc(g)+' · '+label+'<br>Lag %{x}<br>Coefficient %{y:.3f}<extra></extra>',line:{color:color(g),dash:k?'dash':'solid'},error_y:{type:'data',array:se,visible:true}})}}
-  for(const [k,label] of ['Rewarded','Unrewarded'].entries())traces.push({x:[null],y:[null],mode:'lines',name:label,line:{color:'#9299a5',dash:k?'dash':'solid'},hoverinfo:'skip',showlegend:true});
+  for(const g of uniqueGroups(fs,gx)){
+   const v=fits.filter(o=>group(o.f,gx)===g);if(!v.length)continue;
+   const samples=x.map((_,i)=>v.map(o=>o.m.b[1+i]).filter(Number.isFinite)),y=samples.map(a=>a.length?mean(a):null);
+   const ci=samples.map((a,i)=>a.length>1?jStat.studentt.inv(.975,a.length-1)*Math.sqrt(a.reduce((sum,q)=>sum+(q-y[i])**2,0)/(a.length-1)/a.length):null);
+   const c=color(g),rgb=c.match(/^#([0-9a-f]{6})$/i),fill=rgb?'rgba('+[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16)).join(',')+',0.18)':'rgba(128,128,128,0.18)';
+   for(const sign of [-1,1])traces.push({type:'scatter',mode:'lines',x,y:y.map((m,i)=>ci[i]===null?null:m+sign*ci[i]),line:{width:0},showlegend:false,hoverinfo:'skip',connectgaps:false,legendgroup:g,...(sign===1?{fill:'tonexty',fillcolor:fill}:{})});
+   traces.push({type:'scatter',x,y,mode:'lines+markers',name:g+' (n='+v.length+')',legendgroup:g,showlegend:true,line:{color:c,width:2.5},marker:{size:6},connectgaps:false});
+  }
   $('choiceHistory').dataset.helpMetric='ChoiceHistory_coefficient';
-  plot('choiceHistory',traces,'Previous choice (lag)','Logistic coefficient',{height:370,margin:{l:65,r:15,t:65,b:55},legend:{orientation:'h',x:.5,xanchor:'center',y:1.05,yanchor:'bottom',groupclick:'togglegroup'},xaxis:{title:'Previous choice (lag)',tickvals:x,range:[-5.3,-.7],showgrid:false},yaxis:{title:'Logistic coefficient',zeroline:true,showgrid:false}});
-  plotMetric('choiceHistoryAUC','ChoiceHistory_AUC',fs,{height:370,yaxis:{title:'Held-out ROC AUC',range:[0,1],showgrid:false},shapes:[chanceLine]});
+  plot('choiceHistory',traces,'Previous choice (lag)','Rewarded choice coefficient',{height:370,margin:{l:65,r:15,t:65,b:55},legend:{orientation:'h',x:.5,xanchor:'center',y:1.05,yanchor:'bottom',groupclick:'togglegroup'},xaxis:{title:'Previous choice (lag)',tickvals:x,range:[-5.3,-.7],showgrid:false},yaxis:{title:'Rewarded choice coefficient',zeroline:true,showgrid:false}});
+  plotMetric('choiceHistoryAUC','ChoiceHistory_AUC',fs,{height:370,yaxis:{title:'Choice prediction AUC',range:[0,1],showgrid:false},shapes:[chanceLine]});
   $('historyCoverage').textContent=fits.length+' of '+fs.length+' recordings eligible';
   const omitted=fs.length-fits.length,short=fs.filter(f=>historyEligibilityCache.get(f.rows)==='short').length,other=omitted-short;
   const minGroup=Math.min(...uniqueGroups(fs,gx).map(g=>fits.filter(o=>group(o.f,gx)===g).length));
@@ -70,3 +77,6 @@ function reversalMetrics(rows){
   warning.textContent=notes.join(' ');warning.hidden=!notes.length;
   bind('historyCSV',()=>save('FEDViz_choice_history',fs.map(f=>{const m=choiceHistory(f.rows);return {filename:f.name,...f.meta,ChoiceHistory_AUC:m?.auc??NaN,Training_trials:m?.train??0,Test_trials:m?.test??0,Intercept:m?.b[0]??NaN,...Object.fromEntries(x.flatMap((_,i)=>[['Rewarded_lag_'+(i+1),m?.b[i+1]??NaN],['Unrewarded_lag_'+(i+1),m?.b[i+1+HISTORY_LAGS]??NaN]]))}})));
  }
+
+// Attribute behavioral observations to the phase of the next choice or reversal, without deleting intervening events.
+function phaseBehavior(rows){const a=trials(rows),bins={Day:{wins:0,stays:0,loss:0,shifts:0,peak:[]},Night:{wins:0,stays:0,loss:0,shifts:0,peak:[]}};const phase=t=>{if(!finite(t))return null;const h=new Date(t).getUTCHours();return bins[(day<night?h>=day&&h<night:h>=day||h<night)?'Day':'Night']};for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],b=phase(y.t);if(!b||!eligibleChoicePair(x,y))continue;if(x.reward){b.wins++;b.stays+=x.e===y.e}else{b.loss++;b.shifts+=x.e!==y.e}}for(let j=11;j<=a.length-11;j++){const b=phase(a[j]?.t);if(!b||!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))b.peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}return Object.fromEntries(Object.entries(bins).map(([k,b])=>[k,{'Win-stay':b.wins?b.stays/b.wins:NaN,'Lose-shift':b.loss?b.shifts/b.loss:NaN,PeakAccuracy:mean(b.peak)}]))}

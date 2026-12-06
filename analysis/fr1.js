@@ -1,12 +1,11 @@
 // FEDViz — analysis/fr1.js
+function fr1Observation(f){const rows=f.rows.filter(r=>finite(r.t));if(!rows.length)return null;const start=finite(f.alignedStart)?f.alignedStart:rows.reduce((m,r)=>Math.min(m,r.t),Infinity),end=finite(f.alignedEnd)&&!modeTrials()?f.alignedEnd:rows.reduce((m,r)=>Math.max(m,r.t),-Infinity);return {start,duration:(end-start)/3600000,observedFrom:finite(f.observedStart)?Math.max(0,(f.observedStart-start)/3600000):0,pellets:rows.filter(r=>r.e==='Pellet').map(r=>(r.t-start)/3600000).sort((a,b)=>a-b),i:0}}
+function fr1CommonHours(fs){const d=fs.map(fr1Observation).filter(Boolean).map(r=>r.duration).filter(v=>finite(v)&&v>=0);return d.length?Math.min(...d):0}
+function fr1TotalRecords(fs,force=false){if(!force&&!fr1CommonDuration)return fs;const end=fr1CommonHours(fs);return fs.map(f=>{const r=fr1Observation(f);const v=r&&r.observedFrom<=end&&r.duration>=end-1e-10?r.pellets.filter(h=>h<=end+1e-10).length:NaN;return {...f,analysisValues:{...summary(f),Total_pellets:v}}})}
 function fr1PelletChart(fs){
- const H=3600000, data=[];const durations=fs.map(f=>finite(f.alignedEnd)&&finite(f.alignedStart)?(f.alignedEnd-f.alignedStart)/H:profile(f).minutes/60).filter(v=>finite(v)&&v>=0),common=durations.length?Math.min(...durations):0;
+ const H=3600000,data=[],common=fr1CommonHours(fs);
  for(const g of uniqueGroups(fs,gx)){
-  const sessions=fs.filter(f=>group(f,gx)===g).map(f=>{
-   const rows=f.rows.filter(r=>finite(r.t));if(!rows.length)return null;
-   const start=finite(f.alignedStart)?f.alignedStart:rows.reduce((m,r)=>Math.min(m,r.t),Infinity),end=finite(f.alignedEnd)&&!modeTrials()?f.alignedEnd:rows.reduce((m,r)=>Math.max(m,r.t),-Infinity);
-   return {duration:(end-start)/H,observedFrom:finite(f.observedStart)?Math.max(0,(f.observedStart-start)/H):0,pellets:rows.filter(r=>r.e==='Pellet').map(r=>(r.t-start)/H).sort((a,b)=>a-b),i:0};
-  }).filter(Boolean);
+  const sessions=fs.filter(f=>group(f,gx)===g).map(fr1Observation).filter(Boolean);
   if(!sessions.length)continue;
   const max=fr1CommonDuration?common:sessions.reduce((m,r)=>Math.max(m,r.duration),0),step=Math.max(1/60,Math.ceil(max*60/600)/60),x=Array.from({length:Math.floor(max/step)+1},(_,i)=>i*step);
   if(x[x.length-1]<max)x.push(max);

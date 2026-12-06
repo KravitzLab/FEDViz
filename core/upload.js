@@ -34,7 +34,7 @@ function uploadProgress(status,detail='',done=null,total=1){
 function shortcutKeyRows(rows){
  if(!Array.isArray(rows)||!rows.length)return [];
  const headers=new Set(Object.keys(rows[0]).map(norm));
- if(headers.has('event'))return [];
+ if(headers.has('event')||(headers.has('activitypercent')&&(headers.has('datetime')||headers.has('timestamp'))))return [];
  if(!['filename','file','mouseid','id'].some(k=>headers.has(k)))return [];
  return rows.map(keyRow).map(({match_status,...r})=>r).filter(r=>r.filename||r.Mouse_ID||r.id);
 }
@@ -42,7 +42,7 @@ function shortcutKeyMatches(rows,recordings){
  return recordings.some(f=>keyMatches(f,rows,recordings)?.length===1);
 }
 async function load(list,continuingDrop=false){
- if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){alert('Clear the synthetic sample before appending recordings.');return}
+ if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){appAlert('Clear the synthetic sample before appending recordings.');return}
  if(!continuingDrop)importCancelled=false;importingFED=true;lockImportControls(true);setImportCancellable(true);
  let pending=[],sources=[],jobs=[],keyCandidates=[],done=0,skipped=0;const previousWarnings=uploadWarnings,logStart=logs.length;uploadWarnings=[];
  const names=new Set(append?files.map(f=>f.name):[]);
@@ -72,7 +72,7 @@ async function load(list,continuingDrop=false){
     if(continuingDrop){
      const header=Papa.parse(txt,{header:true,preview:1,skipEmptyLines:'greedy'}).meta.fields||[];
      const fields=header.map(norm);
-     if(!fields.includes('event')&&fields.some(k=>['filename','file','mouseid','id'].includes(k))){
+     if(!fields.includes('event')&&!(fields.includes('activitypercent')&&(fields.includes('datetime')||fields.includes('timestamp')))&&fields.some(k=>['filename','file','mouseid','id'].includes(k))){
       const parsed=Papa.parse(txt,{header:true,skipEmptyLines:'greedy'});
       const rows=shortcutKeyRows(parsed.data);
       if(rows.length&&!parsed.errors.length){keyCandidates.push({name:job.name,rows});done++;continue}
@@ -84,16 +84,16 @@ async function load(list,continuingDrop=false){
    done++;
   }
   await uploadYield();checkImportCancelled();
-  if(!append&&!pending.length){uploadProgress('No new recordings loaded','Existing recordings retained.',1,1);return}
+  if(!append&&!pending.length){uploadProgress('No new recordings loaded',uploadWarnings.length?uploadWarnings[0]+' · Existing recordings retained.':'Existing recordings retained.',1,1);return}
   const combined=append?[...files,...pending]:pending,matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,combined));
   let autoKey=null;
   if(matchingKeys.length===1){
-   if(!append||!key.length||confirm('Replace the current metadata key with '+matchingKeys[0].name+'?'))autoKey=matchingKeys[0];
+   if(!append||!key.length||await appConfirm('Replace the current metadata key with '+matchingKeys[0].name+'?'))autoKey=matchingKeys[0];
   }else if(matchingKeys.length>1){uploadWarnings.push('Multiple matching metadata keys found — choose one on Upload Key.')}
   for(const k of keyCandidates.filter(k=>!matchingKeys.includes(k)))uploadWarnings.push(k.name+' — metadata key did not uniquely match a recording.');
   checkImportCancelled();setImportCancellable(false);
   sources=[...acceptedSources].map(file=>file.webkitRelativePath||file.name);
-  if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
+  if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
   files.push(...pending);
   if(autoKey){key=autoKey.rows;keyMsg=autoKey.name;overrides.clear();for(const name of duplicateReviewExclusions)overrides.set(name,true);focusTask='';}
   if(key.length){
