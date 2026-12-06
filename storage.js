@@ -31,8 +31,8 @@ function restorePreferences(snapshot){
   pairMode=p.pairMode==='Select pairs'?'Select pairs':'Reference group';ref=typeof p.ref==='string'?p.ref:'';comparePairs=new Set(Array.isArray(p.comparePairs)?p.comparePairs.filter(x=>typeof x==='string'):[]);
  }catch(e){}
 }
-function resetPreferences(){
- if(!confirm('Reset analysis settings to defaults? Loaded recordings and exclusions will be retained.'))return;
+async function resetPreferences(){
+ if(!await appConfirm('Reset analysis settings to defaults? Loaded recordings and exclusions will be retained.'))return;
  excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};protocolSettings={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
  learningBinTrials=50;learningBinReversals=1;dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
  try{localStorage.removeItem(PREF_KEY)}catch(e){}
@@ -136,7 +136,7 @@ async function loadLastDataset(){
  finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 async function forgetLastDataset(){
- if(datasetBusy||!confirm('Remove the saved dataset from this browser? Currently loaded recordings will remain open.'))return;
+ if(datasetBusy||!await appConfirm('Remove the saved dataset from this browser? Currently loaded recordings will remain open.'))return;
  datasetBusy=true;updateDatasetButtons();
  try{await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.delete('recordings');store.delete('state')}));currentDatasetId=null;datasetAvailable=false;datasetNotice('Saved dataset removed.')}
  catch(e){datasetNotice('Could not remove saved dataset.')}
@@ -169,11 +169,11 @@ async function saveVizSession(){
    catch(e){if(e.name==='AbortError')return;if(e.name!=='SecurityError'&&e.name!=='NotAllowedError')throw e}
    if(handle){const writer=await handle.createWritable();await writer.write(blob);await writer.close();return}
   }
-  const answer=window.prompt('Save session as:',suggested);if(answer===null||!answer.trim())return;
+  const answer=await appPrompt('Save session as:',suggested);if(answer===null||!answer.trim())return;
   const name=answer.trim().replace(/[<>:"/\\|?*]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
   const url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
- }catch(e){alert('Could not save session: '+e.message)}
+ }catch(e){appAlert('Could not save session: '+e.message)}
 }
 function decodeVizSession(d){
  if(!d||d.format!==VIZ_FORMAT||d.schema!==VIZ_SCHEMA||!Array.isArray(d.recordings)||!d.recordings.length||!d.state||!Array.isArray(d.state.meta)||!d.preferences)throw Error('Not a supported FEDViz session file.');
@@ -209,6 +209,26 @@ async function decodeVizSessionWithProgress(d){
  }
  return restored;
 }
+// Application dialogs follow the current theme instead of browser chrome.
+function appDialog(message,{title='FEDViz',kind='confirm',initial='',accept='OK'}={}){
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');dialog.className='session-save-dialog app-dialog';dialog.setAttribute('aria-label',title);
+  const heading=document.createElement('h3');heading.textContent=title;
+  const text=document.createElement('p');text.textContent=message;
+  const form=document.createElement('form');form.method='dialog';
+  let input=null;if(kind==='prompt'){input=document.createElement('input');input.type='text';input.value=initial;input.setAttribute('aria-label',message);form.append(input)}
+  const actions=document.createElement('div');actions.className='session-replace-actions';
+  if(kind!=='alert'){const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';cancel.onclick=()=>dialog.close('cancel');actions.append(cancel)}
+  const ok=document.createElement('button');ok.type='submit';ok.className='session-replace-primary';ok.textContent=accept;actions.append(ok);form.append(actions);
+  form.onsubmit=e=>{e.preventDefault();dialog.close('accept')};
+  dialog.append(heading,text,form);document.body.append(dialog);
+  dialog.addEventListener('close',()=>{const yes=dialog.returnValue==='accept',value=kind==='prompt'?(yes?input.value:null):yes;dialog.remove();resolve(value)},{once:true});
+  dialog.showModal();if(input){input.focus();input.select()}else actions.firstElementChild.focus();
+ });
+}
+function appConfirm(message){return appDialog(message)}
+function appPrompt(message,initial){return appDialog(message,{kind:'prompt',initial,title:'Save session',accept:'Save'})}
+function appAlert(message){return appDialog(message,{kind:'alert'})}
 function confirmSessionReplacement(){
  return new Promise(resolve=>{
   const existing=document.querySelector('.session-replace-dialog');if(existing){resolve(false);return}
@@ -246,7 +266,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   view=['Data Slicer','Data Selection','Quality Control','Analysis','Circadian','Daily Analysis','Meal analysis','Correlational analyses','PCA','Behavioral Variability','Learning','Stats'].includes(d.view)?(d.view==='Data Slicer'?'Data Selection':d.view):'Data Selection';page=0;
   if(['light','dark'].includes(d.theme)&&document.documentElement.dataset.theme!==d.theme)$('themeToggle').click();
   savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size,origin);return true;
- }catch(e){alert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
+ }catch(e){appAlert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 
 
@@ -255,7 +275,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  const folderSupported=typeof window.showDirectoryPicker==='function';
  async function folderPermission(ask=false){if(!sessionFolder)return false;const options={mode:'readwrite'};return await sessionFolder.queryPermission(options)==='granted'||(ask&&await sessionFolder.requestPermission(options)==='granted')}
  async function writeSessionFile(folder,name,blob){const handle=await folder.getFileHandle(name,{create:true}),writer=await handle.createWritable();try{await writer.write(blob);await writer.close()}catch(e){try{await writer.abort()}catch{}throw e}}
- async function chooseSessionFolder(entry){try{const folder=await window.showDirectoryPicker({mode:'readwrite'});if(entry){let exists=false;try{await folder.getFileHandle(entry.name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!confirm('Replace '+entry.name+' in this folder?'))return;await writeSessionFile(folder,entry.name,entry.blob)}await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));sessionFolder=folder;sessionStatus('');await refreshRecentSessions()}catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}}
+ async function chooseSessionFolder(entry){try{const folder=await window.showDirectoryPicker({mode:'readwrite'});if(entry){let exists=false;try{await folder.getFileHandle(entry.name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!await appConfirm('Replace '+entry.name+' in this folder?'))return;await writeSessionFile(folder,entry.name,entry.blob)}await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));sessionFolder=folder;sessionStatus('');await refreshRecentSessions()}catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}}
  const sessionPrefix='named-session:';
  function sessionStatus(message){const el=$('recentSessionStatus');if(el)el.textContent=message}
  async function sessionCacheEntries(){
@@ -303,7 +323,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
     info.append(name,detail);
     info.onclick=async()=>{try{const file=e.handle?await e.handle.getFile():e.blob,revision=e.handle?await folderSessionRevision(file):browserSessionRevision(e);if(await loadVizSession(file,block,e.name,{location:e.location,revision,...(e.folder?{folder:e.folder}:{})})){await recordSessionAccess(e);await refreshRecentSessions()}}catch(err){sessionStatus('Could not open session: '+err.message)}};
     const del=document.createElement('button');del.type='button';del.textContent='Delete';del.onclick=async()=>{
-     if(!confirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
+     if(!await appConfirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
      try{
       if(e.handle){if(sessionFolder!==e.folder||!await folderPermission(true))throw Error('Folder access unavailable');await e.folder.removeEntry(e.name)}else await datasetTransaction('readwrite',store=>store.delete(sessionPrefix+e.name));
       await recordSessionAccess(e,true);sessionStatus('Deleted '+e.name);await refreshRecentSessions();
@@ -336,17 +356,17 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    if(choice==='overwrite'){name=lastDatasetSessionName;overwrite=true}
   }
   if(!overwrite){
-   const answer=prompt('Save session as:',lastDatasetSessionName?lastDatasetSessionName.replace(/\.(viz|json)$/i,'')+'_copy.json':suggested);if(answer===null||!answer.trim())return;
+   const answer=await appPrompt('Save session as:',lastDatasetSessionName?lastDatasetSessionName.replace(/\.(viz|json)$/i,'')+'_copy.json':suggested);if(answer===null||!answer.trim())return;
    name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
-   if(projectAutosaveConflict&&name===lastDatasetSessionName){alert('Choose a different name to keep the newer save.');return}
+   if(projectAutosaveConflict&&name===lastDatasetSessionName){appAlert('Choose a different name to keep the newer save.');return}
    origin=sessionFolder?{location:'folder',folder:sessionFolder}:{location:'browser'};
   }
   try{
   if(origin.location==='folder'){
    const folder=origin.folder,options={mode:'readwrite'};if(!folder||!(await folder.queryPermission(options)==='granted'||await folder.requestPermission(options)==='granted'))throw Error('Folder access denied.');
    let exists=false;try{await folder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}
-   if(!overwrite&&exists&&!confirm('Replace existing session '+name+'?'))return;
-   if(overwrite&&!exists&&!confirm('Original session no longer exists. Save it again?'))return;
+   if(!overwrite&&exists&&!await appConfirm('Replace existing session '+name+'?'))return;
+   if(overwrite&&!exists&&!await appConfirm('Original session no longer exists. Save it again?'))return;
    const previous=overwrite?origin.revision:null;
    const result=await withFolderSessionLock(name,async()=>{
     if(previous&&exists&&await folderSessionRevision(await (await folder.getFileHandle(name)).getFile())!==previous)return null;
@@ -357,8 +377,8 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   }else{
    const entries=await sessionCacheEntries(),existing=entries.find(e=>e.name===name),exists=!!existing;
    const expected=overwrite&&exists?origin.revision:browserSessionRevision(existing);
-   if(!overwrite&&exists&&!confirm('Replace existing session '+name+'?'))return;
-   if(overwrite&&!exists&&!confirm('Original session no longer exists. Save it again?'))return;
+   if(!overwrite&&exists&&!await appConfirm('Replace existing session '+name+'?'))return;
+   if(overwrite&&!exists&&!await appConfirm('Original session no longer exists. Save it again?'))return;
    const entry=newBrowserSessionEntry(name,blob,files.length);
    const written=await datasetTransaction('readwrite',(store,done)=>{const req=store.get(sessionPrefix+name);req.onsuccess=()=>{
     if(browserSessionRevision(req.result)!==expected){done(false);return}
