@@ -195,6 +195,18 @@ function beamMouseCohort(sources,primary=gx,secondary=gh){
  return {recordings,warnings,issues,sourceCount:sources.length};
 }
 function beamSelectedCohort(){return beamMouseCohort(selectedFiles().filter(beamSourceEligible))}
+ // Source groups retain provenance, including excluded sources and unresolved IDs.
+ function beamSourceGroups(sources=selectedFiles()){
+  const groups=new Map();
+  for(const f of sources){const id=beamExplicitID(f),k=id?'mouse:'+id:'unresolved:'+f.name;if(!groups.has(k))groups.set(k,{id,sources:[]});groups.get(k).sources.push(f)}
+  return [...groups.values()];
+ }
+ function selectedAnalysisUnits(){return beamOnly()?beamSelectedCohort().recordings:selectedFiles()}
+ function beamUnitStatus(sources=selectedFiles()){
+  const groups=beamSourceGroups(sources),cohort=beamMouseCohort(sources.filter(beamSourceEligible)),byID=new Map(cohort.recordings.map(f=>[beamExplicitID(f),f]));
+  return groups.map(g=>{const recording=byID.get(g.id),rs=recording?reasons(recording):uniq([...g.sources.flatMap(reasons),...cohort.issues.filter(o=>o.sources.some(n=>g.sources.some(f=>f.name===n))).map(o=>o.reason),...(!g.id?['Missing mouse ID']:[])]);return {...g,recording,excluded:!recording||excludedFile(recording),reasons:rs}});
+ }
+
 function beamAnalysisNote(){const a=beamSelectedCohort();return a.sourceCount+' eligible source files → '+a.recordings.length+' mice. Files are combined by explicit Mouse_ID before filtering.'+(a.warnings.length?' '+a.warnings.join(' · '):'')}
 
 function analyzed(){return active().filter(f=>meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>profile(f).trials>0||((isBeam(f)||isFreeFeed(f)||isFR1(f)||isPR1(f)||view==='Meal analysis'||view==='Circadian'||view==='Daily Analysis'||view==='Behavioral Variability'||view==='Stats')&&f.rows.length>0))}
@@ -220,12 +232,13 @@ function emptyAnalysisReasons(fs){
  return [...counts];
 }
 function showEmptyAnalysis(){
- const fs=selectedFiles(),reasons=emptyAnalysisReasons(fs);
- $('summary').textContent='0 of '+fs.length+' recordings retained';
+ const beam=beamOnly(),fs=selectedAnalysisUnits(),reasons=emptyAnalysisReasons(fs);
+ if(beam&&!fs.length)reasons.push(['No mergeable eligible mice; review source exclusions and Mouse_ID assignments',beamSourceGroups().length]);
+ $('summary').textContent='0 of '+(beam?beamSourceGroups().length:fs.length)+(beam?' mouse units retained':' recordings retained');
  const alignment= reasons.some(([reason])=>reason.startsWith('Circadian synchronization'));
  const selection=alignment||reasons.some(([reason])=>reason.startsWith('Data selection'));
  const qcIssue=reasons.some(([reason])=>reason.startsWith('Quality Control')||reason.includes('excluded')||reason.includes('Excluded'));
- $('body').innerHTML='<h2>No eligible recordings</h2>'+(fs.length?'<p>Here is why recordings are not available in the current analysis:</p><ul>'+reasons.map(([reason,n])=>'<li><strong>'+n+' of '+fs.length+'</strong> — '+esc(reason)+'</li>').join('')+'</ul><p>QC reasons can overlap; alignment and selection are checked first.</p>':'<p>Select a task type on the Upload tab.</p>')+(alignment?'<p>For short behavioral sessions, turn off circadian synchronization to retain trials at their original recording times.</p>':'')+'<div class="actions">'+(alignment?btn('Turn off synchronization','emptyDisableSync'):'')+(selection?btn('Review data selection','emptySelection'):'')+(qcIssue?btn('Review quality control','emptyQC'):'')+(!fs.length?btn('Go to Upload','emptyUpload'):'')+'</div>';
+ $('body').innerHTML='<h2>No eligible recordings</h2>'+((fs.length||beam)?'<p>Here is why recordings are not available in the current analysis:</p><ul>'+reasons.map(([reason,n])=>'<li><strong>'+n+' of '+(beam?beamSourceGroups().length:fs.length)+'</strong> — '+esc(reason)+'</li>').join('')+'</ul><p>QC reasons can overlap; alignment and selection are checked first.</p>':'<p>Select a task type on the Upload tab.</p>')+(alignment?'<p>For short behavioral sessions, turn off circadian synchronization to retain trials at their original recording times.</p>':'')+'<div class="actions">'+(alignment?btn('Turn off synchronization','emptyDisableSync'):'')+(selection?btn('Review data selection','emptySelection'):'')+(qcIssue?btn('Review quality control','emptyQC'):'')+(!fs.length?btn('Go to Upload','emptyUpload'):'')+'</div>';
  if($('emptyDisableSync'))bind('emptyDisableSync',()=>{slice.syncManual=true;slice.syncMode='None';savePreferences();render()});
  if($('emptySelection'))bind('emptySelection',()=>{view='Data Selection';render()});
  if($('emptyQC'))bind('emptyQC',()=>{view='Quality Control';render()});
@@ -462,9 +475,9 @@ function slicer(){
 
  refresh();
 }
-function updateSummary(){const el=$('summary');if(view==='Quality Control'){const detail=qcReport(),scoped=selectedFiles(),excluded=scoped.filter(excludedFile).length,passed=scoped.length>0&&excluded===0&&scoped.every(f=>investigationWarnings(f).length===0);el.innerHTML='<h3 style="margin:0">'+excluded+' of '+scoped.length+' recordings excluded'+(passed?' <span class="qc-all-passed">- all files passed QC</span>':'')+'</h3>'+(detail?'<span class="qc-reasons">'+detail+'</span>':'')}else el.textContent=active().length+' of '+selectedFiles().length+' recordings included'}
+function updateSummary(){const el=$('summary');if(beamOnly()){const units=beamUnitStatus(),n=units.filter(u=>u.excluded).length;el.textContent=view==='Quality Control'?n+' of '+units.length+' mouse units excluded':units.length-n+' of '+units.length+' mouse units included';return}if(view==='Quality Control'){const detail=qcReport(),scoped=selectedFiles(),excluded=scoped.filter(excludedFile).length,passed=scoped.length>0&&excluded===0&&scoped.every(f=>investigationWarnings(f).length===0);el.innerHTML='<h3 style="margin:0">'+excluded+' of '+scoped.length+' recordings excluded'+(passed?' <span class="qc-all-passed">- all files passed QC</span>':'')+'</h3>'+(detail?'<span class="qc-reasons">'+detail+'</span>':'')}else el.textContent=active().length+' of '+selectedFiles().length+' recordings included'}
 function updateExcludeLink(){
  if(!$('excludeLink'))return;
- $('excludeLink').textContent='Excluded ('+selectedFiles().filter(excludedFile).length+')';
+ $('excludeLink').textContent=beamOnly()?'Excluded mouse units ('+beamUnitStatus().filter(u=>u.excluded).length+')':'Excluded ('+selectedFiles().filter(excludedFile).length+')';
  document.querySelectorAll('[data-review]').forEach(el=>{const f=files[el.dataset.review],failed=failures(f);el.checked=excludedFile(f);el.disabled=failed.length>0;el.parentElement.title=failed.length?f.name+' · '+failed.join(', '):f.name});
 }
