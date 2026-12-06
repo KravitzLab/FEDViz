@@ -41,11 +41,11 @@ function runScientificValidation(){
   slice.requireFull=false;test('Combined limits allow incomplete when requested',true,()=>meetsWindow(f));slice.requireFull=true;
   Object.assign(slice,{mode:'Time',trialEdge:null,timeEdge:'First',timeN:24,syncMode:'ClockTime',syncMinute:1080});
   const aligned=rec([row(1),row(25),row(49),row(70,'Status')]);
-  test('Circadian start alignment',24,()=> (alignedBounds(aligned).start-T)/H);
-  slice.timeEdge='Last';test('Circadian end alignment',48,()=> (alignedBounds(aligned).end-T)/H);
-  test('End-aligned 24h interval',[25],()=>sliceRows(aligned).filter(choice).map(r=>(r.t-T)/H));
-  test('BEAM all-data clock alignment retains pre-anchor samples',[true,3,48,24],()=>{const old={...slice};try{Object.assign(slice,{mode:'All data',syncMode:'ClockTime',syncMinute:1080,timeEdge:null,trialEdge:null,requireFull:false});const f={...rec([row(1),row(25),row(49)]),sessionType:'BEAM',meta:{Session_type:'BEAM'}};return [meetsWindow(f),sliceRows(f).length,preBlockWindow(f).minutes/60,(clockAlignedBounds(f).start-T)/H]}finally{Object.assign(slice,old)}});
-  test('BEAM explicit clock window still trims samples',[1,24],()=>{const old={...slice};try{Object.assign(slice,{mode:'Time',syncMode:'ClockTime',syncMinute:1080,timeEdge:'First',timeN:24,timeMin:0,requireFull:false});const f={...rec([row(1),row(25),row(49)]),sessionType:'BEAM',meta:{Session_type:'BEAM'}};return [sliceRows(f).length,preBlockWindow(f).minutes/60]}finally{Object.assign(slice,old)}});
+  test('Circadian start alignment',0,()=> (alignedBounds(aligned).start-T)/H);
+  slice.timeEdge='Last';test('Circadian end alignment',70,()=> (alignedBounds(aligned).end-T)/H);
+  test('End-aligned 24h interval',[49],()=>sliceRows(aligned).filter(choice).map(r=>(r.t-T)/H));
+  test('First-day clock cutoff is identical for FED and BEAM',[[0,2,48],[0,2,48]],()=>{const old={...slice};try{Object.assign(slice,{mode:'All data',syncMode:'ClockTime',syncMinute:1080,timeEdge:null,trialEdge:null,requireFull:false});return ['Bandit','BEAM'].map(type=>{const f={...rec([row(-2),row(0),row(48)]),sessionType:type,meta:{Session_type:type}};return [(alignedBounds(f).start-T)/H,sliceRows(f).length,preBlockWindow(f).minutes/60]})}finally{Object.assign(slice,old)}});
+  test('Late start never jumps to next day',[true,3,48,0],()=>{const old={...slice};try{Object.assign(slice,{mode:'All data',syncMode:'ClockTime',syncMinute:1080,timeEdge:null,trialEdge:null,requireFull:false});const f=rec([row(1),row(25),row(49)]);return [meetsWindow(f),sliceRows(f).length,preBlockWindow(f).minutes/60,(alignedBounds(f).start-T)/H]}finally{Object.assign(slice,old)}});
   test('Filtered metrics recalculate for every recording in either order',[[2,3],[3,2]],()=>{
    const oldFiles=files,oldProtocol=selectedProtocol,oldSlice={...slice};
    try{
