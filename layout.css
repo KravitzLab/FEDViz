@@ -452,3 +452,5 @@ html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
 #selectionSidebar .selection-window .edge-options label{font-size:11px;padding:6px 3px;white-space:normal;text-align:center;line-height:1.2;min-width:0}
 #selectionSidebar .hours-range-label{font-size:11px;gap:4px}
 #selectionSidebar .hours-range{margin:6px 0}
+
+.project-autosave{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:2px;font-size:11px;white-space:nowrap}.project-autosave label{display:flex;align-items:center;gap:5px;cursor:pointer}.project-autosave input{width:auto;min-height:0;margin:0;accent-color:#4088dc}.project-autosave small{font-size:10px;color:var(--mute);max-width:200px;white-space:normal;text-align:right}.project-autosave small:empty{display:none}
