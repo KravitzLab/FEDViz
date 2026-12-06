@@ -150,7 +150,7 @@ try{
   const {page,context,errors}=await fresh();
   const name='same-name.json',copy='imported-copy.json';
   try{
-   await page.getByRole('heading',{name:'Load a locally saved session',exact:true}).waitFor();
+   await page.getByRole('heading',{name:'Recent sessions',exact:true}).waitFor();
    await page.getByRole('button',{name:'Import session',exact:true}).waitFor();
    const payload=await page.evaluate(async name=>{
     const make=filename=>{const f=parse(filename,'DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');files=[f];selectedProtocol='FR1';return JSON.stringify(sessionSnapshot())};
