@@ -129,19 +129,36 @@ function investigationPlot(f,reason,el){
 function bindInvestigationPlots(){
  document.querySelectorAll('[data-investigation]').forEach(button=>button.onclick=()=>{
   const panel=button.closest('tr').nextElementSibling.querySelector('.investigation-plot');
-  const same=panel.dataset.active===button.dataset.reason&&!panel.hidden;
+  const active=button.dataset.investigation+':'+button.dataset.reason;
+  const same=panel.dataset.active===active&&!panel.hidden;
   panel.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.purge(p));
-  panel.replaceChildren();panel.hidden=same;panel.closest('tr').hidden=same;panel.dataset.active=button.dataset.reason;
+  panel.replaceChildren();panel.hidden=same;panel.closest('tr').hidden=same;panel.dataset.active=active;
   button.closest('td').querySelectorAll('[data-investigation]').forEach(b=>b.setAttribute('aria-expanded',String(b===button&&!same)));
   if(!same)investigationPlot(files[Number(button.dataset.investigation)],button.dataset.reason,panel);
  });
 }
 function investigationList(retained){
  const included=selectedFiles().filter(f=>!excludedFile(f)||overrides.get(f.name)===true||retained.has(f)||failures(f).includes('Possible RTC issue'));
- const merge=beamOnly()?beamSelectedCohort():null;
+ const beam=beamOnly(),merge=beam?beamSelectedCohort():null;
  const mergedGaps=(merge?.recordings||[]).map(f=>({f,c:beamCoverage(f.rows)})).filter(o=>o.c.gaps&&o.c.missing>0);
- const flagged=included.map(f=>[f,[...investigationWarnings(f),...(merge?.issues||[]).filter(o=>o.sources.includes(f.name)).map(o=>[o.reason,o.detail]),...mergedGaps.filter(o=>o.f.beamSources.includes(f.name)).map(o=>['Mouse-level BEAM coverage',o.f.meta.Mouse_ID+': '+o.c.observed.toFixed(1)+' of '+o.c.elapsed.toFixed(1)+' h estimated observed; '+o.c.gaps+' sampling gaps'])]]).filter(([f,w])=>w.length);
- return '<section style="margin:8px 0 42px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">Files to investigate ('+flagged.length+' of '+included.length+')'+(flagged.length?'':'. <span class="qc-no-warnings">No warnings detected.</span>')+'</h3>'+(flagged.length?'<div style="display:flex;gap:6px"><button type="button" id="investigationSelectAll" title="Exclude all selectable flagged recordings">Select all</button><button type="button" id="investigationSelectNone" title="Clear manual exclusions for selectable flagged recordings">Select none</button></div>':'')+'</div>'+(flagged.length?'<div class="scroll"><table><thead><tr><th style="width:44px;text-align:center;padding:4px 6px">Exclude</th><th>Filename</th><th>Warnings (click to inspect graph)</th></tr></thead><tbody>'+flagged.map(([f,w])=>'<tr><td style="vertical-align:middle;text-align:center;padding:4px 6px"><input style="width:12px;height:12px;min-height:0;padding:0;margin:0;vertical-align:middle" type="checkbox" data-qc-exclude="'+files.indexOf(f)+'" aria-label="Exclude '+esc(f.name)+'" '+(excludedFile(f)?'checked ':'')+(failures(f).length?'disabled ':'')+'></td><td>'+esc(f.name)+'</td><td>'+w.map(([reason,detail,rows])=>'<button type="button" class="qc-chip" style="'+qcStyle(reason)+';cursor:pointer" data-investigation="'+files.indexOf(f)+'" data-reason="'+esc(reason)+'" aria-expanded="false" title="'+esc(investigationHover(rows))+'">'+esc(reason+' · '+detail)+'</button>').join(' ')+'</td></tr><tr hidden><td colspan="3"><div class="investigation-plot" hidden style="width:min(660px,100%);margin:0 0 20px"></div></td></tr>').join('')+'</tbody></table></div>':'')+'</section>';
+ const groups=new Map();
+ for(const f of included){
+  const id=beam?beamExplicitID(f):'',key=id?'mouse:'+id:'file:'+files.indexOf(f);
+  if(!groups.has(key))groups.set(key,{id,sources:[],warnings:[]});
+  const g=groups.get(key);g.sources.push(f);
+  for(const w of investigationWarnings(f))g.warnings.push({f,w});
+  for(const o of (merge?.issues||[]).filter(o=>o.sources.includes(f.name)))if(!g.warnings.some(v=>v.issue===o))g.warnings.push({f,w:[o.reason,o.detail],issue:o});
+  for(const o of mergedGaps.filter(o=>o.f.beamSources.includes(f.name)))if(!g.warnings.some(v=>v.coverage===o))g.warnings.push({f,w:['Mouse-level BEAM coverage',o.f.meta.Mouse_ID+': '+o.c.observed.toFixed(1)+' of '+o.c.elapsed.toFixed(1)+' h estimated observed; '+o.c.gaps+' sampling gaps'],coverage:o});
+ }
+ const flagged=[...groups.values()].filter(g=>g.warnings.length);
+ const box=f=>'<input style="width:12px;height:12px;min-height:0;padding:0;margin:0;vertical-align:middle" type="checkbox" data-qc-exclude="'+files.indexOf(f)+'" aria-label="Exclude '+esc(f.name)+'" '+(excludedFile(f)?'checked ':'')+(failures(f).length?'disabled ':'')+'>';
+ const chip=({f,w:[reason,detail,rows],coverage,issue})=>'<button type="button" class="qc-chip" style="'+qcStyle(reason)+';cursor:pointer" data-investigation="'+files.indexOf(f)+'" data-reason="'+esc(reason)+'" aria-expanded="false" title="'+esc((beam&&!coverage&&!issue?f.name+' — ':'')+investigationHover(rows))+'">'+esc(reason+' · '+detail)+'</button>';
+ const row=g=>{
+  const grouped=beam&&g.id;
+  const controls=grouped?'<details><summary>'+g.sources.length+' source file'+(g.sources.length===1?'':'s')+'</summary>'+g.sources.map(f=>'<div style="display:flex;align-items:center;gap:6px;margin:5px 0">'+box(f)+'<span style="overflow-wrap:anywhere">'+esc(f.name.split(/[\\\\/]/).pop())+'</span></div>').join('')+'</details>':box(g.sources[0]);
+  return '<tr><td style="vertical-align:middle;padding:4px 6px">'+controls+'</td><td>'+esc(grouped?g.id:g.sources[0].name)+'</td><td>'+g.warnings.map(chip).join(' ')+'</td></tr><tr hidden><td colspan="3"><div class="investigation-plot" hidden style="width:min(660px,100%);margin:0 0 20px"></div></td></tr>';
+ };
+ return '<section style="margin:8px 0 42px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">'+(beam?'Mice / recordings to investigate':'Files to investigate')+' ('+flagged.length+' of '+groups.size+')'+(flagged.length?'':'. <span class="qc-no-warnings">No warnings detected.</span>')+'</h3>'+(flagged.length&&!beam?'<div style="display:flex;gap:6px"><button type="button" id="investigationSelectAll" title="Exclude all selectable flagged recordings">Select all</button><button type="button" id="investigationSelectNone" title="Clear manual exclusions for selectable flagged recordings">Select none</button></div>':'')+'</div>'+(flagged.length?'<div class="scroll"><table><thead><tr><th style="width:44px;text-align:center;padding:4px 6px">'+(beam?'Source files / exclude':'Exclude')+'</th><th>'+(beam?'Mouse ID / filename':'Filename')+'</th><th>Warnings (click to inspect graph)</th></tr></thead><tbody>'+flagged.map(row).join('')+'</tbody></table></div>':'')+'</section>';
 }
 function exportKeyRow(f){
  const excluded=excludedFile(f), rs=failures(f), notesKey=Object.keys(f.meta).find(k=>k.trim().toLowerCase()==='notes')||'Notes';
