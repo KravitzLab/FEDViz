@@ -3,12 +3,12 @@ function extendedReversals(rows){
  const a=trials(rows),out=[];
  for(let j=11;j<=a.length-11;j++){
   const before=a[j-1],after=a[j];
-  if(!after||!['Left','Right'].includes(before.rich)||!['Left','Right'].includes(after.rich)||before.rich===after.rich)continue;
+  if(!probabilityChoiceEligible(before)||!probabilityChoiceEligible(after)||before.rich===after.rich)continue;
   const core=a.slice(j-11,j+11);
-  if(!core.every((r,i)=>r.concat===after.concat&&r.rich===(i<11?before.rich:after.rich)))continue;
+  if(!core.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===after.concat&&r.rich===(i<11?before.rich:after.rich)))continue;
   const v=Array(60).fill(null);
-  for(let k=1;k<=30;k++){const r=a[j-k];if(!r||r.concat!==after.concat||r.rich!==before.rich)break;v[30-k]=+(r.e===r.rich)}
-  for(let k=0;k<30;k++){const r=a[j+k];if(!r||r.concat!==after.concat||r.rich!==after.rich)break;v[30+k]=+(r.e===r.rich)}
+  for(let k=1;k<=30;k++){const r=a[j-k];if(!probabilityChoiceEligible(r)||r.concat!==after.concat||r.rich!==before.rich)break;v[30-k]=+(r.e===r.rich)}
+  for(let k=0;k<30;k++){const r=a[j+k];if(!probabilityChoiceEligible(r)||r.concat!==after.concat||r.rich!==after.rich)break;v[30+k]=+(r.e===r.rich)}
   out.push(v);
  }
  return out;

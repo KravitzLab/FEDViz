@@ -64,3 +64,6 @@ function beamWeightedMean(rows,key){
  let sum=0,weight=0;for(const {r,lo,hi} of beamSampleSupport(rows)){if(finite(r[key])&&hi>lo){sum+=r[key]*(hi-lo);weight+=hi-lo}}
  return weight?sum/weight:mean(rows.map(r=>r[key]).filter(finite));
 }
+
+// Keep raw events for counts, but omit ambiguous active/high-probability labels from accuracy and reversal metrics.
+function probabilityChoiceEligible(r){return !!r&&choice(r)&&!r.probConflict&&['Left','Right'].includes(r.rich)}

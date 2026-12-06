@@ -14,7 +14,7 @@ function profile(f){
    if(!choice(r))continue;
    trials++;if(finite(r.t))stamped++;
    const side=r.rich;
-   if(side!=='Left'&&side!=='Right'){unknown++;continue}
+   if(r.probConflict){unknown++;previous='';continue}if(side!=='Left'&&side!=='Right'){unknown++;continue}
    if(previous&&side!==previous)switches++;
    previous=side;
  }

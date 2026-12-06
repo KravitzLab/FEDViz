@@ -12,7 +12,7 @@ function learningProgress(values,bin=learningBinTrials){
  return {values:bins,index:n>=2?100*bins.reduce((s,v,i)=>s+(i-mid)*v,0)/den:NaN};
 }
 function learningRecord(f){
- const validChoices=trials(f.rows).filter(r=>finite(r.t)&&['Left','Right'].includes(r.rich)&&['Left','Right'].includes(r.e)&&!r.probConflict).map(r=>+(r.e===r.rich));
+ const validChoices=trials(f.rows).filter(r=>finite(r.t)&&probabilityChoiceEligible(r)).map(r=>+(r.e===r.rich));
  const progress=learningProgress(validChoices);
  return {progress,v:{Learning_index_pp_per_100_trials:progress.index*100/learningBinTrials,Learning_bin_trials:learningBinTrials,Learning_progress_bins:progress.values.length,Learning_progress_early_accuracy:progress.values[0]??NaN,Learning_progress_late_accuracy:progress.values.at(-1)??NaN,Learning_valid_trials:validChoices.length}};
 }
@@ -27,7 +27,7 @@ function learningCohortRecords(fs){const records=fs.filter(isBandit).map(f=>({f,
 function instrumentalLearningRecords(fs,mode,bin){
  const pr=mode==='PR1',key='Learning_index_pp_per_100_pokes';
  const records=fs.filter(pr?isPR1:isFR1).map(f=>{
-  const valid=f.rows.filter(r=>finite(r.t)&&['Left','Right'].includes(r.e)&&['Left','Right'].includes(r.rich)&&!r.probConflict).map(r=>+(r.e===r.rich)*100);
+  const valid=f.rows.filter(r=>finite(r.t)&&probabilityChoiceEligible(r)).map(r=>+(r.e===r.rich)*100);
   const values=Array.from({length:Math.floor(valid.length/bin)},(_,i)=>mean(valid.slice(i*bin,(i+1)*bin)));
   return {f,progress:{values},v:{Learning_valid_pokes:valid.length,Learning_omitted_pokes:f.rows.filter(r=>['Left','Right','Poke'].includes(r.e)).length-valid.length}};
  });
@@ -76,7 +76,7 @@ function secondaryLearningRecords(fs,spec,bin=learningBinTrials){
  const pre=spec.metric==='PeakAccuracy';
  if(pre)bin=learningBinReversals;
  const records=fs.map(f=>{
-  const a=trials(f.rows),valid=r=>finite(r.t)&&['Left','Right'].includes(r.e),target=r=>valid(r)&&['Left','Right'].includes(r.rich)&&!r.probConflict;
+  const a=trials(f.rows),valid=r=>finite(r.t)&&['Left','Right'].includes(r.e),target=r=>valid(r)&&probabilityChoiceEligible(r);
   if(pre){
    const values=[],w=11;
    for(let j=w;j<a.length;j++){

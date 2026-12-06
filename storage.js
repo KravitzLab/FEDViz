@@ -162,7 +162,7 @@ async function forgetLastDataset(){
  catch(e){datasetNotice('Could not remove saved dataset.')}
  finally{datasetBusy=false;updateDatasetButtons()}
 }
-$('protocolSelect').oninput=e=>{const p=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';e.target.setAttribute('aria-valuetext',p||'Choose session type');$('protocolTicks').querySelectorAll('button').forEach(b=>{const active=b.dataset.protocolIndex===e.target.value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})};$('protocolSelect').onchange=e=>{const next=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';if(next===selectedProtocol)return;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));applyProtocolPreferences();applyDefaultSynchronization();render();savePreferences();rememberMetadata()};
+$('protocolSelect').oninput=e=>{const p=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';e.target.setAttribute('aria-valuetext',p||'Choose session type');$('protocolTicks').querySelectorAll('button').forEach(b=>{const active=b.dataset.protocolIndex===e.target.value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})};$('protocolSelect').onchange=e=>{const next=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';if(!transitionProtocol(next))return;applyDefaultSynchronization();render();savePreferences();rememberMetadata()};
 $('groupFilter').oninput=quickGroupUI;$('groupName').oninput=quickGroupUI;
 $('groupSelectAll').onchange=e=>{const query=$('groupFilter').value.trim().toLowerCase();for(const f of selectedFiles().filter(f=>f.name.toLowerCase().includes(query))){if(e.target.checked)quickGroupSelection.add(f.name);else quickGroupSelection.delete(f.name)}quickGroupUI()};
 bind('assignGroup',()=>{const name=$('groupName').value.trim();if(name)applyQuickGroup(selectedFiles().filter(f=>quickGroupSelection.has(f.name)),()=>name)});
@@ -503,3 +503,5 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  }
  const projectAutosaveControl=$('projectAutosave');
  if(projectAutosaveControl){projectAutosaveControl.checked=projectAutosaveEnabled;projectAutosaveControl.onchange=()=>{try{localStorage.setItem('fedviz-project-autosave',projectAutosaveControl.checked?'on':'off')}catch{}if(projectAutosaveControl.checked){if(projectAutosaveConflict)showProjectAutosaveConflict();else{projectAutosaveStatus('');scheduleProjectAutosave()}}else{clearTimeout(projectAutosaveTimer);projectAutosaveTimer=null;projectAutosaveStatus('Autosave off')}}}
+
+function transitionProtocol(next){if(next===selectedProtocol)return false;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));applyProtocolPreferences();return true}

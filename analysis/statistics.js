@@ -38,3 +38,9 @@ function barTest(samples) {
   return {label: name + ' · ' + pLabel, name, p, pLabel};
 }
 const chanceLine={type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:0.5,y1:0.5,line:{color:'#bfc3c8',width:1,dash:'dash'}};
+
+// Primary-group contrasts within each selected secondary-factor level.
+function stratifiedWelchComparisons(pts,a,b,secondary=false){
+ const levels=secondary?uniq(pts.filter(p=>[a,b].includes(p.f[0])).map(p=>p.f[1])):[null];
+ return levels.flatMap(level=>{const rows=pts.filter(p=>level===null||p.f[1]===level),u=rows.filter(p=>p.f[0]===a).map(p=>p.y),v=rows.filter(p=>p.f[0]===b).map(p=>p.y),result=welchTest(u,v);return result&&finite(result.t)?[{level,nA:u.length,nB:v.length,result}]:[]});
+}

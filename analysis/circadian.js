@@ -36,10 +36,10 @@ function computeCircProfile(f,metrics){
   const get=t=>{const h=hour(t);if(!behaviorHours.has(h))behaviorHours.set(h,{wins:0,stays:0,loss:0,shifts:0,peak:[]});return behaviorHours.get(h)};
   const a=trials(f.rows);
   for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;const b=get(y.t);if(x.reward){b.wins++;b.stays+=x.e===y.e}else{b.loss++;b.shifts+=x.e!==y.e}}
-  for(let j=11;j<=a.length-11;j++){if(!a[j]||!['Left','Right'].includes(a[j].rich)||!['Left','Right'].includes(a[j-1].rich)||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))get(a[j].t).peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}
+  for(let j=11;j<=a.length-11;j++){if(!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))get(a[j].t).peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}
  }
  for(const [h,b] of bins){
-  const a=b.rows,p=a.filter(choice),target=p.filter(r=>r.rich==='Left'||r.rich==='Right'),correct=target.filter(r=>r.e===r.rich).length;
+  const a=b.rows,p=a.filter(choice),target=p.filter(probabilityChoiceEligible),correct=target.filter(r=>r.e===r.rich).length;
   const count=e=>a.reduce((n,r)=>n+(r.e===e),0),pellets=count('Pellet'),v={Total_pokes:p.length+count('Poke'),Total_pellets:pellets,Active_Pokes:target.length?correct:NaN,Inactive_Pokes:target.length?target.length-correct:NaN,Accuracy:target.length?correct/target.length:NaN,PokesPerPellet:pellets?(p.length+count('Poke'))/pellets:NaN,...timingMetrics(a),LeftinTimeOut:count('LeftinTimeOut'),'Left Poke with Pellet':count('LeftWithPellet'),Right_Poke:count('Right'),Left_Poke:count('Left')};
   const z=behaviorHours.get(h);if(needBehavior&&z)Object.assign(v,{'Win-stay':z.wins?z.stays/z.wins:NaN,'Lose-shift':z.loss?z.shifts/z.loss:NaN,PeakAccuracy:mean(z.peak)});
   if(needPR&&isPR1(f))Object.assign(v,isPRExp(f)?prExpSummary(a).metrics:prMetrics(a));

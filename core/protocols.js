@@ -27,10 +27,10 @@ function analysisProtocolLabel(mode,recordings){
 }
 function reconcileProtocols(){
  const counts=protocolCounts(),signature=[...counts.keys()].sort().join('|'),previous=selectedProtocol;
- if(!counts.has(selectedProtocol))selectedProtocol=[...counts.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))[0]||'';
+ if(!counts.has(selectedProtocol)){const next=[...counts.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))[0]||'';transitionProtocol(next)}
  protocolSignature=signature;
  const logo=document.querySelector('.fedviz-logo');if(logo){const beam=selectedProtocol==='BEAM';logo.alt=beam?'BEAMViz':'FEDViz';if(beam){beamTransparentLogo().then(src=>{if(selectedProtocol==='BEAM')logo.src=src}).catch(console.error)}else logo.src='icons/fedviz-logo.png';}
- if(previous!==selectedProtocol)applyProtocolPreferences();applyDefaultSynchronization();
+ applyDefaultSynchronization();
  const panel=$('protocolPicker'),select=$('protocolSelect');
  panel.hidden=counts.size<2&&!selectedProtocol.startsWith('Bandit mixed')&&selectedProtocol!=='Unknown';
  const options=[...counts.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
