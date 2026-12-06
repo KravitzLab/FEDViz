@@ -18,15 +18,15 @@ function crossMerge(tasks){
 }
 function crossTaskCollect(){
  const original={protocol:selectedProtocol,settings:captureProtocolSettings(),qc:{...qc},gx,gh,autoGroup,autoSex,view,banditSwitchMin,alignmentDatasetRows,alignmentDatasetProtocol};
- const tasks=[];
- try{for(const task of crossSelectedTasks()){
+ const tasks=[],selectedTasks=crossSelectedTasks();
+ try{for(const task of selectedTasks){
   selectedProtocol=task;
   const p=task===original.protocol?original.settings:Object.hasOwn(protocolSettings,task)?protocolSettings[task]:null;
   Object.assign(slice,sliceDefaults,p?.slice||{});Object.assign(qc,qcDefaults,{trials:p?.trials??0,hours:p?.hours??0,excludeRTC:original.qc.excludeRTC});
   gx=p?.gx||'Group';gh=p?.gh||'';autoGroup=p?.autoGroup??true;autoSex=p?.autoSex??false;circLightsOff=p?.circLightsOff??18;
   invalidateMetadataMetrics();resetColorLookup();qc.switches=selectedSwitchMinimum();
   const fs=selectedFiles();if(autoGroup)gx=defaultGroup(fs);if(autoSex)gh=new Set(fs.map(f=>String(f.meta.Sex||'').trim().toLowerCase()).filter(Boolean)).size>1?'Sex':'';
-  applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
+  if(!p){Object.assign(slice,{syncMode:'None',syncManual:true,mode:'All data'});}else applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
   const values=task==='BEAM'?retained.map(f=>({f,v:beamStatsValues(f)})):correlationMetricRows(retained);
   const keys=new Set([...corePlotMetrics,...Object.keys(correlationExtraLabels),'BEAM_activity_Light','BEAM_activity_Dark','BEAM_inactivity_Light','BEAM_inactivity_Dark','BEAM_cosinor_mesor','BEAM_cosinor_range','BEAM_cosinor_R2']);
   tasks.push({task,total:task==='BEAM'?beamSourceGroups(fs).length:fs.length,records:values.map(({f,v})=>({id:crossMouseID(f),group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))}))});
@@ -39,8 +39,8 @@ function crossTaskView(){
  const d=crossTaskData=crossTaskCollect();const shared=d.rows.filter(r=>r.tasks.size>=2).length;
  $('summary').textContent=d.rows.length+' unique mice · '+shared+' matched across tasks';
  const defaults=['Total_pellets','Accuracy','Learning_index_pp_per_100_trials','MedianBreakPoint','PRExp_median_breakpoint_FR','Meal_pct_outside','BEAM_activity_Dark'];
- if(crossTaskPicked===null||![...crossTaskPicked].some(m=>d.metrics.includes(m)))crossTaskPicked=new Set(d.metrics.filter(m=>defaults.includes(m.split(' · ')[1])));
- const body=$('body');body.innerHTML='<h2>Cross-task analysis <small style="color:var(--mute)">Beta</small></h2><p class="stats-compact-note">Exact Mouse_ID matching; inferred IDs and repeated IDs within FED tasks are omitted. Eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC settings. Group labels use the Key Group column.</p>'+table(d.coverage)+'<div class="actions" style="margin:12px 0"><button id="crossExport">Download merged metrics CSV</button><label><input type="radio" name="crossMode" value="Correlations" '+(crossTaskMode==='Correlations'?'checked':'')+'> Correlations</label><label><input type="radio" name="crossMode" value="Discovery" '+(crossTaskMode==='Discovery'?'checked':'')+'> Discovery</label><label><input type="radio" name="crossMode" value="PCA" '+(crossTaskMode==='PCA'?'checked':'')+'> PCA</label></div><div id="crossResult"></div>';
+ if(crossTaskPicked===null)crossTaskPicked=new Set(d.metrics.filter(m=>defaults.includes(m.split(' · ')[1])));
+ const body=$('body');body.innerHTML='<h2>Cross-task analysis <small style="color:var(--mute)">Beta</small></h2><p class="stats-compact-note">Exact Mouse_ID matching; inferred IDs and repeated IDs within FED tasks are omitted. Eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC settings; tasks without saved settings use all data without clock alignment. Group labels use the Key Group column.</p>'+table(d.coverage)+'<div class="actions" style="margin:12px 0"><button id="crossExport">Download merged metrics CSV</button><label><input type="radio" name="crossMode" value="Correlations" '+(crossTaskMode==='Correlations'?'checked':'')+'> Correlations</label><label><input type="radio" name="crossMode" value="Discovery" '+(crossTaskMode==='Discovery'?'checked':'')+'> Discovery</label><label><input type="radio" name="crossMode" value="PCA" '+(crossTaskMode==='PCA'?'checked':'')+'> PCA</label></div><div id="crossResult"></div>';
  $('crossExport').disabled=!d.rows.length;$('crossExport').onclick=()=>crossTaskExport(d);
  body.querySelectorAll('[name="crossMode"]').forEach(b=>b.onchange=()=>{crossTaskMode=b.value;crossTaskDraw(d)});
  const panel=$('analysisFilters');panel.innerHTML='<h3>Cross-task metrics</h3><div class="actions"><button type="button" id="crossSelectAll" class="metric-bulk-action" style="font-size:11px;padding:3px 8px;background:#687585;color:#fff;border:1px solid #687585">Select all</button><button type="button" id="crossAllTasks">All tasks</button><button type="button" id="crossTopBehavior">Top 10 behavioral pairs</button><button type="button" id="crossClear" class="metric-bulk-action" style="font-size:11px;padding:3px 8px;background:#687585;color:#fff;border:1px solid #687585">Clear all</button></div>'+crossSelectedTasks().map(t=>'<details open><summary>'+esc(t)+'</summary><div class="metric-scroll">'+d.metrics.filter(m=>m.startsWith(t+' · ')).map(m=>'<label><input type="checkbox" data-cross="'+d.metrics.indexOf(m)+'" '+(crossTaskPicked.has(m)?'checked':'')+'> '+esc(axisLabel(m.slice(t.length+3)))+'</label>').join('')+'</div></details>').join('');
