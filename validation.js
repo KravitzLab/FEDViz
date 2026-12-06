@@ -74,6 +74,7 @@ function runScientificValidation(){
   test('Metric category toggle preserves other selections and clears full categories',true,()=>{const names=['Total_pokes','Total_pellets','Accuracy'],category='Feeding & responding',partial=['Total_pokes','Accuracy'],all=toggleMetricCategory(names,partial,category),none=toggleMetricCategory(names,all,category);return metricCategorySelection(names,partial,category).some&&!metricCategorySelection(names,partial,category).all&&all.includes('Total_pellets')&&none.length===1&&none[0]==='Accuracy'});
   test('RL comparisons require strictly more than half passing in every group',[false,true,false],()=>[rlComparisonEligible([{a:[true,false]}],Boolean),rlComparisonEligible([{a:[true,true,false]}],Boolean),rlComparisonEligible([{a:[true,true,true]},{a:[true,false]}],Boolean)]);
   test('Discovery eligibility diagnoses missing overlap and constant metrics',[6,2,1,1,0],()=>{const a='FR1 · Total_pellets',b='FREE_FEED · Total_pellets',c='FR1 · Total_pokes',rows=Array.from({length:6},(_,i)=>({v:{[a]:i,[b]:i<3?i:NaN,[c]:1}})),e=discoveryEligibility({rows,metrics:[a,b,c]},a);return [e.available,e.candidates,e.insufficient,e.constant,e.eligible]});
+  test('Satiety index retains recordings missing large meals',true,()=>{const m=Math.max(2,mealMinimum),pairs=[m,m+2].flatMap((size,i)=>Array.from({length:3},()=>({size,gap:10+8*i}))),a=mealSatietyFit(pairs);return a.index===4&&Number.isNaN(a.values[1])&&Number.isNaN(a.values[3])});
   test('Timestamp parser',T,()=>time('01:01:2025 18:00:00'));
   test('Invalid calendar date rejected',true,()=>!finite(time('02:30:2025 18:00:00')));
   test('Folder import retains nested CSVs only',2,()=>folderRecordingFiles([{name:'a.csv',webkitRelativePath:'root/a.csv'},{name:'B.CSV',webkitRelativePath:'root/sub/B.CSV'},{name:'notes.txt',webkitRelativePath:'root/notes.txt'},{name:'hidden.csv',webkitRelativePath:'root/__MACOSX/hidden.csv'}]).length);
@@ -194,7 +195,7 @@ function runScientificValidation(){
   test('PCA collinear components rejected',true,()=>{try{computePCA([[1,2],[2,4],[3,6]]);return false}catch{return true}});
   test('Meal no pellets undefined fraction',true,()=>Number.isNaN(mealData(rec([row(0)])).metrics.Meal_pct_outside));
   test('Absolute satiety four categories',[3,3,3,3],()=>{const pairs=[2,3,4,5].flatMap(size=>Array.from({length:3},()=>({size,gap:10})));return mealSatietyFit(pairs).counts});
-  test('Absolute satiety requires all four bins',true,()=>Number.isNaN(mealSatietyFit([{size:2,gap:10}]).index));
+  test('Absolute satiety requires at least two supported bins',true,()=>Number.isNaN(mealSatietyFit([{size:2,gap:10}]).index));
   test('Meal initiation fixed one-minute gap',[60,1,89],()=>[mealInitiationGap,mealInitiationCohort([]).edges[0],mealInitiationSurvival(Array.from({length:5},()=>({duration:100,event:false})),90).rmst]);
   test('Meal cutoff separates events',[0,2],()=>{const m=mealData(rec([row(0,'Pellet'),row(60/3600,'Pellet')])).metrics;return [m.Meal_count,m.Meal_pellets_outside]});
   test('Meal segment boundary separates events',0,()=>mealData(rec([row(0,'Pellet',{concat:'a'}),row(1/3600,'Pellet',{concat:'b'})])).metrics.Meal_count);
