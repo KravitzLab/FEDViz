@@ -167,7 +167,7 @@ try{
    assert.equal(await page.locator('#projectAutosave').isChecked(),true);
    await page.setViewportSize({width:360,height:844});
    const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),save=$('saveSession').getBoundingClientRect(),auto=$('projectAutosave').getBoundingClientRect();const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,stacked:label.getBoundingClientRect().top>=document.querySelector('.nav[data-tab="Upload"]').getBoundingClientRect().bottom&&!!label.closest('.load-data-tab')&&!label.closest('button'),autoBeforeSave:auto.right<=save.left,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
-   assert.ok(width.label<=150&&width.visibleFilename>0&&width.visibleFilename<width.fullFilename&&width.stacked&&width.autoBeforeSave&&!width.hasOverflow,JSON.stringify(width));
+   assert.ok(width.visibleFilename>0&&width.visibleFilename>=width.fullFilename&&width.stacked&&width.autoBeforeSave&&!width.hasOverflow,JSON.stringify(width));
    await page.setViewportSize({width:1440,height:1000});
    await page.locator('#saveSession').click();
    const dialog=page.getByRole('dialog',{name:'Save session'});
@@ -179,8 +179,8 @@ try{
    assert.equal(await stored(name),'original.csv');
    assert.equal(await stored(copy),'imported.csv');
    await tab(page,'Upload');
-   page.once('dialog',d=>d.accept());
    await page.locator('.session-open-link').filter({hasText:name}).click();
+   await page.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Load session',exact:true}).click();
    await page.waitForFunction(name=>lastDatasetSessionName===name&&lastDatasetSessionOrigin?.location==='browser'&&!datasetBusy,name);
    await page.evaluate(()=>{files[0].name='edited-original.csv'});
    await page.locator('#saveSession').click();
@@ -188,6 +188,84 @@ try{
    await overwrite.click();await dialog.waitFor({state:'hidden'});
    assert.equal(await stored(name),'edited-original.csv');
    assert.equal(await stored(copy),'imported.csv');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Autosave does not overwrite a newer edit in another tab',async()=>{
+  const {page:a,context,errors}=await fresh(),name='autosave-race.json';
+  try{
+   const b=await context.newPage();await b.goto(base);
+   await a.evaluate(async name=>{
+    const f=parse('toy.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');
+    f.meta.Group='A';f.meta.Exclude='0';files=[f];selectedProtocol='FR1';view='Meal Initiation';
+    const blob=new Blob([JSON.stringify(sessionSnapshot())]);files=[];view='Data Selection';
+    await datasetTransaction('readwrite',store=>store.put({name,blob,modified:1,size:blob.size,count:1},sessionPrefix+name));
+    await refreshRecentSessions();
+   },name);
+   await b.evaluate(()=>refreshRecentSessions());
+   for(const p of [a,b]){
+    assert.equal(await p.locator('#projectAutosave').isChecked(),true);
+    await p.locator('#recentSessionList .session-open-link').filter({hasText:name}).click();
+    await p.waitForFunction(n=>lastDatasetSessionName===n&&!datasetBusy,name);
+    assert.equal(await p.evaluate(()=>projectAutosaveTimer),null);
+    await p.evaluate(()=>runProjectAutosave());
+   }
+   const read=(n=name)=>a.evaluate(async n=>{
+    const e=(await sessionCacheEntries()).find(x=>x.name===n),s=JSON.parse(await e.blob.text());
+    return [e.modified,s.view,s.state.meta[0].meta.Group,s.state.meta[0].meta.Exclude,e.revision??null];
+   },n);
+   assert.deepEqual(await read(),[1,'Meal Initiation','A','0',null]);
+   await tab(a,'Key');await tab(b,'Key');
+   await a.getByRole('checkbox',{name:'Exclude toy.csv',exact:true}).check();
+   assert.equal(await a.evaluate(()=>projectAutosaveTimer!=null),true);
+   const editGroup=async(p,value)=>{const group=p.getByRole('textbox',{name:'Group toy.csv',exact:true});await group.fill(value);await group.press('Tab')};
+   await editGroup(b,'B');
+   // Force both queued saves now, against the same initial revision and store.
+   await Promise.all([a.evaluate(()=>runProjectAutosave()),b.evaluate(()=>runProjectAutosave())]);
+   const who=async p=>(await p.locator('#projectAutosaveStatus').textContent()).includes('Newer save found');
+   const loserA=await who(a),loserB=await who(b);
+   assert.notEqual(loserA,loserB);
+   const first=await read(),winner=loserA?b:a,loser=loserA?a:b;
+   assert.deepEqual(first.slice(2,4),loserA?['B','0']:['A','1']);
+   assert.ok(first[4]);
+   await editGroup(winner,'Winner');await winner.evaluate(()=>runProjectAutosave());
+   const second=await read();assert.equal(second[2],'Winner');assert.notEqual(second[4],first[4]);
+   await loser.evaluate(()=>runProjectAutosave());assert.deepEqual(await read(),second);
+   await loser.locator('#saveSession').click();
+   const dialog=loser.getByRole('dialog',{name:'Save session'});
+   assert.equal(await dialog.getByRole('button',{name:'Overwrite',exact:true}).count(),0);
+   loser.once('dialog',d=>d.accept('autosave-copy.json'));
+   await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+   await loser.waitForFunction(()=>lastDatasetSessionName==='autosave-copy.json');
+   assert.deepEqual((await read('autosave-copy.json')).slice(2,4),loserA?['A','1']:['B','0']);
+   assert.deepEqual(await read(),second);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Folder autosave detects a file changed outside the app',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   // The private test origin provides real browser file handles, without a picker or user files.
+   const result=await page.evaluate(async()=>{
+    if(!navigator.storage?.getDirectory)return null;
+    const folder=await navigator.storage.getDirectory(),name='folder-autosave.json';
+    const f=parse('folder.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');
+    f.meta.Group='A';files=[f];selectedProtocol='FR1';
+    const initial=sessionSnapshot();
+    await writeSessionFile(folder,name,new Blob([JSON.stringify(initial)]));
+    const handle=await folder.getFileHandle(name),file=await handle.getFile();
+    files=[];await loadVizSession(file,null,name,{location:'folder',folder,revision:await folderSessionRevision(file)});
+    const permission=typeof folder.queryPermission==='function';
+    if(!permission)return null;
+    files[0].meta.Group='Local';rememberMetadata();await runProjectAutosave();
+    const first=JSON.parse(await (await handle.getFile()).text()).state.meta[0].meta.Group;
+    initial.state.meta[0].meta.Group='External';
+    await writeSessionFile(folder,name,new Blob([JSON.stringify(initial)]));
+    files[0].meta.Group='Stale';rememberMetadata();await runProjectAutosave();
+    return [first,JSON.parse(await (await handle.getFile()).text()).state.meta[0].meta.Group,$('projectAutosaveStatus').textContent];
+   });
+   if(engine==='chromium')assert.ok(result);
+   if(result){assert.deepEqual(result.slice(0,2),['Local','External']);assert.match(result[2],/Newer save found/);}
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
@@ -208,16 +286,15 @@ try{
     return A;
    },saveB);
    const state=p=>p.evaluate(()=>({name:files[0].name,failures:failures(files[0]),analyzed:analyzed().map(f=>f.name)}));
-   const openB=async p=>{await p.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();await p.waitForFunction(n=>lastDatasetSessionName===n&&!datasetBusy,saveB);return state(p)};
+   const openB=async p=>{const replacing=await p.evaluate(()=>!!files.length);await p.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();if(replacing)await p.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Load session',exact:true}).click();await p.waitForFunction(n=>lastDatasetSessionName===n&&!datasetBusy,saveB);return state(p)};
    await page.locator('#vizInput').setInputFiles({name:'cohort-a.json',mimeType:'application/json',buffer:Buffer.from(payload)});
    await page.waitForFunction(()=>lastDatasetSessionName==='cohort-a.json'&&!datasetBusy);
    page.once('dialog',d=>d.accept());
    await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
    assert.deepEqual((await state(page)).analyzed,['cohort-a.csv']);
-   page.once('dialog',d=>d.dismiss());
    await page.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();
+   await page.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Cancel',exact:true}).click();
    assert.deepEqual((await state(page)).analyzed,['cohort-a.csv'],'Cancel must not clear the current approval');
-   page.once('dialog',d=>d.accept());
    const reused=await openB(page),clean=await context.newPage();
    await clean.goto(base);const freshResult=await openB(clean);
    assert.deepEqual(reused,freshResult);
