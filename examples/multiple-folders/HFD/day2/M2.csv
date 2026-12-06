@@ -1,0 +1,17 @@
+DateTime,Event,Prob_left,Prob_right,High_prob_poke,Pellet_Count,Left_Poke_Count,Right_Poke_Count,Session_Type,Poke_Time,Retrieval_Time
+2026-01-01 18:02:01,Left,100,0,Left,0,1,0,FR1,0.2,
+2026-01-01 18:02:03,Pellet,100,0,Left,1,1,0,FR1,,2
+2026-01-01 18:04:03,Left,100,0,Left,1,2,0,FR1,0.2,
+2026-01-01 18:04:05,Pellet,100,0,Left,2,2,0,FR1,,2
+2026-01-01 18:06:05,Left,100,0,Left,2,3,0,FR1,0.2,
+2026-01-01 18:06:07,Pellet,100,0,Left,3,3,0,FR1,,2
+2026-01-01 18:08:07,Left,100,0,Left,3,4,0,FR1,0.2,
+2026-01-01 18:08:09,Pellet,100,0,Left,4,4,0,FR1,,2
+2026-01-01 18:10:09,Left,100,0,Left,4,5,0,FR1,0.2,
+2026-01-01 18:10:11,Pellet,100,0,Left,5,5,0,FR1,,2
+2026-01-01 18:12:11,Left,100,0,Left,5,6,0,FR1,0.2,
+2026-01-01 18:12:13,Pellet,100,0,Left,6,6,0,FR1,,2
+2026-01-01 18:14:13,Left,100,0,Left,6,7,0,FR1,0.2,
+2026-01-01 18:14:15,Pellet,100,0,Left,7,7,0,FR1,,2
+2026-01-01 18:16:15,Left,100,0,Left,7,8,0,FR1,0.2,
+2026-01-01 18:16:17,Pellet,100,0,Left,8,8,0,FR1,,2
