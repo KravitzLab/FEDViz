@@ -4,7 +4,7 @@ const qc={...qcDefaults};
 const sliceDefaults=Object.freeze({mode:'All data',requireFull:true,trialEdge:null,trialN:300,trialMin:null,timeEdge:null,timeN:36,timeMin:null,syncMode:'ClockTime',syncMinute:1080,syncDay:null,syncManual:false,omitInitialBlock:false,omitFinalBlock:false});
 const slice={...sliceDefaults};
 const overrides=new Map(),duplicateReviewExclusions=new Set();
-function subject(f){return f.meta.id||f.meta.Mouse_ID||f.name.split(/[\\/]/).pop()}
+function subject(f){return resolveMouseIdentity(f,{allowInferred:true}).id||f.name.split(/[\\/]/).pop()}
 function profile(f){
  if(f.profile)return f.profile;
  let first=NaN,last=NaN,trials=0,stamped=0,switches=0,previous='',unknown=0,previousRow=null;
