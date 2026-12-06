@@ -131,12 +131,25 @@ function uploadView(){$('loadedRecordingsCard').hidden=!files.length;duplicateRe
  updateDatasetButtons();
 }
 // Preview unfiltered, unsynchronized device counters on their recorded clock.
+let uploadPreviewFocus=null;
+function uploadPreviewWarnings(scoped){
+ const panel=$('uploadPreviewWarnings'),groups=duplicateGroups().map(g=>g.filter(f=>scoped.includes(f))).filter(g=>g.length);
+ if(!groups.some(g=>g.includes(uploadPreviewFocus)))uploadPreviewFocus=null;
+ panel.hidden=!groups.length;
+ panel.innerHTML=groups.length?'<strong>Possible duplicate recordings</strong><div class="preview-duplicate-list">'+groups.map((g,i)=>'<div class="preview-duplicate-group"><span>Match '+(i+1)+':</span> '+g.map(f=>'<button type="button" data-preview-duplicate="'+files.indexOf(f)+'" aria-pressed="'+(f===uploadPreviewFocus)+'">'+esc(f.name)+'</button>').join(' ')+'</div>').join('')+'</div><small>'+(uploadPreviewFocus?'Showing '+esc(uploadPreviewFocus.name)+' · Click away to show all recordings.':'Click a filename to inspect its recording.')+'</small>':'';
+ panel.querySelectorAll('[data-preview-duplicate]').forEach(b=>b.onclick=()=>{const f=files[+b.dataset.previewDuplicate];uploadPreviewFocus=uploadPreviewFocus===f?null:f;uploadPelletPreview();panel.querySelector('[data-preview-duplicate="'+b.dataset.previewDuplicate+'"]')?.focus()});
+}
+document.addEventListener('click',e=>{if(uploadPreviewFocus&&!e.target.closest('[data-preview-duplicate],#uploadPreviewControls')){uploadPreviewFocus=null;uploadPelletPreview()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&uploadPreviewFocus){uploadPreviewFocus=null;uploadPelletPreview()}});
 function uploadPelletPreview(){
- const scoped=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
+ const all=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
+ uploadPreviewWarnings(all);
+ const scoped=uploadPreviewFocus?[uploadPreviewFocus]:all;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
  if(!scoped.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
- const beam=beamOnly(scoped);
+ const beam=beamOnly(all);
  el.dataset.helpMetric=beam?'Activity (%)':'';
- const traces=scoped.map((f,i)=>{
+ const traces=scoped.map(f=>{
+  const i=all.indexOf(f);
   if(beam){
    // Time-weighted hourly activity, with no interpolation across missing bins.
    const H=3600000,rows=f.rows.filter(r=>finite(r.t)),start=rows.reduce((m,r)=>Math.min(m,r.t),Infinity),origin=elapsed?start:0,bins=new Map(),x=[],y=[];
