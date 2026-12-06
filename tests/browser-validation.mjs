@@ -39,7 +39,7 @@ try{
     assert.equal(dark.darkDisabled,false);
     assert.ok(dark.styles.every(s=>s.loaded));
     await page.screenshot({path:'test-results/css-dark-'+width+'.png'});
-    await page.locator('#themeToggle').click();
+    await page.locator('#appSettings > summary').click();await page.locator('#themeToggle').click();await page.locator('#appSettings > summary').click();
     const light=await snapshot();
     assert.equal(light.theme,'light');
     assert.equal(light.darkDisabled,true);
@@ -47,7 +47,7 @@ try{
     assert.ok(Math.abs(light.nav-dark.nav)<=2,'Theme changes navigation width');
     assert.ok(light.scroll<=light.width+2,'Unexpected horizontal page overflow');
     await page.screenshot({path:'test-results/css-light-'+width+'.png'});
-    await page.locator('#themeToggle').click();
+    await page.locator('#appSettings > summary').click();await page.locator('#themeToggle').click();await page.locator('#appSettings > summary').click();
     assert.equal((await snapshot()).theme,'dark');
     assert.deepEqual(errors,[]);
    }finally{await context.close()}
@@ -331,7 +331,7 @@ try{
   const {page,context,errors}=await fresh();
   try{
    await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
-   if(!await page.evaluate(()=>betaTestingEnabled))await page.locator('#betaTesting').click();
+   if(!await page.evaluate(()=>betaTestingEnabled)){await page.locator('#appSettings > summary').click();await page.locator('#betaTesting').click();await page.locator('#appSettings > summary').click();}
    const nav=page.locator('[data-tab="Cross-task"]');
    assert.ok(await nav.isVisible());
    await tab(page,'Cross-task');
@@ -359,7 +359,7 @@ try{
    const input=async(p,i)=>p.locator('#vizInput').setInputFiles({name:'discovery-'+i+'.json',mimeType:'application/json',buffer:Buffer.from(payload[i])});
    const open=async(p,i)=>{
     await p.waitForFunction(i=>lastDatasetSessionName==='discovery-'+i+'.json'&&!datasetBusy,i);
-    if(!await p.evaluate(()=>betaTestingEnabled))await p.locator('#betaTesting').click();
+    if(!await p.evaluate(()=>betaTestingEnabled)){await p.locator('#appSettings > summary').click();await p.locator('#betaTesting').click();await p.locator('#appSettings > summary').click();}
     await tab(p,'Cross-task');
    };
    const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');await p.locator('#discScope').selectOption('across');};
@@ -498,7 +498,7 @@ try{
    const x=await page.evaluate(()=>mealInitiationHazard([{duration:5,event:true},{duration:7,event:false},{duration:15,event:true},{duration:20,event:false},{duration:25,event:true}],[0,10,20,30],1));
    assert.ok(Math.abs(x[0].probability-20)<1e-9);assert.ok(Math.abs(x[1].probability-100/3)<1e-9);assert.equal(x[2].probability,100);
    await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
-   await page.locator('#betaTesting').click();await tab(page,'Meal Initiation');assert.ok(await page.locator('#initCoverage').isVisible());assert.equal(await page.locator('#initGap').count(),0);
+   {await page.locator('#appSettings > summary').click();await page.locator('#betaTesting').click();await page.locator('#appSettings > summary').click();}await tab(page,'Meal Initiation');assert.ok(await page.locator('#initCoverage').isVisible());assert.equal(await page.locator('#initGap').count(),0);
    for(const id of ['initOverall','initRMST'])assert.equal(await page.locator('#body .bandit-overview #'+id).count(),1);
    for(const id of ['initEarly','initMealFree','initSize'])assert.equal(await page.locator('#body .bandit-metrics #'+id).count(),1);
    const agreement=await page.evaluate(()=>{const fs=analyzed(),cohort=mealInitiationCohort(fs),other=correlationMetricRows(fs);return cohort.edges.at(-1)===90&&cohort.records.every(o=>Object.keys(correlationExtraLabels).filter(k=>k.startsWith('Meal_init_')).every(k=>Object.is(o.v[k],other.find(r=>r.f===o.f).v[k])))});assert.ok(agreement);
