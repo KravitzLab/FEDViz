@@ -155,7 +155,7 @@ function meetsWindow(f,checkLength=false){
 // BEAM source files stay intact for Key, QC and session persistence.
 // Only explicitly identified mice are combined; no filename-based guesses.
 const beamMergeCache=new WeakMap();
-function beamExplicitID(f){const id=String(f.meta.Mouse_ID||'').trim();return id&&id!==f.generatedMouseID?id:String(f.meta.id||'').trim()}
+function beamExplicitID(f){return resolveMouseIdentity(f).id}
 function beamSourceEligible(f){return !(overrides.get(f.name)??keyExcludes(f))&&!(key.length&&f.status==='Ambiguous')&&(!qc.excludeRTC||!rtcIssues(f).length)}
 function beamMouseCohort(sources,primary=gx,secondary=gh){
  const by=new Map(),warnings=[],recordings=[],issues=[];let missing=0;
