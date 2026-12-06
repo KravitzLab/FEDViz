@@ -139,7 +139,9 @@ try{
     return {prices:chart.data[0].x,reach:chart.data[0].y,maxPrice:restored.m.PRExp_max_breakpoint_FR,maxPellets:restored.m.PRExp_max_run_pellets,oldPellets:old.m.PRExp_max_run_pellets,oldPriceMissing:Number.isNaN(old.m.PRExp_max_breakpoint_FR),legacyDataset:restoredProtocol('PR1')};
    });
    assert.deepEqual(actual,{prices:[1,2,3,4],reach:[100,500/6,50,100/6],maxPrice:4,maxPellets:6,oldPellets:6,oldPriceMissing:true,legacyDataset:'PRExp'});
-   const download=page.waitForEvent('download');await page.locator('#metricsCSV').click();
+   await page.locator('#analysisDownloads > summary').click();
+   await page.locator('#metricsCSV').waitFor({state:'visible'});
+   const [downloaded]=await Promise.all([page.waitForEvent('download'),page.locator('#metricsCSV').click()]);const download=Promise.resolve(downloaded);
    const file=await download;await file.saveAs('test-results/prexp-metrics.csv');
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
