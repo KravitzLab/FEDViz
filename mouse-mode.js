@@ -156,7 +156,8 @@
     m.svg.style.filter=['none','brightness(1.18)','brightness(.83)','sepia(.18)'][i];
     // At most one royal mouse per activation, with a light purple coat.
     if(i===royalIndex){styleTrueRoyal(m);grantRoyal(m)}
-    el.addEventListener('pointerdown',e=>{if(e.button!==0)return;flee(m,e)});
+    el.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();try{el.setPointerCapture(e.pointerId)}catch{}flee(m,e)});
+    el.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
     mice.push(m);next(m);draw(m);
    }
    resume();
