@@ -42,7 +42,7 @@ function shortcutKeyMatches(rows,recordings){
  return recordings.some(f=>keyMatches(f,rows,recordings)?.length===1);
 }
 async function load(list,continuingDrop=false){
- if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){alert('Clear the synthetic sample before appending recordings.');return}
+ if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){appAlert('Clear the synthetic sample before appending recordings.');return}
  if(!continuingDrop)importCancelled=false;importingFED=true;lockImportControls(true);setImportCancellable(true);
  let pending=[],sources=[],jobs=[],keyCandidates=[],done=0,skipped=0;const previousWarnings=uploadWarnings,logStart=logs.length;uploadWarnings=[];
  const names=new Set(append?files.map(f=>f.name):[]);
@@ -88,7 +88,7 @@ async function load(list,continuingDrop=false){
   const combined=append?[...files,...pending]:pending,matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,combined));
   let autoKey=null;
   if(matchingKeys.length===1){
-   if(!append||!key.length||confirm('Replace the current metadata key with '+matchingKeys[0].name+'?'))autoKey=matchingKeys[0];
+   if(!append||!key.length||await appConfirm('Replace the current metadata key with '+matchingKeys[0].name+'?'))autoKey=matchingKeys[0];
   }else if(matchingKeys.length>1){uploadWarnings.push('Multiple matching metadata keys found — choose one on Upload Key.')}
   for(const k of keyCandidates.filter(k=>!matchingKeys.includes(k)))uploadWarnings.push(k.name+' — metadata key did not uniquely match a recording.');
   checkImportCancelled();setImportCancellable(false);
