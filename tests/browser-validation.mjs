@@ -309,7 +309,7 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
- await check('Cross-task Discovery outcome axes and selections stay with the loaded dataset',async()=>{
+ await check('Relationship discovery outcome axes and selections stay with the loaded dataset',async()=>{
   const {page,context,errors}=await fresh();
   try{
    const payload=await page.evaluate(()=>{
@@ -332,7 +332,7 @@ try{
     if(!await p.evaluate(()=>betaTestingEnabled))await p.locator('#betaTesting').click();
     await tab(p,'Cross-task');
    };
-   const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');};
+   const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');await p.locator('#discScope').selectOption('across');};
    const card=p=>p.locator('.discovery-card[data-metric="FREE_FEED · Total_pellets"]');
    const plotR=async(p,sign)=>{
     await p.waitForFunction(sign=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');const line=el?.data?.find(t=>t.mode==='lines');return el?.layout?.title?.text==='R²=1.000 · n=12'&&el.layout.xaxis.title.text.includes('FREE_FEED')&&el.layout.yaxis.title.text.includes('FR1')&&line&&Math.sign(line.y[1]-line.y[0])===sign},sign);
@@ -341,6 +341,8 @@ try{
    assert.equal(await card(page).getByRole('button',{name:'Remove',exact:true}).count(),0);
    assert.match(await card(page).locator('.discovery-p').textContent(),/Adjusted p/);
    assert.match(await page.locator('#discWarning').textContent(),/by chance/);
+   assert.equal(await page.locator('#analysisFilters #crossAnchorMetric').count(),1);
+   await page.locator('#discScope').selectOption('within');await page.waitForFunction(()=>!document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"]')&&!document.getElementById('discExport').disabled);await page.locator('#discScope').selectOption('across');await plotR(page,1);
    await tab(page,'Upload');await input(page,1);
    const replacement=page.getByRole('dialog',{name:'Load saved session?'});
    await replacement.getByRole('button',{name:'Cancel',exact:true}).click();await replacement.waitFor({state:'hidden'});

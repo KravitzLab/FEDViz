@@ -34,11 +34,11 @@ function runScientificValidation(){
   test('Temporary protocol state restores filters and grouping',[true,true,true],()=>{const s=captureTemporaryProtocolState();try{applyProtocolSettings(null,true);gx='temporary';circLightsOff=6;selectedProtocol='BEAM';return [qc.trials===0,qc.hours===0,autoGroup===true]}finally{restoreTemporaryProtocolState(s)}});
   test('Temporary protocol state round trip restores saved values',true,()=>{const s=captureTemporaryProtocolState();try{applyProtocolSettings(null,true);selectedProtocol='BEAM';gx='temporary';view='Stats';restoreTemporaryProtocolState(s);return JSON.stringify(captureProtocolSettings())===JSON.stringify(s.settings)&&selectedProtocol===s.protocol&&view===s.view&&JSON.stringify(qc)===JSON.stringify(s.qc)}finally{restoreTemporaryProtocolState(s)}});
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
-  test('Anchor discovery ranks cross-task behavioral metrics and skips constants',[true,true],()=>{
+  test('Relationship discovery includes within-task metrics and supports scope filters',[true,true,true,true],()=>{
    const a='FR1 · Total_pellets',b='FREE_FEED · Total_pellets',c='PR1 · Total_pellets',z='FR1 · Total_pokes';
    const rows=Array.from({length:10},(_,i)=>({v:{[a]:i,[b]:9-i,[c]:1,[z]:i}}));
    const p=anchorCorrelations({rows,metrics:[a,b,c,z]},a);
-   return [p.length===1,p[0]?.b===b&&Math.abs(p[0].fit.r2-1)<1e-9];
+   return [p.length===2,p.every(v=>Math.abs(v.fit.r2-1)<1e-9),anchorCorrelations({rows,metrics:[a,b,c,z]},a,5,'within')[0]?.b===z,anchorCorrelations({rows,metrics:[a,b,c,z]},a,5,'across')[0]?.b===b];
   });
   test('Cross-task permutation is reproducible and Holm is monotonic',[true,true,true],()=>{
    const a='FR1 · Total_pellets',b='FREE_FEED · Total_pellets';
