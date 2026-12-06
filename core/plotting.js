@@ -193,7 +193,7 @@ function plotWithCode(id,data,layout,config={},exportData=null){
    const p=ev.points?.[0];if(!p)return;
    const name=p.customdata?.fedRecording,f=typeof name==='string'?(files.find(r=>r.name===name)||(beamOnly()?beamSelectedCohort().recordings.find(r=>r.name===name):null)):null;
    const id=f?String(f.meta.Mouse_ID||f.meta.id||f.name.split(/[\\/]/).pop().replace(/\.csv$/i,'')):String(p.customdata?.mouseID||'');
-   if(id){note.textContent=id+(finite(p.y)?' · '+fmt(p.y):'');return}
+   if(id){const cell=p.customdata;note.textContent=id+(cell?.clusterMetric?(finite(cell.raw)?' · '+cell.metric+': '+fmt(cell.raw):''):(finite(p.y)?' · '+fmt(p.y):''));return}
    if(node.id==='selectionDurationHistogram'&&Array.isArray(p.customdata)){note.textContent=fmt(p.customdata[0])+'–'+fmt(p.customdata[1])+' · '+fmt(p.y)+' files';return}
    const trace=p.data||{},label=trace.name&&!/^trace \d+$/.test(trace.name)?trace.name:'';
    note.textContent=[label,fmt(p.x),fmt(p.y)].filter(Boolean).join(' · ');
