@@ -42,7 +42,7 @@ function prMetrics(rows){
   if(r.e==='Pellet'&&b>0)counts.set(b,(counts.get(b)||0)+1);
  }
  const P=[...counts.keys()].sort((a,b)=>a-b),Q=P.map(p=>counts.get(p)),raw=runs>=5?prFit(P,Q,false):null,norm=runs>=5&&Q[0]>0?prFit(P,Q.map(q=>100*q/Q[0]),true):null;
- return {MedianBreakPoint:ends.length?median(ends):NaN,MaxBreakPoint:max,Numberofblocks:runs,Demand_Q0_raw:raw?.q0??NaN,Demand_alpha_raw:raw?.alpha??NaN,Demand_beta_raw:raw?.beta??NaN,Demand_alpha_FR:norm?.alpha??NaN,Demand_beta_FR:norm?.beta??NaN,Demand_R2_raw:raw?.r2??NaN,Demand_R2_FR:norm?.r2??NaN,Demand_bound_raw:raw?Number(raw.boundary):NaN,Demand_bound_FR:norm?Number(norm.boundary):NaN,Left_Poke:rows.filter(r=>r.e==='Left').length};
+ return {MedianBreakPoint:ends.length?median(ends):NaN,MaxBreakPoint:max,Numberofblocks:runs,Demand_Q0_raw:raw?.q0??NaN,Demand_alpha_raw:raw?.alpha??NaN,Demand_beta_raw:raw?.beta??NaN,Demand_alpha_FR:norm?.alpha??NaN,Demand_beta_FR:norm?.beta??NaN,Demand_R2_raw:raw?.r2??NaN,Demand_R2_FR:norm?.r2??NaN,Demand_bound_raw:raw?Number(raw.boundary):NaN,Demand_bound_FR:norm?Number(norm.boundary):NaN,PR_completed_left_pokes:rows.filter(r=>r.e==='Left').length};
 }
 
 // A repeated price is one threshold, not another successful run. Use the
@@ -68,7 +68,7 @@ function prExpSummary(rows){
  // With no observed fall to 50%, the half-reach price would be extrapolated.
  const fit=endsFR.length>=5&&Q.at(-1)<=50?prFit(P,Q,true):null;
  return {prices:P,endsFR,metrics:{
-  Numberofblocks:completed.length,Left_Poke:left,PRExp_priced_runs:endsFR.length,
+  Numberofblocks:completed.length,PR_completed_left_pokes:left,PRExp_priced_runs:endsFR.length,
   PRExp_median_run_pellets:ends.length?median(ends):NaN,PRExp_max_run_pellets:ends.length?ends.reduce((a,b)=>Math.max(a,b)):NaN,
   PRExp_median_breakpoint_FR:endsFR.length?median(endsFR):NaN,PRExp_max_breakpoint_FR:endsFR.at(-1)??NaN,
   PRExp_alpha_FR:fit?.alpha??NaN,PRExp_beta_FR:fit?.beta??NaN,PRExp_fit_R2:fit?.r2??NaN

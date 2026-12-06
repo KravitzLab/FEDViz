@@ -28,7 +28,7 @@ function dailyRecords(f){
  const gaps=bounds.length?dailyGaps(source):[];
  for(const r of bounds.length?f.rows:[]){
   if(!finite(r.t))continue;
-  const i=Math.floor((r.t-bounds[0].clockStart)/DAILY_MS);
+  const i=r.t===last?bins.length-1:Math.floor((r.t-bounds[0].clockStart)/DAILY_MS);
   if(i>=0&&i<bins.length)bins[i].push(r);
  }
  const records=[];

@@ -2,13 +2,14 @@
 const banditTrialCache=new WeakMap();
 function trials(rows){const cached=banditTrialCache.get(rows);if(cached)return cached;const out=[];let current=null,previous=null,segment=0;for(const r of rows){
  if(previous&&(r.concat!==previous.concat||r.e==='Startup'||(finite(r.t)&&finite(previous.t)&&r.t<previous.t))){current=null;segment++}
- if(choice(r)){current={...r,concat:segment,reward:false};out.push(current)}
+ if(r.e==='Poke'){if(current&&!current.reward)current.rewardUnknown=true;current=null;segment++;}
+ else if(choice(r)){current={...r,concat:segment,reward:false};out.push(current)}
  else if(current&&r.e==='Pellet'&&finite(r.t)&&finite(current.t)&&r.t>=current.t&&r.t-current.t<=120000)current.reward=true;
  previous=r;
  }banditTrialCache.set(rows,out);return out}
 function rev(rows,w){const a=trials(rows),out=[];for(let j=w;j<=a.length-w;j++){if(!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const v=a.slice(j-w,j+w);if(v.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<w?a[j-1].rich:a[j].rich)))out.push(v.map(r=>+(r.e===r.rich)))}return out}
 const WIN_STAY_MAX_MS=600000,LOSE_SHIFT_MAX_MS=120000;
-function eligibleChoicePair(x,y){const dt=y.t-x.t;return x.concat===y.concat&&dt>=0&&dt<=(x.reward?WIN_STAY_MAX_MS:LOSE_SHIFT_MAX_MS)}
+function eligibleChoicePair(x,y){const dt=y.t-x.t;return !x.rewardUnknown&&x.concat===y.concat&&dt>=0&&dt<=(x.reward?WIN_STAY_MAX_MS:LOSE_SHIFT_MAX_MS)}
 function behavior(rows){let wins=0,stays=0,loss=0,shifts=0;const a=trials(rows);for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;if(x.reward){wins++;stays+=x.e===y.e}else{loss++;shifts+=x.e!==y.e}}return {'Win-stay':wins?stays/wins:NaN,'Lose-shift':loss?shifts/loss:NaN,PeakAccuracy:mean(rev(rows,11).map(v=>mean(v.slice(0,10))))}}
 
 function reversalMetrics(rows){
@@ -30,7 +31,7 @@ function reversalMetrics(rows){
  function historyDesign(rows){
   const a=trials(rows),out=[];
   for(let i=HISTORY_LAGS;i<a.length;i++){const x=[1,...Array(2*HISTORY_LAGS).fill(0)];let ok=true;
-   for(let k=1;k<=HISTORY_LAGS;k++){const p=a[i-k],q=a[i-k+1],dt=q.t-p.t;if(p.concat!==q.concat||!finite(dt)||dt<0||dt>600000||!['Left','Right'].includes(p.e)){ok=false;break}x[1+(p.reward?0:HISTORY_LAGS)+k-1]=p.e==='Right'?1:-1}
+   for(let k=1;k<=HISTORY_LAGS;k++){const p=a[i-k],q=a[i-k+1],dt=q.t-p.t;if(p.rewardUnknown||p.concat!==q.concat||!finite(dt)||dt<0||dt>600000||!['Left','Right'].includes(p.e)){ok=false;break}x[1+(p.reward?0:HISTORY_LAGS)+k-1]=p.e==='Right'?1:-1}
    if(ok&&['Left','Right'].includes(a[i].e))out.push({x,y:+(a[i].e==='Right'),index:i});
   }return out;
  }
@@ -76,3 +77,6 @@ function reversalMetrics(rows){
   warning.textContent=notes.join(' ');warning.hidden=!notes.length;
   bind('historyCSV',()=>save('FEDViz_choice_history',fs.map(f=>{const m=choiceHistory(f.rows);return {filename:f.name,...f.meta,ChoiceHistory_AUC:m?.auc??NaN,Training_trials:m?.train??0,Test_trials:m?.test??0,Intercept:m?.b[0]??NaN,...Object.fromEntries(x.flatMap((_,i)=>[['Rewarded_lag_'+(i+1),m?.b[i+1]??NaN],['Unrewarded_lag_'+(i+1),m?.b[i+1+HISTORY_LAGS]??NaN]]))}})));
  }
+
+// Attribute behavioral observations to the phase of the next choice or reversal, without deleting intervening events.
+function phaseBehavior(rows){const a=trials(rows),bins={Day:{wins:0,stays:0,loss:0,shifts:0,peak:[]},Night:{wins:0,stays:0,loss:0,shifts:0,peak:[]}};const phase=t=>{if(!finite(t))return null;const h=new Date(t).getUTCHours();return bins[(day<night?h>=day&&h<night:h>=day||h<night)?'Day':'Night']};for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],b=phase(y.t);if(!b||!eligibleChoicePair(x,y))continue;if(x.reward){b.wins++;b.stays+=x.e===y.e}else{b.loss++;b.shifts+=x.e!==y.e}}for(let j=11;j<=a.length-11;j++){const b=phase(a[j]?.t);if(!b||!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))b.peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}return Object.fromEntries(Object.entries(bins).map(([k,b])=>[k,{'Win-stay':b.wins?b.stays/b.wins:NaN,'Lose-shift':b.loss?b.shifts/b.loss:NaN,PeakAccuracy:mean(b.peak)}]))}
