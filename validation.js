@@ -19,6 +19,9 @@ function runScientificValidation(){
   test('Shared metric availability preserves order and zero',['b','a'],()=>metricsWithFiniteValues(['b','c','a'],[{a:0,b:NaN,c:NaN},{b:1}]));
   test('Shared Discovery classification preserves behavioral eligibility',[true,false,true,false,true,false],()=>['Total_pellets','Weight_Final','BEAM_activity_Light','BEAM_temperature_C','BEAM_cosinor_R2','Recording_hours'].map(isBehavioralMetric));
   test('Cross-task registry includes BEAM phase and extra metrics',[true,true,true],()=>{const names=crossTaskMetricNames();return ['BEAM_activity_Light','BEAM_cosinor_R2','Meal_init_rmst_90_min'].map(m=>names.includes(m))});
+  test('Registry protocol defaults remain independent arrays',[true,true,true],()=>{const a=protocolDefaults('FR1');a.pop();return [protocolDefaults('FR1').includes('Meal_pct_outside'),protocolDefaults('BEAM').includes('BEAM_activity_mean'),protocolDefaults('PRExp').includes('PRExp_alpha_FR')]});
+  test('Registry preserves axis and selector labels',['Total Accuracy','Accuracy','Total Accuracy','Pre-reversal Accuracy (Day)','custom_field'],()=>[axisLabel('Accuracy'),metricSelectionLabel('Accuracy','Analysis'),metricSelectionLabel('Accuracy','Correlational analyses'),axisLabel('PeakAccuracy_Day'),axisLabel('custom_field')]);
+  test('Registry definition lookup retains first matching row',true,()=>metricDefinition('PeakAccuracy')===metricDefinitionRows.find(r=>r[0]==='PeakAccuracy')&&!!metricDefinition('PeakAccuracy'));
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
   test('Group-adjusted Discovery applies its minimum after dropping singleton groups',[0,4,true,20],()=>{
    const rows=[...Array.from({length:20},(_,i)=>({group:i<4?'G'+(i>>1):'G'+i,v:{x:i,y:i}})),{group:'G4',v:{x:20}}];

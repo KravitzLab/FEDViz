@@ -1,6 +1,8 @@
 // FEDViz — definitions.js
 const correlationExtraLabels={"Meal_init_early_pct":"Early meal initiation (%)","Meal_init_meal_free_60_pct":"Meal-free at 60 min (%)","Meal_init_rmst_90_min":"Restricted mean time to next meal (min)","Learning_index_pp_per_100_pokes":"Learning Index (pp/100 pokes)","Learning_early_poke_accuracy_pct":"Early poke accuracy (%)","Learning_late_poke_accuracy_pct":"Late poke accuracy (%)","FR1_common_duration_pellets":"Pellets (common duration)","Meal_mean_size_microstructure":"Mean meal size (microstructure)","Meal_satiety_index_min_per_bin":"Satiety Index","Meal_size_CV":"Meal size CV","Meal_within_rate_per_min":"Within-meal feeding rate","Meal_intermeal_interval_min":"Intermeal interval (min)","Meal_satiety_ratio_min_per_pellet":"Satiety ratio","Learning_index_pp_per_100_trials":"Learning Index","Learning_progress_early_accuracy":"Early accuracy","Learning_progress_late_accuracy":"Late accuracy"};
 // Shared metric eligibility; keep cohort-specific calculation and completeness policies separate.
+const protocolMetricDefaults={"BEAM":['BEAM_activity_mean','BEAM_inactivity_mean','BEAM_temperature_C','BEAM_humidity_pct','BEAM_lux','BEAM_battery_V'],"FREE_FEED":['Total_pellets','Meal_count','Meal_mean_size','Meal_pct_outside'],"PRExp":['Total_pokes','Total_pellets','PRExp_alpha_FR','PRExp_median_breakpoint_FR','PRExp_median_run_pellets','Accuracy','RetrievalTime','Meal_pct_outside'],"PR1":['Total_pokes','Total_pellets','Demand_alpha_FR','MedianBreakPoint','Accuracy','RetrievalTime','Meal_pct_outside'],"FR1":['Left_Poke','Right_Poke','Accuracy','Total_pellets','RetrievalTime','Meal_pct_outside']};
+function defaultMetricNamesForProtocol(mode){return Object.prototype.hasOwnProperty.call(protocolMetricDefaults,mode)?[...protocolMetricDefaults[mode]]:uniq([...defaultMetrics,'RetrievalTime','Meal_pct_outside'])}
 function correlationMetricNames(base=allNames()){return uniq([...base,...Object.keys(correlationExtraLabels)])}
 function metricsWithFiniteValues(names,values){return names.filter(m=>values.some(v=>finite(v[m])))}
 function crossTaskMetricNames(){return uniq([...corePlotMetrics,...Object.keys(correlationExtraLabels),'BEAM_activity_Light','BEAM_activity_Dark','BEAM_inactivity_Light','BEAM_inactivity_Dark','BEAM_cosinor_mesor','BEAM_cosinor_range','BEAM_cosinor_R2'])}
@@ -286,12 +288,17 @@ const metricDefinitions=[
 ];
 function isBanditAnalysis(){return selectedFiles().length>0&&selectedFiles().every(isBandit)}
 function availableMetricNames(recordings=analyzed()){if(view==='Learning')return learningMetricSpecs(protocolMode()).map(s=>s.metric);if(view==='Daily Analysis')return dailyMetricNames(dailyDataset(recordings));const values=['Correlational analyses','PCA'].includes(view)?correlationMetricRows(recordings).map(r=>r.v):recordings.map(f=>summary(f));if(['Correlational analyses','PCA'].includes(view))return metricsWithFiniteValues(correlationMetricNames(),values);if(view==='Meal analysis')return mealKeys.filter(m=>values.some(v=>finite(v[m])));return allNames().filter(m=>(view!=='Analysis'||!isBanditAnalysis()||!mealKeys.includes(m))&&(!freeFeedOnly()||! /poke|accuracy|win.stay|lose.shift|breakpoint|demand|numberofblocks/i.test(m))&&(view!=='Circadian'||circMetricSupported(m))&&(view!=='Daily Analysis'||!metadataMetrics().includes(m))&&values.some(v=>finite(v[m])))}
+// Keep the first definition when a metric appears in multiple documentation sections.
+const metricDefinitionRows=metricDefinitions.flatMap(([,rows])=>rows);
+const metricDefinitionIndex=new Map();
+for(const row of metricDefinitionRows)if(!metricDefinitionIndex.has(row[0]))metricDefinitionIndex.set(row[0],row);
+function metricDefinition(m){return metricDefinitionIndex.get(m)}
 function showMetricDefinitions(){
  const dialog=$('metricDefinitionsDialog'),out=$('metricDefinitionsBody');
- const known=new Set([...metricDefinitions.flatMap(([,rows])=>rows.map(r=>r[0])),...['Win-stay','Lose-shift','PeakAccuracy'].flatMap(m=>['Day','Night'].map(p=>m+'_'+p))]);
+ const known=new Set([...metricDefinitionRows.map(r=>r[0]),...['Win-stay','Lose-shift','PeakAccuracy'].flatMap(m=>['Day','Night'].map(p=>m+'_'+p))]);
  const available=new Set(availableMetricNames());
  const extra=[...available].filter(m=>!known.has(m));
- const phaseDefinitions=['Win-stay','Lose-shift','PeakAccuracy'].flatMap(m=>{const base=metricDefinitions.flatMap(([,rows])=>rows).find(r=>r[0]===m);return ['Day','Night'].map(phase=>[m+'_'+phase,base[1],base[2]+' Calculated using only events in the configured '+phase.toLowerCase()+' phase.'])});
+ const phaseDefinitions=['Win-stay','Lose-shift','PeakAccuracy'].flatMap(m=>{const base=metricDefinition(m);return ['Day','Night'].map(phase=>[m+'_'+phase,base[1],base[2]+' Calculated using only events in the configured '+phase.toLowerCase()+' phase.'])});
  const sections=[...metricDefinitions,['Light and dark phase metrics',phaseDefinitions]].map(([heading,rows])=>[heading,rows.filter(r=>available.has(r[0]))]).filter(([,rows])=>rows.length);
  if(extra.length)sections.push(['Other imported numeric metrics',extra.map(m=>[m,'numeric value; definition not listed','This may be an imported metadata column or a computed recording metric without a dedicated definition. Check its source for meaning and units.'])]);
  const notes={
@@ -305,7 +312,9 @@ function showMetricDefinitions(){
  if(!available.size)out.innerHTML='<p>No metrics have valid values in the current analysis selection. Load recordings or review data selection and exclusions.</p>';
  if(!dialog.open)dialog.showModal();
 }
-function axisLabel(m){const beamLabels={BEAM_activity_mean:'Mean activity (fraction)',BEAM_inactivity_mean:'Mean inactivity (fraction)',BEAM_temperature_C:'Temperature (°C)',BEAM_humidity_pct:'Humidity (%)',BEAM_pressure_hPa:'Pressure (hPa)',BEAM_lux:'Light (lux)',BEAM_battery_V:'Battery voltage (V)'};if(beamLabels[m])return beamLabels[m];if(m==='PeakAccuracy_Day'||m==='PeakAccuracy_Night')return 'Pre-reversal Accuracy ('+m.split('_')[1]+')';return correlationExtraLabels[m]||({ChoiceHistory_AUC:'Choice prediction AUC',Meal_count:'Meal count',Meal_mean_size:'Mean meal size (pellets)',Meal_mean_duration_s:'Mean meal duration (s)',Meal_pellets_within:'Pellets within meals',Meal_pellets_outside:'Pellets outside meals',Meal_mean_IPI_s:'Mean interpellet interval (s)',Meal_median_IPI_s:'Median interpellet interval (s)',Pokes_per_hour:'Pokes/hour',Pellets_per_hour:'Pellets/hour',Meals_per_hour:'Meals/hour',Demand_alpha_FR:'Alpha (FR)',MedianBreakPoint:'Median breakpoint',PRExp_median_breakpoint_FR:'Median breakpoint (pokes)',PRExp_max_breakpoint_FR:'Max breakpoint (pokes)',PRExp_median_run_pellets:'Median pellets per completed run',PRExp_max_run_pellets:'Max pellets per completed run',PRExp_priced_runs:'Priced runs',PRExp_alpha_FR:'Half-reach price (pokes)',PRExp_beta_FR:'Price-reach slope',PRExp_fit_R2:'Price-reach fit R²',Meal_pct_within:'Pellets within meals (%)',Meal_pct_outside:'Grazing pellets (%)',Left_Poke:'Left pokes',Right_Poke:'Right pokes',Total_pokes:'Total pokes',Total_pellets:'Total pellets',Accuracy:'Total Accuracy',PeakAccuracy:'Pre-reversal Accuracy',Recording_hours:'Recording duration (hours)',Weight_Baseline:'Baseline weight',Weight_Final:'Final weight',Weight_gain:'Weight gain',Weight_gain_pct:'Weight gain (%)'})[m]||m}
+const metricAxisLabels={...{ChoiceHistory_AUC:'Choice prediction AUC',Meal_count:'Meal count',Meal_mean_size:'Mean meal size (pellets)',Meal_mean_duration_s:'Mean meal duration (s)',Meal_pellets_within:'Pellets within meals',Meal_pellets_outside:'Pellets outside meals',Meal_mean_IPI_s:'Mean interpellet interval (s)',Meal_median_IPI_s:'Median interpellet interval (s)',Pokes_per_hour:'Pokes/hour',Pellets_per_hour:'Pellets/hour',Meals_per_hour:'Meals/hour',Demand_alpha_FR:'Alpha (FR)',MedianBreakPoint:'Median breakpoint',PRExp_median_breakpoint_FR:'Median breakpoint (pokes)',PRExp_max_breakpoint_FR:'Max breakpoint (pokes)',PRExp_median_run_pellets:'Median pellets per completed run',PRExp_max_run_pellets:'Max pellets per completed run',PRExp_priced_runs:'Priced runs',PRExp_alpha_FR:'Half-reach price (pokes)',PRExp_beta_FR:'Price-reach slope',PRExp_fit_R2:'Price-reach fit R²',Meal_pct_within:'Pellets within meals (%)',Meal_pct_outside:'Grazing pellets (%)',Left_Poke:'Left pokes',Right_Poke:'Right pokes',Total_pokes:'Total pokes',Total_pellets:'Total pellets',Accuracy:'Total Accuracy',PeakAccuracy:'Pre-reversal Accuracy',Recording_hours:'Recording duration (hours)',Weight_Baseline:'Baseline weight',Weight_Final:'Final weight',Weight_gain:'Weight gain',Weight_gain_pct:'Weight gain (%)'},...correlationExtraLabels,...{BEAM_activity_mean:'Mean activity (fraction)',BEAM_inactivity_mean:'Mean inactivity (fraction)',BEAM_temperature_C:'Temperature (°C)',BEAM_humidity_pct:'Humidity (%)',BEAM_pressure_hPa:'Pressure (hPa)',BEAM_lux:'Light (lux)',BEAM_battery_V:'Battery voltage (V)'},PeakAccuracy_Day:'Pre-reversal Accuracy (Day)',PeakAccuracy_Night:'Pre-reversal Accuracy (Night)'};
+function axisLabel(m){return Object.prototype.hasOwnProperty.call(metricAxisLabels,m)?metricAxisLabels[m]:m}
+function metricSelectionLabel(m,mode){return m.startsWith('BEAM_')||m.startsWith('Meal_init_')||m.startsWith('PeakAccuracy')||mode==='Meal analysis'||mode==='Correlational analyses'||['ChoiceHistory_AUC','PeakAccuracy','Recording_hours','Pokes_per_hour','Pellets_per_hour','Meals_per_hour'].includes(m)?axisLabel(m):m}
 
 const shortMetricHelp={
  Reversal_probability:'Fraction of choices directed to the currently higher-reward-probability port at each trial relative to a reversal. The red line marks the switch; 0.5 is chance performance. Shading shows the group confidence interval.',
@@ -349,7 +358,7 @@ function openPlotMetricDialog(d){
 }
 function showPlotMetricHelp(m,context=''){
  if(m==='ChoiceHistory_AUC'){openPlotMetricDialog($('aucHelpDialog'));return}
- const entry=metricDefinitions.flatMap(([,rows])=>rows).find(r=>r[0]===m),d=$('plotMetricHelpDialog');
+ const entry=metricDefinition(m),d=$('plotMetricHelpDialog');
  $('plotMetricHelpTitle').textContent=({Reversal_probability:'P(high-probability choice)',ChoiceHistory_coefficient:'Rewarded choice coefficient',Meal_IPI_distribution:'Interpellet interval distribution',PCA_PC1:'Principal component 1',PCA_PC2:'Principal component 2',PCA_loadings:'PCA loadings'})[m]||axisLabel(m);
  const body=$('plotMetricHelpBody');body.replaceChildren();
  const add=(tag,value,parent=body)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e};
@@ -384,7 +393,7 @@ const axisHelpText={
 function axisHelpKey(label){
  const s=String(label||'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,'').trim();
  if(axisHelpText[s])return s;
- const keys=metricDefinitions.flatMap(([,rows])=>rows.map(r=>r[0]));
+ const keys=metricDefinitionRows.map(r=>r[0]);
  return keys.find(k=>k===s||axisLabel(k)===s)||s;
 }
 function bindPlotMetricHelp(el,m,xMetric='',context=''){
