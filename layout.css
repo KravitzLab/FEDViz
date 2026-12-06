@@ -479,5 +479,11 @@ body>header{align-items:center;overflow:visible}body>header>.privacy-note{align-
 /* Match loaded-data navigation text to the session filename accent. */
 
 
-/* Keep the session name inside Load data, and reserve the same two-line height before loading. */
-.top-nav .nav[data-tab="Upload"]{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;max-width:170px}.top-nav .nav[data-tab="Upload"] .load-data-label{display:block;width:auto;height:auto;margin:0;padding:0;background:transparent;border-radius:0;font:inherit;line-height:1.2}.top-nav .nav:not([data-tab="Upload"]){align-self:stretch}.top-nav .nav[data-tab="Upload"] #activeSessionName{display:block;width:auto;max-width:150px;height:12px;margin:0;background:transparent;border-radius:0;text-align:left}.top-nav .nav[data-tab="Upload"] #activeSessionFilename{display:block;width:auto;height:auto;margin:0;background:transparent;border-radius:0;font:inherit;font-weight:400}
+/* Uniform tab buttons with a separate, reserved session caption below the Load data button. */
+.top-nav{align-items:flex-start!important}
+.top-nav .nav{align-self:flex-start;padding:4px 9px!important;line-height:1.3;min-height:28px}
+.top-nav .load-data-tab{display:flex;flex-direction:column;align-items:stretch;flex:0 0 auto;min-width:0;max-width:170px}
+.top-nav .load-data-tab .nav{align-self:stretch}
+.top-nav .load-data-tab #activeSessionName{width:100%;max-width:150px;text-align:left;padding:0 2px;margin-top:2px}
+.top-nav .load-data-tab .nav::after{content:"|";position:absolute;right:-3px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:400;color:var(--mute);opacity:.55;pointer-events:none}
+@media(max-width:700px){.top-nav .nav{padding:4px 7px!important}}
