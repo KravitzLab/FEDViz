@@ -122,6 +122,7 @@ function investigationPlot(f,reason,el){
  }else if(reason==='Recording gaps'){
   for(let i=1;i<a.length;i++)if(a[i].t-a[i-1].t>28800000)shapes.push({type:'rect',xref:'x',yref:'paper',x0:x[i-1],x1:x[i],y0:0,y1:1,fillcolor:'rgba(220,150,55,.22)',line:{width:0},layer:'below'});
  }
+ if(!byRow&&reason==='Recording gaps'){const pellet=traces[0],bridge=qcGapBridge(x,pellet.y,unit);if(bridge.x.length)traces.push({type:'scatter',mode:'lines',name:'Unobserved gap',x:bridge.x,y:bridge.y,line:{color:document.documentElement.dataset.theme==='dark'?'#a9c8e6':'#253b52',width:1.3,dash:'dash',shape:'linear'},opacity:.65,hoverinfo:'skip',connectgaps:false,showlegend:false})}
  if(!byRow&&reason!=='Missing seconds'){
   for(const tr of traces.filter(t=>t.mode==='lines'&&t.x===x)){const xx=[],yy=[];for(let i=0;i<x.length;i++){if(i&&(x[i]-x[i-1])*unit>4*3600000){xx.push((x[i]+x[i-1])/2);yy.push(null)}xx.push(x[i]);yy.push(tr.y[i])}tr.x=xx;tr.y=yy}
  }
@@ -239,3 +240,6 @@ function beamQCFullPlot(f,id,large=false,warning=null){
  const avg=mean(y.filter(finite)),refs=finite(avg)&&span>0?[previewMeanTrace(span,avg,'Mean activity')]:[];
  Plotly.newPlot(id,[{x,y,mode:'lines',connectgaps:false,fill:'tozeroy',line:{color:color(group(f,gx)),width:large?1.5:1}},...refs],{height:large?200:125,margin:{t:5,l:large?55:40,r:8,b:30},showlegend:false,xaxis:{title:'Hours',range:[0,finite(span)&&span>0?Math.ceil(span/24)*24:1],tick0:0,dtick:24,showgrid:false,tickfont:{color:'#8993a1'},titlefont:{color:'#8993a1'}},yaxis:{title:'Activity (fraction)',rangemode:'tozero',autorange:true,showgrid:false,tickfont:{color:'#8993a1'},titlefont:{color:'#8993a1'}},shapes,font:{size:large?11:9,color:'#8993a1'}},{responsive:true,displayModeBar:false});
 }
+
+// Visual connector only: never estimate or insert pellet events in a gap.
+function qcGapBridge(x,y,unit){const xx=[],yy=[];for(let i=1;i<x.length;i++){if((x[i]-x[i-1])*unit<=28800000||!finite(y[i-1])||!finite(y[i]))continue;xx.push(x[i-1],x[i],null);yy.push(y[i-1],y[i],null)}return {x:xx,y:yy}}
