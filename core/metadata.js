@@ -53,3 +53,12 @@ function fillMissingMouseIDs(recordings){
   f.meta.Mouse_ID=guess;f.generatedMouseID=guess;
  }
 }
+
+// One identity policy; callers explicitly choose whether inferred identities are acceptable.
+function resolveMouseIdentity(f,{allowInferred=false}={}){
+ const mouse=String(f.meta?.Mouse_ID||'').trim(),id=String(f.meta?.id||'').trim();
+ if(mouse&&mouse!==f.generatedMouseID)return {id:mouse,provenance:'explicit'};
+ if(id)return {id,provenance:'explicit'};
+ if(mouse&&allowInferred)return {id:mouse,provenance:'inferred'};
+ return {id:'',provenance:mouse?'inferred':'missing'};
+}
