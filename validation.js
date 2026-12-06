@@ -75,8 +75,10 @@ function runScientificValidation(){
   test('RTC issues do not automatically exclude recordings',false,()=>failures(rec([row(2),row(1)])).includes('Possible RTC issue'));
   test('RTC warning remains available without automatic exclusion',true,()=>{const f=rec([row(2),row(1)]);return rtcIssues(f).length>0&&!failures(f).includes('Possible RTC issue')});
   test('Mouse ID fallback removes device prefix when subject remains','C57_LAP_HET2',()=>inferredMouseID('FED061_C57_LAP_HET2.csv'));
+  test('Mouse ID fallback strips nested ZIP path task and date','MYT1L_001_9_14',()=>inferredMouseID('L1/001_MYT1L_Bandit100_L1.zip/MYT1L_001_9_14_Bandit100_20250303.csv'));
+  test('Mouse ID fallback matches across FED tasks',true,()=>{const a={name:'MYT1L_001_9_14_Bandit100_20250303.csv',meta:{}},b={name:'MYT1L_001_9_14_FR1_20250304.csv',meta:{}};fillMissingMouseIDs([a,b]);return a.meta.Mouse_ID===b.meta.Mouse_ID&&a.meta.Mouse_ID==='MYT1L_001_9_14'});
   test('Mouse ID fallback preserves explicit ID','Mouse123',()=>{const a={name:'FED061_C57_LAP_HET2.csv',meta:{Mouse_ID:'Mouse123'}};fillMissingMouseIDs([a]);return a.meta.Mouse_ID});
-  test('Mouse ID fallback does not merge ambiguous filenames',true,()=>{const a={name:'a/FED061_C57_LAP_HET2.csv',meta:{}},b={name:'b/FED062_C57_LAP_HET2.csv',meta:{}};fillMissingMouseIDs([a,b]);return a.meta.Mouse_ID!==b.meta.Mouse_ID});
+  test('Mouse ID fallback preserves stable subject across filenames',true,()=>{const a={name:'a/FED061_C57_LAP_HET2.csv',meta:{}},b={name:'b/FED062_C57_LAP_HET2.csv',meta:{}};fillMissingMouseIDs([a,b]);return a.meta.Mouse_ID===b.meta.Mouse_ID});
   test('Shortcut rejects FED event table',0,()=>shortcutKeyRows([{filename:'m1.csv',Event:'Pellet'}]).length);
   test('Shortcut accepts filename key',1,()=>shortcutKeyRows([{File:'m1.csv',Group:'Chow'}]).length);
   test('Naive prioritized in default group order',['Naive','LAP','Sham'],()=>defaultGroupOrder(['LAP','Naive','Sham'].map(g=>({meta:{Group:g}})),'Group'));
