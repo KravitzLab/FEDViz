@@ -87,7 +87,7 @@ function crossTaskView(){
   $('discOutcome').textContent=crossAnchorMetric?'What relates to '+crossLabel(crossAnchorMetric)+'?':'Choose an outcome in the left pane.';
   $('discCounts').replaceChildren();
   const pairs=anchorCorrelations(d,crossAnchorMetric,5,crossDiscoveryScope),n=pairs.length,B=Math.max(9999,20*n),rng=crossPermutationRng();
-  warning.textContent=n?'This is a discovery engine, not a final answer. With '+n+' comparisons, even if none are real, about '+(n*.05).toFixed(1)+' could reach an uncorrected p ≤ 0.05 by chance (*assuming no real relationships). Some plots may look convincing for this reason! Green highlights mark relationships that survive correction for this set of tests. Use these as leads to check against the literature, independent datasets or new experiments.':'Choose a task and metric with enough matched mice to explore relationships.';
+  warning.textContent=n?'With '+n+' comparisons, we would expect about '+(n*.05).toFixed(1)+' to have p ≤ 0.05 by chance alone if none of the relationships are real. Green plots pass correction for multiple comparisons. Check interesting findings against the literature or test them in a new dataset or experiment.':'Choose a task and metric with enough matched mice to explore relationships.';
   if(!n){status.textContent='No eligible relationships. Check Mouse IDs and available behavioral metrics.';return}
   status.textContent='Running permutation tests for '+n+' correlations…';
   await new Promise(resolve=>setTimeout(resolve,0));
@@ -100,18 +100,26 @@ function crossTaskView(){
   if(!active())return;
   crossAdjustHolm(pairs);
   const significant=pairs.filter(p=>p.holmP<=.05).length;
-  $('discCounts').innerHTML='<div><strong>'+n+'</strong><span>Relationships tested</span></div><div><strong>'+significant+'</strong><span>Survive correction</span></div><div><strong>'+ (n*.05).toFixed(1)+'</strong><span>Expected by chance*</span></div>';
+  $('discCounts').innerHTML='<div><strong>'+n+'</strong><span>Relationships tested</span></div><div><strong>'+significant+'</strong><span>Survive correction</span></div><div><strong>'+ (n*.05).toFixed(1)+'</strong><span>Expected by chance</span></div>';
   status.textContent='Ranked by R² · '+B.toLocaleString()+' permutations per comparison · Holm-adjusted p ≤ 0.05';
   exportButton.disabled=false;
   exportButton.onclick=()=>save('FEDViz_cross_task_discovery',pairs.map(p=>({Metric_X:p.b,Metric_Y:p.a,n:p.rows.length,R2:p.fit.r2,r:Math.sign(p.fit.slope)*Math.sqrt(p.fit.r2),Permutation_p:p.permutationP,Holm_p:p.holmP,Permutations:B,Tested_comparisons:n,Scope:crossDiscoveryScope,Seed:2026})));
+  const pending=[];
   pairs.forEach((p,i)=>{
    const sig=p.holmP<=.05,card=document.createElement('section');card.className='discovery-card'+(sig?' discovery-significant':'');card.dataset.metric=p.b;
    const header=document.createElement('div');header.className='discovery-card-header';const label=document.createElement('strong');label.textContent=crossLabel(p.b);const note=document.createElement('span');note.className='discovery-p';note.textContent='Adjusted p = '+fmtP(p.holmP)+(sig?' · significant':'');note.title='Permutation p = '+fmtP(p.permutationP)+'; Holm-adjusted across '+n+' comparisons';header.append(label,note);card.append(header);
    const id='discPlot'+i;card.insertAdjacentHTML('beforeend',plotDiv(id));root.append(card);
    const traces=uniq(p.rows.map(r=>r.group)).map(g=>{const a=p.rows.filter(r=>r.group===g);return {type:'scatter',mode:'markers',name:esc(g),x:a.map(r=>r.v[p.b]),y:a.map(r=>r.v[p.a]),text:a.map(r=>esc(r.id)),customdata:a.map(r=>({mouseID:r.id})),marker:{color:color(g),size:6},hovertemplate:'%{text}<br>%{x:.3g} · %{y:.3g}<extra></extra>'}});
    const x=p.rows.map(r=>r.v[p.b]),lo=Math.min(...x),hi=Math.max(...x);traces.push({type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(v=>p.fit.intercept+p.fit.slope*v),showlegend:false,line:{color:sig?'#29946c':'#8993a1'}});
-   plot(id,traces,crossLabel(p.b),crossLabel(p.a),{height:225,margin:{l:48,r:8,t:25,b:45},font:{family:'Inter, Arial',size:10,color:'#21364c'},showlegend:false,title:{text:'R²='+p.fit.r2.toFixed(3)+' · n='+p.rows.length,font:{size:11}}});
+   pending.push({id,p,traces});
   });
+  // Build the entire grid before plotting so widths are measured after layout settles.
+  await new Promise(resolve=>requestAnimationFrame(resolve));if(!active())return;
+  for(const {id,p,traces} of pending){
+   const el=$(id);const short=m=>axisLabel(m.slice(m.indexOf(' · ')+3));
+   const wrap=s=>String(s).split(/\\s+/).reduce((a,w)=>{if(!a.length||a[a.length-1].length+w.length+1>25)a.push(w);else a[a.length-1]+=' '+w;return a},[]).map(esc).join('<br>');
+   plot(id,traces,wrap(short(p.b)),wrap(short(p.a)),{autosize:true,height:205,margin:{l:48,r:8,t:26,b:48},font:{family:'Inter, Arial',size:10,color:'#21364c'},showlegend:false,title:{text:'R²='+p.fit.r2.toFixed(3)+' · n='+p.rows.length,font:{size:11}}});
+  }
  }
  taskSelect.onchange=()=>{crossAnchorTask=taskSelect.value;chooseMetric();draw()};
  metricSelect.onchange=()=>{crossAnchorMetric=metricSelect.value;draw()};

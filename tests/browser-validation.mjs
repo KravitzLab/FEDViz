@@ -335,12 +335,13 @@ try{
    const pellets=async p=>{await p.locator('#crossAnchorTask').selectOption('FR1');await p.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');await p.locator('#discScope').selectOption('across');};
    const card=p=>p.locator('.discovery-card[data-metric="FREE_FEED · Total_pellets"]');
    const plotR=async(p,sign)=>{
-    await p.waitForFunction(sign=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');const line=el?.data?.find(t=>t.mode==='lines');return el?.layout?.title?.text==='R²=1.000 · n=12'&&el.layout.xaxis.title.text.includes('FREE_FEED')&&el.layout.yaxis.title.text.includes('FR1')&&line&&Math.sign(line.y[1]-line.y[0])===sign},sign);
+    await p.waitForFunction(sign=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');const line=el?.data?.find(t=>t.mode==='lines');return el?.layout?.title?.text==='R²=1.000 · n=12'&&el.layout.xaxis.title.text.includes('Total pellets')&&el.layout.yaxis.title.text.includes('Total pellets')&&line&&Math.sign(line.y[1]-line.y[0])===sign},sign);
    };
    await input(page,0);await open(page,0);await pellets(page);await plotR(page,1);
    assert.equal(await card(page).getByRole('button',{name:'Remove',exact:true}).count(),0);
    assert.match(await card(page).locator('.discovery-p').textContent(),/Adjusted p/);
    assert.match(await page.locator('#discWarning').textContent(),/by chance/);
+   assert.ok(await page.locator('.discovery-card .js-plotly-plot').evaluateAll(plots=>plots.every(p=>p.getBoundingClientRect().right<=p.closest('.discovery-card').getBoundingClientRect().right+1)));
    assert.equal(await page.locator('#analysisFilters #crossAnchorMetric').count(),1);
    await page.locator('#discScope').selectOption('within');await page.waitForFunction(()=>!document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"]')&&!document.getElementById('discExport').disabled);await page.locator('#discScope').selectOption('across');await plotR(page,1);
    await tab(page,'Upload');await input(page,1);
