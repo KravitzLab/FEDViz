@@ -421,3 +421,12 @@ html[data-theme="dark"] #uploadPreviewWarnings{--duplicate-trace-red:#f87171;--d
 /* Duplicate review explanation uses the same warning palette as the preview. */
 #duplicateReview #duplicateDetails>p{color:#b42318}
 html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
+
+/* Compact identifiers in the editable Key; retain the original values. */
+#keyPanel #keyTable .key-filename-cell{display:flex;align-items:center;gap:4px;white-space:nowrap}
+#keyPanel #keyTable .key-filename-cell [hidden]{display:none!important}
+#keyPanel #keyTable .key-filename-expand{font-size:11px;padding:2px 5px;min-height:0;color:var(--mute);background:transparent!important;border:0;box-shadow:none;cursor:pointer}
+#keyPanel #keyTable .key-mouse-id:not(:focus-within){max-width:200px}
+#keyPanel #keyTable .key-mouse-id:not(:focus-within) span{max-width:200px;overflow:hidden}
+#keyPanel #keyTable .key-mouse-id:not(:focus-within) input[data-field]{text-overflow:ellipsis;cursor:text}
+#keyPanel #keyTable .key-mouse-id:focus-within{min-width:200px}
