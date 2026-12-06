@@ -76,7 +76,7 @@ function updateDatasetButtons(){
 function sessionDetail(count,size){return (Number.isInteger(count)?count+' '+(count===1?'recording':'recordings'):'Recording count unavailable')+' · '+(Number.isFinite(size)?(size/1048576).toFixed(2)+' MB':'Size unavailable')}
 function lastDatasetTitle(state){const sources=state.sources?.length?state.sources:state.meta?.map(m=>m.name)||[];const names=sources.map(n=>String(n).split(/[\\/]/).pop());return state.sessionName||('Unsaved: '+(names[0]||'Dataset')+(names.length>1?' + '+(names.length-1)+' more':''))}
 function describeLastDataset(state){return lastDatasetTitle(state)+' · '+sessionDetail(state.count,state.sessionBytes)}
-function datasetNotice(message,state=null){const el=$('datasetCacheStatus');el.textContent=message;if(state){const name=document.createElement('strong');name.className='last-session-filename';name.textContent=lastDatasetTitle(state);const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=sessionDetail(state.count,state.sessionBytes);el.replaceChildren(name,detail)}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
+function datasetNotice(message,state=null){if(!state)$('lastDatasetRow').classList.remove('last-used-in-list');const el=$('datasetCacheStatus');el.textContent=message;if(state){const name=document.createElement('strong');name.className='last-session-filename';name.textContent=lastDatasetTitle(state);const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=sessionDetail(state.count,state.sessionBytes);el.replaceChildren(name,detail)}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
 // Old session files did not distinguish inferred IDs from confirmed IDs.
 // Conservatively mark filename-derived legacy IDs as inferred unless supported by explicit metadata.
 function restoredGeneratedMouseID(r,m){
@@ -103,7 +103,7 @@ async function rememberDataset(sessionName='',sessionBytes=null,origin=null){
   await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.put({id,recordings},'recordings');store.put(state,'state')}));
   datasetAvailable=true;datasetNotice(describeLastDataset(state),state);
  }catch(e){if(currentDatasetId===id)currentDatasetId=null;datasetNotice('Could not save dataset locally (storage unavailable or full).');try{datasetAvailable=!!(await readDatasetState())}catch{}}
- updateDatasetButtons();scheduleProjectAutosave();
+ updateDatasetButtons();if($('recentSessionList'))void refreshRecentSessions();scheduleProjectAutosave();
 }
 function rememberMetadata(){
  scheduleProjectAutosave();
@@ -271,15 +271,21 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    let folderReadable=false;if(sessionFolder)try{folderReadable=await folderPermission();if(folderReadable)for await(const [name,handle] of sessionFolder.entries()){if(handle.kind!=='file'||!/\.(viz|json)$/i.test(name))continue;try{const file=await handle.getFile();entries.push({name,modified:file.lastModified,size:file.size,handle,location:'folder',folder:sessionFolder})}catch{}}}catch{}
    const access=await readSessionAccess();
    for(const e of entries){e.opened=0;for(const a of access)if(await sameSessionAccess(a,e))e.opened=Math.max(e.opened,a.opened||0)}
+   const lastState=await readDatasetState().catch(()=>null);
+   let lastEntry=null;
+   if(lastState?.sessionName&&lastState.sessionOrigin)for(const e of entries){if(await sameSessionAccess({name:lastState.sessionName,...lastState.sessionOrigin},e)){lastEntry=e;break}}
    if(generation!==sessionListGeneration)return;
+   // Only collapse recovery into a named row when its actual storage origin matches.
+   $('lastDatasetRow').classList.toggle('last-used-in-list',!!lastEntry);
    list.replaceChildren();
    if(folderSupported&&sessionFolder){const label=document.createElement('div');label.className='session-open-detail';label.textContent='Saving to: '+sessionFolder.name+' · ';const change=document.createElement('button');change.type='button';change.className='session-folder-link';change.textContent='Change folder';change.onclick=()=>chooseSessionFolder();label.append(change);if(!folderReadable){const reconnect=document.createElement('button');reconnect.type='button';reconnect.className='session-folder-link';reconnect.textContent='Reconnect folder';reconnect.onclick=async()=>{try{if(!await folderPermission(true))throw Error('Permission denied');await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',reconnect)}const disconnect=document.createElement('button');disconnect.type='button';disconnect.className='session-folder-link';disconnect.textContent='Use browser storage';disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>store.delete('session-folder'));sessionFolder=null;await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',disconnect);list.append(label)}
-   entries.sort((a,b)=>Math.max(b.modified,b.opened)-Math.max(a.modified,a.opened)||a.name.localeCompare(b.name));
+   entries.sort((a,b)=>Number(b===lastEntry)-Number(a===lastEntry)||Math.max(b.modified,b.opened)-Math.max(a.modified,a.opened)||a.name.localeCompare(b.name));
    if(!entries.length){const p=document.createElement('p');p.textContent='No saved sessions yet.';list.append(p)}
    for(const e of entries){
     const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border,#8884)';
     const info=document.createElement('button');info.type='button';info.className='session-open-link';info.title='Open '+e.name;
     const name=document.createElement('strong');name.textContent=e.name;
+    if(e===lastEntry){const badge=document.createElement('span');badge.className='last-used-badge';badge.textContent='Last used';name.append(' ',badge)}
     const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(e.count,e.size);
     if(!Number.isInteger(e.count))void (async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;const data=JSON.parse(await blob.text());if(data.format!==VIZ_FORMAT||!Array.isArray(data.recordings))return;const count=data.recordings.length;if(generation===sessionListGeneration&&detail.isConnected)detail.textContent=new Date(e.modified).toLocaleString()+' · '+sessionDetail(count,e.size);if(!e.handle)await datasetTransaction('readwrite',store=>{const req=store.get(sessionPrefix+e.name);req.onsuccess=()=>{const old=req.result;if(old&&old.modified===e.modified&&old.size===e.size)store.put({...old,count},sessionPrefix+e.name)}})}catch{}})();
     info.append(name,detail);
