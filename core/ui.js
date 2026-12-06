@@ -132,7 +132,7 @@ function uploadView(){$('loadedRecordingsCard').hidden=!files.length;duplicateRe
 }
 // Preview unfiltered, unsynchronized device counters on their recorded clock.
 function uploadPelletPreview(){
- const scoped=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
+ const scoped=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
  if(!scoped.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
  const beam=beamOnly(scoped);
  el.dataset.helpMetric=beam?'Activity (%)':'';
