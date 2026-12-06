@@ -309,6 +309,18 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Relationship discovery remains visible with one task',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
+   if(!await page.evaluate(()=>betaTestingEnabled))await page.locator('#betaTesting').click();
+   const nav=page.locator('[data-tab="Cross-task"]');
+   assert.ok(await nav.isVisible());
+   await tab(page,'Cross-task');
+   assert.ok(await page.locator('#crossAnchorMetric').isVisible());
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Relationship discovery outcome axes and selections stay with the loaded dataset',async()=>{
   const {page,context,errors}=await fresh();
   try{
