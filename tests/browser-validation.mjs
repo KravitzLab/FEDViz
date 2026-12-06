@@ -291,9 +291,11 @@ try{
    await page.waitForFunction(()=>lastDatasetSessionName==='cohort-a.json'&&!datasetBusy);
    await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
    await page.locator('dialog.app-dialog').getByRole('button',{name:'OK',exact:true}).click();
+   await page.waitForFunction(()=>approvedMixed.has(selectedProtocol));
    assert.deepEqual((await state(page)).analyzed,['cohort-a.csv']);
    await page.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();
    await page.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Cancel',exact:true}).click();
+   await page.getByRole('dialog',{name:'Load saved session?'}).waitFor({state:'hidden'});
    assert.deepEqual((await state(page)).analyzed,['cohort-a.csv'],'Cancel must not clear the current approval');
    const reused=await openB(page),clean=await context.newPage();
    await clean.goto(base);const freshResult=await openB(clean);
@@ -302,6 +304,7 @@ try{
    await page.getByRole('button',{name:'Allow pooling mixed schedules'}).waitFor();
    await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
    await page.locator('dialog.app-dialog').getByRole('button',{name:'OK',exact:true}).click();
+   await page.waitForFunction(()=>approvedMixed.has(selectedProtocol));
    assert.deepEqual((await state(page)).analyzed,['cohort-b.csv']);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
