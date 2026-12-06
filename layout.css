@@ -395,7 +395,7 @@ dialog.session-save-dialog{box-sizing:border-box;width:min(420px,90vw);max-width
 #upload .upload-top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:12px}
 #upload .upload-top-grid>*{min-width:0}
 #upload #recentSessions{margin:0!important;display:flex;flex-direction:column;min-height:0;contain:size;min-height:400px}
-#upload .session-list-scroll{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#upload .session-list-scroll{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:auto;scrollbar-gutter:stable}
 #upload .loaded-recordings-preview{min-width:0;margin:0}
 #upload .loaded-recordings-preview[hidden]{display:none!important}
 #upload #uploadPelletPreview{width:100%;min-width:0;margin-bottom:0}
