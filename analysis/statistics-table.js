@@ -27,7 +27,7 @@ function statsMetadataReview(fs){
  const columns=gh?[gx,gh].filter(Boolean):[gx], groups=new Map();
  for(const f of fs){const name=columns.filter(Boolean).map(k=>group(f,k)).join(' | ')||'All';if(!groups.has(name))groups.set(name,[]);groups.get(name).push(f)}
  const day=t=>finite(t)?new Date(t).toISOString().slice(0,10):'';
- const rawByName=new Map(files.map(f=>[f.name,f]));
+ const rawByName=new Map((beamOnly()?selectedAnalysisUnits():files).map(f=>[f.name,f]));
  const details=[...groups].map(([name,recordings])=>{
   const durations=recordings.map(f=>{const p=profile(f);return finite(f.observedStart)&&finite(f.alignedEnd)?(f.alignedEnd-f.observedStart)/3600000:p.minutes/60}).filter(v=>finite(v)&&v>=0);
   const dates=uniq(recordings.map(f=>day(profile(rawByName.get(f.name)||f).first)).filter(Boolean)).sort();
