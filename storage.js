@@ -7,7 +7,7 @@ function restoredProtocol(name){
  if(protocolSettings.PR1&&!protocolSettings.PRExp)protocolSettings.PRExp={...protocolSettings.PR1};
  return 'PRExp';
 }
-function captureProtocolSettings(){return {slice:{...slice},trials:qc.trials,hours:qc.hours,gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration}}
+function captureProtocolSettings(){return {slice:{...slice},trials:qc.trials,hours:qc.hours,gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration,banditSwitchMin}}
 // Interactive switching and temporary cross-task collection intentionally use different defaults.
 function savedProtocolSettings(task){return Object.hasOwn(protocolSettings,task)?protocolSettings[task]:null}
 function applyProtocolSettings(p,temporary=false){
@@ -16,9 +16,9 @@ function applyProtocolSettings(p,temporary=false){
  else{qc.trials=p?p.trials:qcDefaults.trials;qc.hours=p?p.hours:qcDefaults.hours}
  gx=temporary?(p?.gx||'Group'):(p?p.gx:'Group');gh=temporary?(p?.gh||''):(p?p.gh:'');
  autoGroup=temporary?(p?.autoGroup??true):(p?p.autoGroup:true);autoSex=temporary?(p?.autoSex??false):(p?p.autoSex:false);
- if(temporary)circLightsOff=p?.circLightsOff??18;else if(p)circLightsOff=p.circLightsOff;
- // Keep legacy cross-task handling of these options; collection did not change them.
- if(!temporary){excludeCircadianGaps=p?p.excludeCircadianGaps:false;fr1CommonDuration=p?p.fr1CommonDuration:false}
+ circLightsOff=Number.isFinite(p?.circLightsOff)?p.circLightsOff:18;
+ excludeCircadianGaps=p?.excludeCircadianGaps===true;fr1CommonDuration=p?.fr1CommonDuration===true;
+ banditSwitchMin=Number.isFinite(p?.banditSwitchMin)?Math.max(0,Math.round(p.banditSwitchMin)):1;
 }
 function captureTemporaryProtocolState(){return {protocol:selectedProtocol,settings:captureProtocolSettings(),qc:{...qc},view,banditSwitchMin,alignmentDatasetRows,alignmentDatasetProtocol}}
 function restoreTemporaryProtocolState(s){
@@ -41,7 +41,7 @@ function restorePreferences(snapshot){
   if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;
   slice.mode=slice.trialEdge?(slice.timeEdge?'Both':'Trials'):(slice.timeEdge?'Time':'All data');
   slice.trialN=Math.round(bounded(v.trialN,1,100000000,300));slice.trialMin=finite(v.trialMin)?Math.min(slice.trialN,Math.max(0,Math.round(v.trialMin))):null;slice.timeN=Math.round(bounded(v.timeN,1,1000000,36));slice.timeMin=finite(v.timeMin)?Math.min(slice.timeN,Math.max(0,Math.round(v.timeMin))):null;
-  qc.trials=Math.round(bounded(p.trials,0,100000000,0));qc.hours=Math.round(bounded(p.hours,0,1000000,0));qc.excludeRTC=false;banditSwitchMin=Math.round(bounded(p.banditSwitchMin,0,1000000,1));qc.switches=selectedSwitchMinimum();
+  qc.trials=Math.round(bounded(p.trials,0,100000000,0));qc.hours=Math.round(bounded(p.hours,0,1000000,0));qc.excludeRTC=p.excludeRTC===true;banditSwitchMin=Math.round(bounded(p.banditSwitchMin,0,1000000,1));for(const [task,settings] of Object.entries(protocolSettings))if(settings&&typeof settings==='object'&&/^Bandit/i.test(task)&&!Number.isFinite(settings.banditSwitchMin))settings.banditSwitchMin=banditSwitchMin;qc.switches=selectedSwitchMinimum();
   if(typeof p.gx==='string')gx=p.gx;if(typeof p.gh==='string')gh=p.gh;autoGroup=p.autoGroup!==false;autoSex=p.autoSex===true;
   for(const mode of Object.keys(p.metricPrefs||{}).filter(k=>/^(?:FR1Analysis|(?:(?:Daily|Meal|BanditAnalysis|Correlations):)?(?:Bandit|FR1|PR1|PRExp|FREE_FEED|BEAM))$/.test(k)))if(Array.isArray(p.metricPrefs?.[mode]))metricPrefs[mode]=p.metricPrefs[mode].filter(x=>typeof x==='string');
   for(const mode of ['Bandit','FR1','PR1','FREE_FEED','BEAM'])if(!Array.isArray(metricPrefs[mode])){const legacy=[...(mode==='FR1'?['FR1Analysis']:[]),'BanditAnalysis:'+mode,'Correlations:'+mode,'Meal:'+mode,'Daily:'+mode].find(k=>Array.isArray(metricPrefs[k]));if(legacy)metricPrefs[mode]=[...metricPrefs[legacy]];}

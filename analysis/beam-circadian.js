@@ -84,3 +84,6 @@ function beamRhythm(records){
 }
 
 function beamSharedNightShapes(records,span){const H=3600000,starts=records.map(r=>profile(r.f).first).filter(finite);if(!starts.length)return [];const offsets=starts.map(t=>((t/H-circLightsOff)%24+24)%24),edges=[0,span];for(const o of new Set(offsets))for(let t=-o;t<span;t+=24){if(t>0)edges.push(t);if(t+12>0&&t+12<span)edges.push(t+12)}const sorted=[...new Set(edges)].sort((a,b)=>a-b),shapes=[];for(let i=1;i<sorted.length;i++){const a=sorted[i-1],b=sorted[i],mid=(a+b)/2;if(offsets.every(o=>(o+mid)%24<12)){const last=shapes.at(-1);if(last&&last.x1===a)last.x1=b;else shapes.push({type:'rect',xref:'x',yref:'paper',x0:a,x1:b,y0:0,y1:1,fillcolor:'#888',opacity:.15,line:{width:0},layer:'below'})}}return shapes}
+
+// Shared raw-scale BEAM metrics for Stats, Correlations, PCA and Discovery.
+function beamStatsValues(f){const a=beamHourly(f,'activity',true),b=beamHourly(f,'inactivity',true),fit=beamCosFit(Array.from({length:24},(_,h)=>a.get(h)??NaN));return {...summary(f),...beamPhaseValues('activity',a),...beamPhaseValues('inactivity',b),...beamRhythmValues(fit),BEAM_lights_off:circLightsOff}}
