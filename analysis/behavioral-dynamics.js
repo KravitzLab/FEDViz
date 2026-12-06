@@ -59,7 +59,7 @@ function rollingPreReversalAccuracy(rows,window=dynamicsPeakWindow){
  for(let i=0;i<values.length;i++){sum+=values[i];if(i>=window)sum-=values[i-window];rolling.push(i+1>=window?sum/window:null)}
  return {values,rolling};
 }
-let learningBinTrials=50;
+let learningBinTrials=50,learningBinReversals=1;
 function learningProgress(values,bin=learningBinTrials){
  const bins=Array.from({length:Math.floor(values.length/bin)},(_,i)=>mean(values.slice(i*bin,(i+1)*bin)));
  const n=bins.length,mid=(n-1)/2,den=n*(n*n-1)/12;
@@ -128,7 +128,7 @@ const learningAccuracySpec={metric:'Accuracy',id:'learnAccuracy',key:'Learning_i
 function learningMetricSpecs(mode){return [learningAccuracySpec,...secondaryLearningSpecs.filter(s=>mode==='Bandit'||!['PeakAccuracy','Win-stay','Lose-shift'].includes(s.metric))]}
 function secondaryLearningRecords(fs,spec,bin=learningBinTrials){
  const pre=spec.metric==='PeakAccuracy';
- if(pre)bin=1;
+ if(pre)bin=learningBinReversals;
  const records=fs.map(f=>{
   const a=trials(f.rows),valid=r=>finite(r.t)&&['Left','Right'].includes(r.e),target=r=>valid(r)&&['Left','Right'].includes(r.rich)&&!r.probConflict;
   if(pre){
@@ -138,7 +138,8 @@ function secondaryLearningRecords(fs,spec,bin=learningBinTrials){
     const v=a.slice(j-w,j);
     if(a[j].concat===a[j-1].concat&&v.every(r=>target(r)&&r.concat===a[j].concat&&r.rich===a[j-1].rich))values.push(mean(v.slice(0,10).map(r=>+(r.e===r.rich))));
    }
-   return {f,progress:{values},v:{}};
+   const bins=Array.from({length:Math.floor(values.length/bin)},(_,i)=>mean(values.slice(i*bin,(i+1)*bin)));
+   return {f,progress:{values:bins},v:{}};
   }
   let n=0;const indices=a.map(r=>(spec.metric==='Accuracy'?target(r):valid(r))?++n:null),buckets=Array.from({length:Math.floor(n/bin)},()=>[]),counts=Array(buckets.length).fill(0);
   const add=(index,value)=>{if(index!=null&&index>0&&finite(value)&&buckets[Math.floor((index-1)/bin)])buckets[Math.floor((index-1)/bin)].push(value)};
@@ -179,9 +180,9 @@ function secondaryLearningRecords(fs,spec,bin=learningBinTrials){
  return {records,cutoff,included:records.filter(r=>finite(r.v[spec.key]))};
 }
 function drawSecondaryLearning(fs,spec){
- const {records,cutoff,included}=secondaryLearningRecords(fs,spec),bin=spec.metric==='PeakAccuracy'?1:learningBinTrials,curve=spec.id+'Curve',index=spec.id+'Index';
+ const {records,cutoff,included}=secondaryLearningRecords(fs,spec),bin=spec.metric==='PeakAccuracy'?learningBinReversals:learningBinTrials,curve=spec.id+'Curve',index=spec.id+'Index';
  const note=$(spec.id+'Coverage'),pre=spec.metric==='PeakAccuracy',xTitle=pre?'Eligible reversal number':'Trials';
- if(!cutoff){for(const id of [curve,index]){const el=$(id);if(el._fullLayout)Plotly.purge(el);el.textContent='Insufficient eligible observations.'}note.textContent=pre?'At least two eligible reversals in a recording are needed.':'No common window at this bin size; try larger bins.';return}
+ if(!cutoff){for(const id of [curve,index]){const el=$(id);if(el._fullLayout)Plotly.purge(el);el.textContent='Insufficient eligible observations.'}note.textContent=pre?'At least two complete reversal bins in a recording are needed; try smaller bins.':'No common window at this bin size; try larger bins.';return}
  const labels=Array.from({length:cutoff},(_,i)=>(i+1)*bin),bounds=spec.chance===undefined?[]:[spec.chance];
  for(const g of dynamicsGroups(included))for(let j=0;j<cutoff;j++){const a=g.a.map(r=>r.progress.values[j]),m=mean(a),ci=a.length>1?jStat.studentt.inv(.975,a.length-1)*dynamicsSD(a)/Math.sqrt(a.length):0;bounds.push(m-ci,m+ci)}
  const fits=dynamicsGroups(included).map(g=>{const slope=mean(g.a.map(r=>r.v[spec.key]))/(spec.scale*(pre?1:100)),center=(cutoff+1)*bin/2,y=mean(g.a.map(r=>mean(r.progress.values.slice(0,cutoff)))),y0=y+slope*(bin-center),y1=y+slope*(cutoff*bin-center);bounds.push(y0,y1);return {type:'line',xref:'x',yref:'y',x0:bin,x1:cutoff*bin,y0,y1,line:{color:color(g.g),width:3.5},opacity:.8}});
@@ -194,11 +195,13 @@ function drawSecondaryLearning(fs,spec){
 function learningView(fs){
  const mode=protocolMode(),specs=learningMetricSpecs(mode).filter(spec=>picked.includes(spec.metric));
  $('summary').textContent=fs.length+' recordings';
- $('body').innerHTML='<h2>Learning</h2><div style="width:100%;max-width:480px;padding:0 12px 8px;box-sizing:border-box">'+rangeControl('learnBinTrials','Bin size (trials):',25,300,learningBinTrials,25)+'</div>'+(specs.length?specs.map(spec=>'<h2>'+esc(spec.label)+'</h2><div class="dashboard-grid learning-overview"><div class="mini-card">'+plotDiv(spec.id+'Curve')+'</div><div class="mini-card">'+plotDiv(spec.id+'Index')+'</div></div><div id="'+spec.id+'Coverage" class="stats-compact-note"></div>').join(''):'<p>Select metrics to plot in the sidebar.</p>')+'<details><summary>Methods</summary><p>Consecutive complete choice bins; pre-reversal accuracy instead uses one observation per eligible reversal (ten choices before the final pre-switch choice). At least two populated bins or reversals per recording. Each metric has its own common window retaining at least half of initially eligible recordings per eligible group. Dashed lines connect recording means, shaded bands are 95% t confidence intervals, solid lines average individual linear fits. Indices are slopes per 100 trials or per eligible reversal. Retrieval and poke times are medians of valid logged values (0–&lt;10 s and &gt;0–&lt;1 s respectively). Win-stay and lose-shift use eligible successive choice pairs. Pellet counts are assigned to preceding choices; pokes per pellet is bin size divided by pellet count. Left/right choice metrics are proportions rather than counts. Changes may reflect motivation or satiety rather than learning alone.</p></details>';
+ $('body').innerHTML='<h2>Learning</h2><div style="width:100%;max-width:480px;padding:0 12px 8px;box-sizing:border-box">'+rangeControl('learnBinTrials','Bin size (trials):',25,300,learningBinTrials,25)+'</div>'+(specs.length?specs.map(spec=>'<h2>'+esc(spec.label)+'</h2>'+(spec.metric==='PeakAccuracy'?'<div style="width:100%;max-width:480px;padding:0 12px 8px;box-sizing:border-box">'+rangeControl('learnBinReversals','Bin size (reversals):',1,10,learningBinReversals,1)+'</div>':'')+'<div class="dashboard-grid learning-overview"><div class="mini-card">'+plotDiv(spec.id+'Curve')+'</div><div class="mini-card">'+plotDiv(spec.id+'Index')+'</div></div><div id="'+spec.id+'Coverage" class="stats-compact-note"></div>').join(''):'<p>Select metrics to plot in the sidebar.</p>')+'<details><summary>Methods</summary><p>Consecutive complete choice bins; pre-reversal accuracy averages consecutive complete bins of eligible reversals (ten choices before the final pre-switch choice for each reversal). At least two complete populated bins per recording. Each metric has its own common window retaining at least half of initially eligible recordings per eligible group. Dashed lines connect recording means, shaded bands are 95% t confidence intervals, solid lines average individual linear fits. Indices are slopes per 100 trials or per eligible reversal. Retrieval and poke times are medians of valid logged values (0–&lt;10 s and &gt;0–&lt;1 s respectively). Win-stay and lose-shift use eligible successive choice pairs. Pellet counts are assigned to preceding choices; pokes per pellet is bin size divided by pellet count. Left/right choice metrics are proportions rather than counts. Changes may reflect motivation or satiety rather than learning alone.</p></details>';
  const slider=$('learnBinTrials');let pending=0;
  const draw=()=>{pending=0;if(slider.isConnected)for(const spec of specs)drawSecondaryLearning(fs,spec)};
  slider.oninput=()=>{learningBinTrials=+slider.value;$('learnBinTrialsValue').textContent=slider.value;if(!pending)pending=requestAnimationFrame(draw)};
  slider.onchange=()=>{learningBinTrials=+slider.value;$('learnBinTrialsValue').textContent=slider.value;if(pending)cancelAnimationFrame(pending);draw();savePreferences()};
+ const reversalSlider=$('learnBinReversals');
+ if(reversalSlider){let reversalPending=0;const redraw=()=>{reversalPending=0;if(reversalSlider.isConnected)drawSecondaryLearning(fs,specs.find(s=>s.metric==='PeakAccuracy'))};const change=()=>{learningBinReversals=+reversalSlider.value;$('learnBinReversalsValue').textContent=reversalSlider.value};reversalSlider.oninput=()=>{change();if(!reversalPending)reversalPending=requestAnimationFrame(redraw)};reversalSlider.onchange=()=>{change();if(reversalPending)cancelAnimationFrame(reversalPending);redraw();savePreferences()};}
  draw();
 }
 function selectedLearningMetricRows(fs){const out=new Map();for(const spec of learningMetricSpecs(protocolMode()).filter(s=>picked.includes(s.metric)))for(const r of secondaryLearningRecords(fs,spec).records)out.set(r.f,{...out.get(r.f),...r.v});return out}
