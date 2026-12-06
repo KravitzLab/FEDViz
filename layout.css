@@ -411,7 +411,7 @@ html[data-theme="dark"] #uploadPreviewWarnings{--duplicate-trace-red:#f87171;--d
 .preview-duplicate-list{margin:4px 0}
 .preview-duplicate-group{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin:3px 0}
 .preview-duplicate-group button{font:inherit;color:inherit;background:transparent!important;border:0;box-shadow:none;padding:2px 3px;min-height:0;overflow-wrap:anywhere;max-width:100%;white-space:normal;text-align:left;text-decoration:underline;text-underline-offset:2px}
-.preview-duplicate-group button[aria-pressed="true"]{background:var(--line)!important;border-radius:4px;font-weight:700}
+.preview-duplicate-group button[aria-pressed="true"]{background:var(--line)!important;border-radius:4px}
 #uploadPreviewWarnings small{color:var(--mute)}
 
 /* Keep sample data at the bottom of the Data import card. */
