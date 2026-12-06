@@ -146,6 +146,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&uploadPreviewFocus)
 function uploadPelletPreview(){
  const all=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
  uploadPreviewWarnings(all);
+ $('uploadPreviewAxisLabel').textContent=elapsed?'Elapsed hours':'Date / time';
  const scoped=all;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
  if(!scoped.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
  const beam=beamOnly(all);
@@ -188,7 +189,7 @@ function uploadPelletPreview(){
   return {type:'scatter',mode:'lines',name:esc(previewMouseLabel(f))+(hasCounter?'':' (Pellet events)'),x,y,connectgaps:false,line:{width:focused?2.8:1.2,shape:'hv',color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hours: %{x:.2f}<br>Pellets: %{y}<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M:%S}<br>Pellets: %{y}<extra></extra>'};
  }).filter(t=>t.x.length);
  if(!traces.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='<p>No readable timestamps for the recording preview.</p>';return}
- Plotly.react(el,traces,{height:213,margin:{l:60,r:16,t:12,b:55},font:{family:'Inter, Arial',size:11,color:'#21364c'},showlegend:false,hovermode:'closest',xaxis:{type:elapsed?'linear':'date',title:elapsed?'Elapsed hours':'Date / time',showgrid:false,automargin:true,autorange:true},yaxis:{title:beam?'Hourly mean activity (%)':'Cumulative pellet count',rangemode:'tozero',autorange:true,showgrid:false,automargin:true}},{responsive:true,displaylogo:false,displayModeBar:false});
+ Plotly.react(el,traces,{height:213,margin:{l:60,r:16,t:12,b:55},font:{family:'Inter, Arial',size:11,color:'#21364c'},showlegend:false,hovermode:'closest',xaxis:{type:elapsed?'linear':'date',title:'',showgrid:false,automargin:true,autorange:true},yaxis:{title:beam?'Hourly mean activity (%)':'Cumulative pellet count',rangemode:'tozero',autorange:true,showgrid:false,automargin:true}},{responsive:true,displaylogo:false,displayModeBar:false});
 }
 function keyFilenameCell(f,i){
  const full=String(f.name),label=esc(full);
