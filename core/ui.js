@@ -33,8 +33,8 @@ function duplicateReview(){
  const signature=JSON.stringify(groups.map(g=>g.map(f=>f.name)));if(signature!==duplicateReviewSignature){duplicateReviewCollapsed=false;duplicateReviewSignature=signature}
  const included=f=>!(overrides.get(f.name)??keyExcludes(f));
  panel.innerHTML='<div class="duplicate-heading"><h3 id="duplicateTitle">Warning: Possible duplicate recordings.</h3><button type="button" id="toggleDuplicateReview" aria-controls="duplicateDetails" aria-expanded="'+(!duplicateReviewCollapsed)+'">'+(duplicateReviewCollapsed?'Expand':'Minimize')+'</button></div>'
-  +'<div id="duplicateDetails" '+(duplicateReviewCollapsed?'hidden':'')+'><p>These files have identical CSV content. Check the original exports or recording log. If they are copies of the same recording, exclude the extra copies below. Matching files are not excluded automatically.</p>'
-  +groups.map((group,i)=>'<fieldset><legend>Matching files '+(i+1)+'</legend>'+group.map(f=>{
+  +'<div id="duplicateDetails" '+(duplicateReviewCollapsed?'hidden':'')+'><p>These files contain identical data. '+(groups.some(g=>g.length>2)?'You can exclude any of them below. Otherwise, all will be analyzed as is.':'You can exclude one or both below. Otherwise, both will be analyzed as is.')+'</p>'
+  +groups.map((group,i)=>'<fieldset><legend>Duplicate set '+(i+1)+'</legend>'+group.map(f=>{
     const id=files.indexOf(f);
     return '<label><input type="checkbox" data-duplicate-exclude="'+id+'" '+(included(f)?'':'checked')+'> Exclude this copy: <strong>'+esc(f.name)+'</strong></label>';
    }).join('')+'</fieldset>').join('')+'</div>';
