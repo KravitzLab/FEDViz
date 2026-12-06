@@ -5,3 +5,5 @@ Static GitHub Pages app; no build step. The active script order is in index.html
 Keep scientific calculations, grouping and exclusion semantics consistent across plots, CSV exports, statistics and cross-task analyses. Preserve recording-level independence disclosures and explicit subject identity provenance. Use shared cohort functions for learning and complete-case PCA. Preserve local-only experimental data processing.
 
 Bump the semantic version in index.html and cache-bust changed script URLs. Run syntax checks and the app's Run validation tests control; smoke-test import, filters, QC, analysis tabs, session round trips and exports. Do not claim browser tests passed unless actually run.
+
+Theme CSS: edit styles.css, themes/dark-overrides.css, or layout.css as appropriate. dark.css is generated; run `node scripts/generate-dark-css.mjs` and commit the output whenever its source changes. See themes/README.md. Do not edit dark.css directly.
