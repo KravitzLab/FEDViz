@@ -97,10 +97,10 @@ function bindQuickGroupSelection(){
  table.onclick=e=>{const el=e.target.closest('[data-group-select]');if(el&&e.detail===0)select(nameOf(el),e.shiftKey,e.ctrlKey||e.metaKey);};
  table.onkeydown=e=>{const el=e.target.closest('[data-group-select]');if(!el)return;if(e.key===' '||e.key==='Enter'){e.preventDefault();select(nameOf(el),e.shiftKey,e.ctrlKey||e.metaKey)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const items=[...table.querySelectorAll('[data-group-select]')].filter(b=>!b.closest('tr').hidden),next=items[items.indexOf(el)+(e.key==='ArrowDown'?1:-1)];if(next){next.focus();select(nameOf(next),e.shiftKey,e.ctrlKey||e.metaKey)}}};
 }
-function applyQuickGroup(targets,groupFor){
+async function applyQuickGroup(targets,groupFor){
  if(!targets.length)return;
  const changed=targets.some(f=>String(f.meta.Group||'').trim()&&f.meta.Group!==groupFor(f));
- if(changed&&!confirm('Replace existing group assignments for these files?'))return;
+ if(changed&&!await appConfirm('Replace existing group assignments for these files?'))return;
  pushMetadataUndo(targets);for(const f of targets)f.meta.Group=groupFor(f);
  gx='Group';autoGroup=false;quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';savePreferences();render();rememberMetadata();
 }
