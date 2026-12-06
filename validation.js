@@ -22,6 +22,9 @@ function runScientificValidation(){
   test('Registry protocol defaults remain independent arrays',[true,true,true],()=>{const a=protocolDefaults('FR1');a.pop();return [protocolDefaults('FR1').includes('Meal_pct_outside'),protocolDefaults('BEAM').includes('BEAM_activity_mean'),protocolDefaults('PRExp').includes('PRExp_alpha_FR')]});
   test('Registry preserves axis and selector labels',['Total Accuracy','Accuracy','Total Accuracy','Pre-reversal Accuracy (Day)','custom_field'],()=>[axisLabel('Accuracy'),metricSelectionLabel('Accuracy','Analysis'),metricSelectionLabel('Accuracy','Correlational analyses'),axisLabel('PeakAccuracy_Day'),axisLabel('custom_field')]);
   test('Registry definition lookup retains first matching row',true,()=>metricDefinition('PeakAccuracy')===metricDefinitionRows.find(r=>r[0]==='PeakAccuracy')&&!!metricDefinition('PeakAccuracy'));
+  test('Shared scatter markers retain QC identity and style',[true,[{fedRecording:'mouse<&'}],[1],[2],7,false],()=>{const t=scatterMarkerTrace({x:[1],y:[2],ids:['mouse<&'],idKey:'fedRecording',name:'G',marker:{size:7},showlegend:false});return [t.text[0]===esc('mouse<&'),t.customdata,t.x,t.y,t.marker.size,t.showlegend]});
+  test('Shared scatter mouse identity and escaping',[true,true],()=>{const t=scatterMarkerTrace({x:[1],y:[2],ids:['<m>'],idKey:'mouseID',name:'G',marker:{}});return [t.customdata[0].mouseID==='<m>',t.text[0]===esc('<m>')]});
+  test('Shared scatter regression endpoints',[[1,5],[3,11],false],()=>{const t=scatterFitTrace([5,1,3],{intercept:1,slope:2},{color:'#000'});return [t.x,t.y,t.showlegend]});
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
   test('Group-adjusted Discovery applies its minimum after dropping singleton groups',[0,4,true,20],()=>{
    const rows=[...Array.from({length:20},(_,i)=>({group:i<4?'G'+(i>>1):'G'+i,v:{x:i,y:i}})),{group:'G4',v:{x:20}}];

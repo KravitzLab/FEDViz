@@ -37,8 +37,8 @@ function correlationMatrix(fs,preserveSelection=false){
  const signed=o=>o.fit?Math.sign(o.fit.slope)*Math.sqrt(o.fit.r2):null;
  function preview(id,p,large=false){
   const {a,b,valid,fits}=p,traces=[];
-  for(const g of groups)for(const [k,h] of hues.entries()){const v=valid.filter(r=>r.g===g&&r.h===h);if(v.length)traces.push({type:'scatter',mode:'markers',x:v.map(r=>r.v[a]),y:v.map(r=>r.v[b]),text:v.map(r=>esc(r.f.name)),customdata:v.map(r=>({fedRecording:r.f.name})),name:esc(g+(gh?' | '+h:'')),marker:{color:color(g),symbol:['circle','x','diamond','square'][k%4],size:7,opacity:.6},showlegend:large})}
-  for(const o of fits){if(!o.fit)continue;const lo=o.x.reduce((a,b)=>Math.min(a,b),Infinity),hi=o.x.reduce((a,b)=>Math.max(a,b),-Infinity);traces.push({type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(x=>o.fit.intercept+o.fit.slope*x),line:{color:separate?color(o.name):'#454545',width:2},name:esc(o.name)+' fit',showlegend:false})}
+  for(const g of groups)for(const [k,h] of hues.entries()){const v=valid.filter(r=>r.g===g&&r.h===h);if(v.length)traces.push(scatterMarkerTrace({x:v.map(r=>r.v[a]),y:v.map(r=>r.v[b]),ids:v.map(r=>r.f.name),idKey:'fedRecording',name:esc(g+(gh?' | '+h:'')),marker:{color:color(g),symbol:['circle','x','diamond','square'][k%4],size:7,opacity:.6},showlegend:large}))}
+  for(const o of fits){if(!o.fit)continue;traces.push(scatterFitTrace(o.x,o.fit,{color:separate?color(o.name):'#454545',width:2},{name:esc(o.name)+' fit'}))}
   if(large){
    // Explicit bin counts: the bundled Plotly build supports bar traces.
    const bins=values=>{const lo=values.reduce((a,b)=>Math.min(a,b),Infinity),hi=values.reduce((a,b)=>Math.max(a,b),-Infinity),n=10,size=hi>lo?(hi-lo)/n:Math.max(.001,Math.abs(lo)*.05)/n,start=hi>lo?lo:lo-size*n/2;return {start,size,n,centers:Array.from({length:n},(_,i)=>start+(i+.5)*size)}};

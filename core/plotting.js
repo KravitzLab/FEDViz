@@ -1,3 +1,11 @@
+// Shared scatter traces preserve recording/mouse provenance for QC previews.
+function scatterMarkerTrace({x,y,ids,idKey,name,marker,...options}){
+ return {type:'scatter',mode:'markers',x,y,text:ids.map(id=>esc(id)),customdata:ids.map(id=>({[idKey]:id})),name,marker,...options};
+}
+function scatterFitTrace(x,fit,line,options={}){
+ const lo=x.reduce((a,b)=>Math.min(a,b),Infinity),hi=x.reduce((a,b)=>Math.max(a,b),-Infinity);
+ return {type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(v=>fit.intercept+fit.slope*v),line,showlegend:false,...options};
+}
 // FEDViz — core/plotting.js
 const group=(f,col)=>col?col.split(' ⊕ ').map(c=>String(f.meta[c]||'Unassigned')).join(' | '):'All',palette=['#38ad86','#819ffc','#c693e1','#8b6bab','#b78332','#587b85'],uniqueGroups=(fs,c)=>orderedGroups(defaultGroupOrder(fs,c),c),section=(title,html)=>'<section><h2>'+esc(title)+'</h2>'+html+'</section>',btn=(label,id)=>'<button id="'+id+'">'+esc(label)+'</button>',plotDiv=id=>'<div class="plot" id="'+id+'"></div>',active=()=> (beamOnly()?beamSelectedCohort().recordings:selectedFiles()).filter(f=>!excludedFile(f)),summary=f=>f.analysisValues||({filename:f.name,...f.meta,...f.m,...mealMetrics(f),...(isBandit(f)?{ChoiceHistory_AUC:choiceHistory(f.rows)?.auc??NaN}:{}),Weight:num(f.meta.Weight5_Friday),...(f.rl||{}),...Object.fromEntries(metadataMetrics().map(k=>[k,metadataNumber(f.meta[k])]))});
 const groupOrders=new Map();
