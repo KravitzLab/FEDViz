@@ -394,14 +394,14 @@ dialog.session-save-dialog{box-sizing:border-box;width:min(420px,90vw);max-width
 /* Data tab: saved-session list and recording preview share the top row. */
 #upload .upload-top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:12px}
 #upload .upload-top-grid>*{min-width:0}
-#upload #recentSessions{margin:0!important;display:flex;flex-direction:column;min-height:0;contain:size;min-height:400px}
+#upload #recentSessions{margin:0!important;display:flex;flex-direction:column;min-height:400px;contain:size}
 #upload .session-list-scroll{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:auto;scrollbar-gutter:stable}
 #upload .loaded-recordings-preview{min-width:0;margin:0}
 #upload .loaded-recordings-preview[hidden]{display:none!important}
 #upload #uploadPelletPreview{width:100%;min-width:0;margin-bottom:0}
 #upload #uploadList{max-height:clamp(220px,calc(100dvh - 340px),640px);overflow:auto;overscroll-behavior:auto}
 #upload #uploadList thead th{position:sticky;top:0;z-index:2;background:var(--pale)}
-@media(min-width:901px){.layout:has(#upload.active)>.side{position:sticky;top:0;align-self:start;height:var(--upload-top-height,400px);max-height:none;overflow:auto}}
+@media(min-width:901px){.layout:has(#upload.active)>.side{position:sticky;top:0;align-self:start;height:400px;max-height:none;overflow:auto}}
 @media(max-width:900px){#upload #recentSessions{contain:none;min-height:0}#upload .session-list-scroll{max-height:320px}#upload .upload-top-grid{grid-template-columns:minmax(0,1fr);align-items:start}#upload #uploadList{max-height:320px}}
 
 /* Duplicate recording inspection, below the Data preview graph. */
@@ -469,3 +469,6 @@ html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
 
 /* Compact shared FEDViz/BEAMViz header, retaining logo aspect ratio. */
 body>header{padding-block:5px;column-gap:14px;row-gap:3px}.brand-heading h1{height:36px;overflow:visible;align-items:center}.brand-heading h1 .fedviz-logo{height:54px;width:auto;max-width:160px;object-fit:contain;position:relative;top:5px;z-index:2}header>.privacy-note{line-height:1.25;row-gap:2px}header>.privacy-note>.source-row{gap:5px}@media(max-width:700px){body>header{padding-block:4px!important;row-gap:2px!important}.brand-heading h1{height:36px}.brand-heading h1 .fedviz-logo{height:42px;width:auto;top:0}header>.privacy-note{line-height:1.2;gap:2px}}
+
+/* Empty import screen uses identical fixed desktop panel heights before and after initialization. */
+@media(min-width:901px){.layout:has(#upload.active #uploadPreviewCard:not([hidden]))>.side{height:var(--upload-top-height,400px)}}
