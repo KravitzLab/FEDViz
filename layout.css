@@ -572,3 +572,6 @@ dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:
 
 /* Small separation between the dataset slider thumb and task labels. */
 #protocolTicks{margin-top:4px}
+
+/* QC reasons live inside the excluded card; expand only as needed. */
+.qc-state-strip{width:fit-content;max-width:100%;grid-template-columns:repeat(2,minmax(0,122px)) minmax(122px,max-content)}.qc-state-reasons{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-width:260px}.qc-state-reasons .qc-chip{white-space:normal}.qc-state-reasons .qc-chip span{color:inherit;font-size:inherit}#investigationList:empty{display:none}@media(max-width:600px){.qc-state-strip{width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}.qc-state-reasons{max-width:100%}}

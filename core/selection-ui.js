@@ -263,7 +263,7 @@ function slicer(){
 
  refresh();
 }
-function updateSummary(){const el=$('summary');if(beamOnly()){const units=beamUnitStatus(),n=units.filter(u=>u.excluded).length;el.textContent=view==='Quality Control'?n+' of '+units.length+' mouse units excluded':units.length-n+' of '+units.length+' mouse units included';return}if(view==='Quality Control'){const detail=qcReport(),scoped=selectedFiles(),excluded=scoped.filter(excludedFile).length,passed=scoped.length>0&&excluded===0&&scoped.every(f=>investigationWarnings(f).length===0);el.innerHTML='<h3 style="margin:0">'+excluded+' of '+scoped.length+' recordings excluded'+(passed?' <span class="qc-all-passed">- all files passed QC</span>':'')+'</h3>'+(detail?'<span class="qc-reasons">'+detail+'</span>':'')}else el.textContent=active().length+' of '+selectedFiles().length+' recordings included'}
+function updateSummary(){const el=$('summary');if(view==='Quality Control'){el.replaceChildren();return}if(beamOnly()){const units=beamUnitStatus(),n=units.filter(u=>u.excluded).length;el.textContent=units.length-n+' of '+units.length+' mouse units included';return}el.textContent=active().length+' of '+selectedFiles().length+' recordings included'}
 function updateExcludeLink(){
  if(!$('excludeLink'))return;
  $('excludeLink').textContent=beamOnly()?'Excluded mouse units ('+beamUnitStatus().filter(u=>u.excluded).length+')':'Excluded ('+selectedFiles().filter(excludedFile).length+')';
