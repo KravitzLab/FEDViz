@@ -223,7 +223,7 @@ body>header{position:relative}.header-play-controls{display:flex;align-items:cen
 
 #statsBlock .stats-compact-note{margin:4px 0;font-size:12px;line-height:1.45}#statsBlock .stats-metadata h2,#statsBlock>h2{margin:8px 0 4px}#statsBlock .stats-metadata details{font-size:11px;margin:4px 0 8px}
 
-.top-nav .nav{border-bottom:2px solid transparent!important;transform:none!important}.top-nav .nav.active{border-bottom-color:var(--accent)!important}
+.top-nav .nav{border:1px solid transparent!important;border-radius:7px;transform:none!important}.top-nav .nav.active{border-color:var(--line)!important;background:rgba(128,150,174,.15)!important;box-shadow:none!important}
 
 @media (hover:none), (pointer:coarse){.fed-plot-code{display:none!important}}
 
@@ -252,7 +252,7 @@ body>header{position:relative}.header-play-controls{display:flex;align-items:cen
 
 .fed-import-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:relative;gap:3px;padding:3px;margin:8px 0;border:1px solid var(--line);border-radius:8px;background:rgba(128,150,174,.10)}.fed-import-mode input{position:absolute;opacity:0;width:1px;height:1px;margin:0;min-height:0}.fed-import-mode label{display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;font-size:10px;line-height:1.3;padding:4px 3px;border-radius:5px;color:var(--mute);margin:0}.fed-import-mode input:checked+label{background:var(--pale);color:var(--ink);box-shadow:0 0 0 1px var(--line)}.fed-import-mode label{font-weight:600;min-width:0;box-sizing:border-box;min-height:25px}.fed-import-mode{width:100%;min-width:0;box-sizing:border-box}#fedDropZone{width:100%;min-width:0}.fed-import-mode input:focus-visible+label{outline:2px solid var(--accent)}
 
-.top-nav .nav.beta-feature{color:#8a65b6}.top-nav .nav.beta-feature.active{border-bottom-color:#8a65b6!important;color:#8a65b6}html[data-theme="dark"] .top-nav .nav.beta-feature{color:#c5a3e9}html[data-theme="dark"] .top-nav .nav.beta-feature.active{border-bottom-color:#c5a3e9!important;color:#c5a3e9}
+.top-nav .nav.beta-feature{color:#8a65b6}.top-nav .nav.beta-feature.active{color:#8a65b6}html[data-theme="dark"] .top-nav .nav.beta-feature{color:#c5a3e9}html[data-theme="dark"] .top-nav .nav.beta-feature.active{color:#c5a3e9}
 
 #betaTesting{color:#8a65b6;border-color:#8a65b655;opacity:1!important}html[data-theme="dark"] #betaTesting{color:#c5a3e9;border-color:#c5a3e955}#betaTesting[aria-pressed="true"]{background:#8a65b620!important}
 
@@ -388,7 +388,7 @@ dialog.session-save-dialog{box-sizing:border-box;width:min(420px,90vw);max-width
 
 #statsBlock .stats-table-heading-row{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin:18px 0 12px}#statsBlock .stats-table-heading{flex:1 1 440px;min-width:0}#statsBlock .stats-table-heading h2{margin:0 0 5px}#statsBlock .stats-table-heading p{margin:0}#statsBlock .stats-download-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-left:auto}#statsBlock .stats-controls-row{margin-top:8px}
 
-#activeSessionName{display:block;box-sizing:border-box;height:12px;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;font-size:11px;line-height:12px;color:#8a65b6;padding:0 13px;margin:0}html[data-theme="dark"] #activeSessionName{color:#c5a3e9}@media(max-width:700px){#activeSessionName{padding-inline:11px}}#activeSessionName[hidden]{display:block!important;visibility:hidden}#activeSessionFilename{display:block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+#activeSessionName{display:block;box-sizing:border-box;height:12px;max-width:150px;min-width:0;overflow:hidden;white-space:nowrap;font-size:10px;line-height:12px;color:#8a65b6;padding:0;margin:0}html[data-theme="dark"] #activeSessionName{color:#c5a3e9}#activeSessionName[hidden]{display:block!important;visibility:hidden}#activeSessionFilename{display:block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400}
 
 
 /* Data tab: saved-session list and recording preview share the top row. */
@@ -478,3 +478,6 @@ body>header{align-items:center;overflow:visible}body>header>.privacy-note{align-
 
 /* Match loaded-data navigation text to the session filename accent. */
 body:has(#saveSession:not(:disabled)) .top-nav .nav[data-tab="Upload"]{color:#8a65b6!important}html[data-theme="dark"] body:has(#saveSession:not(:disabled)) .top-nav .nav[data-tab="Upload"]{color:#c5a3e9!important}
+
+/* Keep the session name inside Load data, and reserve the same two-line height before loading. */
+.top-nav .nav[data-tab="Upload"]{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;max-width:170px}.top-nav .nav[data-tab="Upload"]>span:first-child{line-height:1.2}.top-nav .nav:not([data-tab="Upload"]){align-self:stretch}.top-nav .nav[data-tab="Upload"] #activeSessionName{width:100%;text-align:left}.top-nav .nav[data-tab="Upload"] #activeSessionFilename{font-weight:400}
