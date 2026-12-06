@@ -468,7 +468,10 @@ html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
 #lastDatasetRow.last-used-in-list{display:none!important}.last-used-badge{display:inline-block;vertical-align:middle;padding:1px 5px;margin-left:3px;border-radius:4px;background:#dbeafe;color:#245b9e;font-size:10px;font-weight:500;line-height:1.3;white-space:nowrap}html[data-theme="dark"] .last-used-badge{background:#254568;color:#b9dcff}
 
 /* Compact shared FEDViz/BEAMViz header, retaining logo aspect ratio. */
-body>header{padding-block:5px;column-gap:14px;row-gap:3px}.brand-heading h1{height:36px;overflow:visible;align-items:center}.brand-heading h1 .fedviz-logo{height:54px;width:auto;max-width:160px;object-fit:contain;position:relative;top:5px;z-index:2}header>.privacy-note{line-height:1.25;row-gap:2px}header>.privacy-note>.source-row{gap:5px}@media(max-width:700px){body>header{padding-block:4px!important;row-gap:2px!important}.brand-heading h1{height:36px}.brand-heading h1 .fedviz-logo{height:42px;width:auto;top:0}header>.privacy-note{line-height:1.2;gap:2px}}
+body>header{padding-block:5px;column-gap:14px;row-gap:3px}.brand-heading h1{height:54px;align-items:center}.brand-heading h1 .fedviz-logo{height:54px;width:auto;max-width:160px;object-fit:contain}header>.privacy-note{line-height:1.25;row-gap:2px}header>.privacy-note>.source-row{gap:5px}@media(max-width:700px){body>header{padding-block:4px!important;row-gap:2px!important}.brand-heading h1{height:42px}.brand-heading h1 .fedviz-logo{height:42px;width:auto}header>.privacy-note{line-height:1.2;gap:2px}}
 
 /* Empty import screen uses identical fixed desktop panel heights before and after initialization. */
 @media(min-width:901px){.layout:has(#upload.active #uploadPreviewCard:not([hidden]))>.side{height:var(--upload-top-height,400px)}}
+
+/* Center header content within the logo height; keep theme switch visually unboxed. */
+body>header{align-items:center;overflow:visible}body>header>.privacy-note{align-self:center}body>header #themeToggle{align-self:center;background:transparent!important;border:0!important;box-shadow:none!important}body>header #themeToggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
