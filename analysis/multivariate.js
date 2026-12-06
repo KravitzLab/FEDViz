@@ -9,8 +9,8 @@ function standardizedMatrix(matrix){
 function multivariateRandom(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
 function multivariateUMAP(z,neighbors,seed){
  if(z.length<5||neighbors<2||neighbors>=z.length)throw Error('UMAP requires at least five observations and fewer neighbors than observations.');
- if(typeof UMAP==='undefined'||typeof UMAP.UMAP!=='function')throw Error('The local UMAP library did not load.');
- return new UMAP.UMAP({nComponents:2,nNeighbors:neighbors,minDist:.1,random:multivariateRandom(seed)}).fit(z);
+ if(typeof UMAP!=='function')throw Error('The local UMAP library did not load.');
+ return new UMAP({nComponents:2,nNeighbors:neighbors,minDist:.1,random:multivariateRandom(seed)}).fit(z);
 }
 // Average linkage, Euclidean distances in the standardized original feature space.
 // Pairwise distances update by cluster size (UPGMA); ties resolve by input order.
