@@ -417,3 +417,7 @@ html[data-theme="dark"] #uploadPreviewWarnings{color:#f87171}
 /* Keep sample data at the bottom of the Data import card. */
 #uploadSidebarOptions #alternateLoaders .sample-data-prompt{margin:0;text-align:center;font-size:12px;color:var(--mute)}
 @media(min-width:901px){.layout:has(#upload.active)>.side{display:flex;flex-direction:column}#uploadSidebarOptions{flex:1;min-height:0;flex-direction:column}#uploadSidebarOptions .sidebar-bottom-actions{margin-top:auto;padding-top:12px}}
+
+/* Duplicate review explanation uses the same warning palette as the preview. */
+#duplicateReview #duplicateDetails>p{color:#b42318}
+html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
