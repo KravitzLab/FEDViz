@@ -34,8 +34,7 @@ function crossTaskCollect(){
 }
 function crossLabel(m){const i=m.indexOf(' · ');return m.slice(0,i)+' · '+axisLabel(m.slice(i+3))}
 function crossTaskExport(d){save('FEDViz_cross_task_mice',d.rows.map(r=>({Mouse_ID:r.id,Group:r.group,Task_count:r.tasks.size,...Object.fromEntries(Object.entries(r.sources).map(([k,v])=>[k+' · filename',v])),...r.v})))}
-const discoveryRemoved=new Set();
-function resetCrossTaskDatasetState(){crossAnchorTask=null;crossAnchorMetric=null;discoveryRemoved.clear()}
+function resetCrossTaskDatasetState(){crossAnchorTask=null;crossAnchorMetric=null}
 function crossBehaviorMetric(m){return isBehavioralMetric(m.split(' · ')[1]||'')}
 function anchorCorrelations(d,anchor,min=5){
  if(!anchor||!crossBehaviorMetric(anchor))return [];
@@ -43,9 +42,27 @@ function anchorCorrelations(d,anchor,min=5){
  return d.metrics.filter(m=>m.split(' · ')[0]!==task&&crossBehaviorMetric(m)).flatMap(m=>{
   const rows=d.rows.filter(r=>finite(r.v[anchor])&&finite(r.v[m]));
   if(rows.length<min)return [];
-  const fit=correlationFit(rows.map(r=>r.v[anchor]),rows.map(r=>r.v[m]));
+  const fit=correlationFit(rows.map(r=>r.v[m]),rows.map(r=>r.v[anchor]));
   return fit&&finite(fit.r2)?[{a:anchor,b:m,rows,fit}]:[];
  }).sort((a,b)=>b.fit.r2-a.fit.r2||b.rows.length-a.rows.length||a.b.localeCompare(b.b));
+}
+// Two-sided pooled permutation tests, with fixed pairwise complete cases.
+function crossPermutationRng(seed=2026){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+function crossPermutationP(p,B,rng){
+ const x=correlationCentered(p.rows.map(r=>r.v[p.b])),y=correlationCentered(p.rows.map(r=>r.v[p.a]));
+ const {xx,yy,xy}=correlationMoments(x,y),denom=Math.sqrt(xx*yy),target=Math.abs(xy/denom)-1e-12;
+ let hits=0;
+ for(let k=0;k<B;k++){
+  for(let j=y.length-1;j>0;j--){const z=Math.floor(rng()*(j+1)),v=y[j];y[j]=y[z];y[z]=v}
+  let dot=0;for(let j=0;j<x.length;j++)dot+=x[j]*y[j];
+  if(Math.abs(dot/denom)>=target)hits++;
+ }
+ return (hits+1)/(B+1);
+}
+function crossAdjustHolm(pairs){
+ const ranked=pairs.slice().sort((a,b)=>a.permutationP-b.permutationP);let previous=0;
+ ranked.forEach((p,i)=>{previous=Math.max(previous,Math.min(1,p.permutationP*(ranked.length-i)));p.holmP=previous});
+ return pairs;
 }
 function crossTaskView(){
  const d=crossTaskCollect(),metrics=d.metrics.filter(crossBehaviorMetric),tasks=uniq(metrics.map(m=>m.split(' · ')[0]));
@@ -53,32 +70,46 @@ function crossTaskView(){
  $('summary').textContent=d.rows.length+' unique mice · '+shared+' matched across tasks';
  $('analysisFilters').replaceChildren();
  const body=$('body');
- body.innerHTML='<h2>Cross-task discovery</h2><p>Choose a metric to discover its relationships with other tasks.</p><div class="actions"><label>Task <select id="crossAnchorTask"></select></label><label>Metric <select id="crossAnchorMetric"></select></label><button id="discRestore" type="button">Restore removed</button><button id="discExport" type="button">Download correlations CSV</button></div><p id="discStatus" class="stats-compact-note"></p><div id="discRanks" class="discovery-grid"></div><details><summary>Matching and methods</summary><p>Exact Mouse_ID matching; inferred IDs included (verify in Load Key). Repeated IDs within FED tasks are omitted; eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC settings. Pearson correlations use pairwise available mice (minimum 5), excluding constant and nonbehavioral metrics. R² is pooled across groups; group differences can drive correlations. Results are exploratory, not corrected for multiple comparisons.</p>'+table(d.coverage)+'</details>';
- const taskSelect=$('crossAnchorTask'),metricSelect=$('crossAnchorMetric'),root=$('discRanks');
+ body.innerHTML='<h2>Cross-task discovery</h2><p>Choose a metric to discover possible relationships with other tasks.</p><div class="actions"><label>Task <select id="crossAnchorTask"></select></label><label>Metric <select id="crossAnchorMetric"></select></label><button id="discExport" type="button" disabled>Download correlations CSV</button></div><p id="discWarning"></p><p id="discStatus" class="stats-compact-note" role="status"></p><div id="discRanks" class="discovery-grid"></div><details><summary>Matching and methods</summary><p>Exact Mouse_ID matching; inferred IDs included (verify in Load Key). Repeated IDs within FED tasks are omitted; eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC settings. Pairwise available mice (minimum 5); constant and nonbehavioral metrics excluded. Two-sided pooled permutation tests shuffle the selected outcome across matched mice and compare absolute Pearson r (equivalent to R²), using a fixed seed and plus-one p-values. Holm correction covers all eligible comparisons for the currently selected metric, not other metrics explored later. Tests assume exchangeable independent mice. Group differences or other confounders can drive correlations; no causal inference.</p>'+table(d.coverage)+'</details>';
+ const taskSelect=$('crossAnchorTask'),metricSelect=$('crossAnchorMetric'),root=$('discRanks'),status=$('discStatus'),warning=$('discWarning'),exportButton=$('discExport');
  const options=(el,values,label)=>{el.replaceChildren();for(const v of values){const o=document.createElement('option');o.value=v;o.textContent=label(v);el.append(o)}};
  options(taskSelect,tasks,t=>t);
  if(!tasks.includes(crossAnchorTask))crossAnchorTask=tasks[0]||null;
  taskSelect.value=crossAnchorTask||'';
  function chooseMetric(){const ms=metrics.filter(m=>m.startsWith(crossAnchorTask+' · '));options(metricSelect,ms,m=>axisLabel(m.slice(crossAnchorTask.length+3)));if(!ms.includes(crossAnchorMetric))crossAnchorMetric=ms[0]||null;metricSelect.value=crossAnchorMetric||''}
- const key=p=>JSON.stringify([p.a,p.b]);
- function draw(){
+ const fmtP=p=>p<.001?p.toExponential(2):p.toFixed(3);
+ let generation=0;
+ async function draw(){
+  const run=++generation,active=()=>run===generation&&root.isConnected;
   root.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.purge(p));root.replaceChildren();
-  const pairs=anchorCorrelations(d,crossAnchorMetric),visible=pairs.filter(p=>!discoveryRemoved.has(key(p)));
-  $('discStatus').textContent=visible.length+' of '+pairs.length+' eligible correlations · ranked by R² · minimum 5 matched mice';
-  $('discRestore').disabled=visible.length===pairs.length;$('discRestore').textContent='Restore removed ('+(pairs.length-visible.length)+')';
-  $('discExport').disabled=!pairs.length;$('discExport').onclick=()=>save('FEDViz_cross_task_discovery',pairs.map(p=>({Metric_X:p.a,Metric_Y:p.b,n:p.rows.length,R2:p.fit.r2,r:Math.sign(p.fit.slope)*Math.sqrt(p.fit.r2),Removed:discoveryRemoved.has(key(p))})));
-  if(!visible.length){root.textContent=pairs.length?'All relationships removed.':'No eligible relationships. Check Mouse IDs and available behavioral metrics.';return}
-  visible.forEach((p,i)=>{
-   const card=document.createElement('section');card.className='discovery-card';card.dataset.metric=p.b;
-   const header=document.createElement('div');header.className='discovery-card-header';const rank=document.createElement('strong');rank.textContent=crossLabel(p.b);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.onclick=()=>{discoveryRemoved.add(key(p));draw()};header.append(rank,remove);card.append(header);
+  exportButton.disabled=true;
+  const pairs=anchorCorrelations(d,crossAnchorMetric),n=pairs.length,B=Math.max(9999,20*n),rng=crossPermutationRng();
+  warning.textContent=n?'This is a discovery engine, not a final answer. With '+n+' comparisons, even if none are real, about '+(n*.05).toFixed(1)+' could reach an uncorrected p ≤ 0.05 by chance. Some plots may look convincing for this reason! Green highlights mark relationships that survive correction for this set of tests. Use these as leads to check against the literature, independent datasets or new experiments.':'Choose a task and metric with enough matched mice to explore relationships.';
+  if(!n){status.textContent='No eligible relationships. Check Mouse IDs and available behavioral metrics.';return}
+  status.textContent='Running permutation tests for '+n+' correlations…';
+  await new Promise(resolve=>setTimeout(resolve,0));
+  let last=performance.now();
+  for(let i=0;i<n;i++){
+   if(!active())return;
+   pairs[i].permutationP=crossPermutationP(pairs[i],B,rng);
+   if(performance.now()-last>35){status.textContent='Testing '+(i+1)+' of '+n+' correlations…';await new Promise(resolve=>setTimeout(resolve,0));last=performance.now()}
+  }
+  if(!active())return;
+  crossAdjustHolm(pairs);
+  const significant=pairs.filter(p=>p.holmP<=.05).length;
+  status.textContent=n+' correlations · '+significant+' survive Holm correction (p ≤ 0.05) · ranked by R² · '+B.toLocaleString()+' permutations per comparison';
+  exportButton.disabled=false;
+  exportButton.onclick=()=>save('FEDViz_cross_task_discovery',pairs.map(p=>({Metric_X:p.b,Metric_Y:p.a,n:p.rows.length,R2:p.fit.r2,r:Math.sign(p.fit.slope)*Math.sqrt(p.fit.r2),Permutation_p:p.permutationP,Holm_p:p.holmP,Permutations:B,Tested_comparisons:n,Seed:2026})));
+  pairs.forEach((p,i)=>{
+   const sig=p.holmP<=.05,card=document.createElement('section');card.className='discovery-card'+(sig?' discovery-significant':'');card.dataset.metric=p.b;
+   const header=document.createElement('div');header.className='discovery-card-header';const label=document.createElement('strong');label.textContent=crossLabel(p.b);const note=document.createElement('span');note.className='discovery-p';note.textContent='Adjusted p = '+fmtP(p.holmP)+(sig?' · significant':'');note.title='Permutation p = '+fmtP(p.permutationP)+'; Holm-adjusted across '+n+' comparisons';header.append(label,note);card.append(header);
    const id='discPlot'+i;card.insertAdjacentHTML('beforeend',plotDiv(id));root.append(card);
-   const traces=uniq(p.rows.map(r=>r.group)).map(g=>{const a=p.rows.filter(r=>r.group===g);return {type:'scatter',mode:'markers',name:esc(g),x:a.map(r=>r.v[p.a]),y:a.map(r=>r.v[p.b]),text:a.map(r=>esc(r.id)),customdata:a.map(r=>({mouseID:r.id})),marker:{color:color(g),size:8},hovertemplate:'%{text}<br>%{x:.3g} · %{y:.3g}<extra></extra>'}});
-   const x=p.rows.map(r=>r.v[p.a]),lo=Math.min(...x),hi=Math.max(...x);traces.push({type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(v=>p.fit.intercept+p.fit.slope*v),showlegend:false,line:{color:'#8993a1'}});
-   plot(id,traces,crossLabel(p.a),crossLabel(p.b),{height:300,margin:{l:65,r:12,t:40,b:70},showlegend:false,title:{text:'R²='+p.fit.r2.toFixed(3)+' · n='+p.rows.length,font:{size:12}}});
+   const traces=uniq(p.rows.map(r=>r.group)).map(g=>{const a=p.rows.filter(r=>r.group===g);return {type:'scatter',mode:'markers',name:esc(g),x:a.map(r=>r.v[p.b]),y:a.map(r=>r.v[p.a]),text:a.map(r=>esc(r.id)),customdata:a.map(r=>({mouseID:r.id})),marker:{color:color(g),size:8},hovertemplate:'%{text}<br>%{x:.3g} · %{y:.3g}<extra></extra>'}});
+   const x=p.rows.map(r=>r.v[p.b]),lo=Math.min(...x),hi=Math.max(...x);traces.push({type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(v=>p.fit.intercept+p.fit.slope*v),showlegend:false,line:{color:sig?'#29946c':'#8993a1'}});
+   plot(id,traces,crossLabel(p.b),crossLabel(p.a),{height:300,margin:{l:65,r:12,t:40,b:70},showlegend:false,title:{text:'R²='+p.fit.r2.toFixed(3)+' · n='+p.rows.length,font:{size:12}}});
   });
  }
  taskSelect.onchange=()=>{crossAnchorTask=taskSelect.value;chooseMetric();draw()};
  metricSelect.onchange=()=>{crossAnchorMetric=metricSelect.value;draw()};
- $('discRestore').onclick=()=>{for(const p of anchorCorrelations(d,crossAnchorMetric))discoveryRemoved.delete(key(p));draw()};
  chooseMetric();draw();
 }

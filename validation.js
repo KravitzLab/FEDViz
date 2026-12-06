@@ -40,6 +40,14 @@ function runScientificValidation(){
    const p=anchorCorrelations({rows,metrics:[a,b,c,z]},a);
    return [p.length===1,p[0]?.b===b&&Math.abs(p[0].fit.r2-1)<1e-9];
   });
+  test('Cross-task permutation is reproducible and Holm is monotonic',[true,true,true],()=>{
+   const a='FR1 · Total_pellets',b='FREE_FEED · Total_pellets';
+   const rows=Array.from({length:12},(_,i)=>({v:{[a]:i*2,[b]:i}}));
+   const p=anchorCorrelations({rows,metrics:[a,b]},a)[0];
+   const x=crossPermutationP(p,999,crossPermutationRng()),y=crossPermutationP(p,999,crossPermutationRng());
+   const tests=crossAdjustHolm([{permutationP:.01},{permutationP:.03},{permutationP:.04}]);
+   return [x===y&&x<=.01,Math.abs(p.fit.slope-2)<1e-9,tests.every((v,i)=>Math.abs(v.holmP-[.03,.06,.06][i])<1e-9)];
+  });
   test('Timestamp parser',T,()=>time('01:01:2025 18:00:00'));
   test('Invalid calendar date rejected',true,()=>!finite(time('02:30:2025 18:00:00')));
   test('Folder import retains nested CSVs only',2,()=>folderRecordingFiles([{name:'a.csv',webkitRelativePath:'root/a.csv'},{name:'B.CSV',webkitRelativePath:'root/sub/B.CSV'},{name:'notes.txt',webkitRelativePath:'root/notes.txt'},{name:'hidden.csv',webkitRelativePath:'root/__MACOSX/hidden.csv'}]).length);
