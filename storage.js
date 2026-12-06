@@ -345,14 +345,14 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  }
  initRecentSessions();
 
- // Debounced local project autosave. Only overwrite a known, existing session.
- var projectAutosaveTimer,projectAutosaveBusy=false,projectAutosaveAgain=false,projectAutosaveEnabled=true;
+ // Coalesce changes into one autosave per minute. Only overwrite a known, existing session.
+ var projectAutosaveTimer,projectAutosaveBusy=false,projectAutosaveEnabled=true;
  try{projectAutosaveEnabled=localStorage.getItem('fedviz-project-autosave')!=='off'}catch{}
  function projectAutosaveStatus(message){const el=$('projectAutosaveStatus');if(el)el.textContent=message}
  function scheduleProjectAutosave(){
   if(!$('projectAutosave')?.checked||!files.length||demoMode)return;
-  clearTimeout(projectAutosaveTimer);projectAutosaveStatus('Changes pending');
-  projectAutosaveTimer=setTimeout(runProjectAutosave,2000);
+  projectAutosaveStatus('Changes pending');
+  if(projectAutosaveTimer==null)projectAutosaveTimer=setTimeout(()=>{projectAutosaveTimer=null;runProjectAutosave()},60000);
  }
  async function runProjectAutosave(){
   if(!$('projectAutosave')?.checked||!files.length||demoMode)return;
@@ -386,4 +386,4 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   finally{projectAutosaveBusy=false}
  }
  const projectAutosaveControl=$('projectAutosave');
- if(projectAutosaveControl){projectAutosaveControl.checked=projectAutosaveEnabled;projectAutosaveControl.onchange=()=>{try{localStorage.setItem('fedviz-project-autosave',projectAutosaveControl.checked?'on':'off')}catch{}if(projectAutosaveControl.checked)scheduleProjectAutosave();else{clearTimeout(projectAutosaveTimer);projectAutosaveStatus('Autosave off')}}}
+ if(projectAutosaveControl){projectAutosaveControl.checked=projectAutosaveEnabled;projectAutosaveControl.onchange=()=>{try{localStorage.setItem('fedviz-project-autosave',projectAutosaveControl.checked?'on':'off')}catch{}if(projectAutosaveControl.checked)scheduleProjectAutosave();else{clearTimeout(projectAutosaveTimer);projectAutosaveTimer=null;projectAutosaveStatus('Autosave off')}}}
