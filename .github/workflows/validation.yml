@@ -33,6 +33,8 @@ jobs:
         browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -41,6 +43,8 @@ jobs:
           find core analysis -name '*.js' -print0 | xargs -0 -n1 node --check
           for file in *.js; do node --check "$file"; done
           node --check tests/browser-validation.mjs
+          node --check tests/css-equivalence.mjs
+          node scripts/generate-dark-css.mjs --check
       - name: Install browser test dependencies
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1
@@ -56,6 +60,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8000/ > /dev/null
           node tests/browser-validation.mjs
+          if [ "${{ github.head_ref }}" = "refactor/css-theme-source" ]; then
+            FEDVIZ_CSS_BASELINE=c3ac32d28260218383b543dcca586694dedb40e2 node tests/css-equivalence.mjs
+          fi
       - name: Upload validation reports
         if: always()
         uses: actions/upload-artifact@v4
