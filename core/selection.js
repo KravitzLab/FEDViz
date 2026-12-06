@@ -417,7 +417,7 @@ function slicer(){
   const totalMinutes=fs.reduce((s,f)=>s+(finite(profile(f).minutes)?profile(f).minutes:0),0),keptMinutes=durations.reduce((s,v)=>s+Math.max(0,v),0),totalTrials=fs.reduce((s,f)=>s+profile(f).trials,0),keptTrials=retained.reduce((s,p)=>s+p.trials,0);
   $('selectionRawRetention').textContent=(totalMinutes>0?Math.min(100,100*keptMinutes/totalMinutes).toFixed(1)+'% of recording time retained':'')+(totalTrials>0?' · '+(100*keptTrials/totalTrials).toFixed(1)+'% of trials retained':'');
  }
- $('selectionReset').onclick=()=>{Object.assign(slice,sliceDefaults,{syncManual:!beam,syncMode:beam?'ClockTime':'None',syncMinute:1080,syncDay:null,mode:'All data',trialEdge:null,timeEdge:null,omitInitialBlock:false,omitFinalBlock:false,requireFull:false});savePreferences();slicer()};
+ $('selectionReset').onclick=()=>{Object.assign(slice,sliceDefaults,{syncManual:true,syncMode:'None',syncMinute:1080,syncDay:null,mode:'All data',trialEdge:null,timeEdge:null,omitInitialBlock:false,omitFinalBlock:false,requireFull:false});savePreferences();slicer()};
 
  function applyWindow(){slice.timeEdge=windowEdge&&windowUnit==='time'?windowEdge:null;slice.trialEdge=windowEdge&&windowUnit==='trial'?windowEdge:null;slice.mode=!windowEdge?'All data':windowUnit==='time'?'Time':'Trials';if(windowUnit==='time'&&slice.timeN==null)slice.timeN=36;if(modeTime()){if(!finite(slice.timeMin))slice.timeMin=0;if(!modeTrials())slice.requireFull=false;}if(windowUnit==='trial'&&slice.trialN==null)slice.trialN=300;if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=0;slice.requireFull=false;savePreferences();refresh()}
  document.querySelectorAll('[name=windowEdge]').forEach(el=>el.onchange=()=>{windowEdge=el.value;applyWindow()});
