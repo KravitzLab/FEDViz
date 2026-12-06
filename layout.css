@@ -127,7 +127,7 @@ html[data-theme="dark"] #analysisFilters .permanent-colors{border-color:#313336}
 header .session-actions{display:flex;align-items:center;gap:6px;flex:none}
 header .session-actions button{font-size:11px;padding:5px 9px;white-space:nowrap}
 
-.qc-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;max-width:75%;gap:16px!important}.qc-grid .range-control{min-width:0}.qc-grid input[type=range]{width:100%}@media(max-width:700px){.qc-grid{max-width:100%;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important}}
+.qc-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;max-width:100%;gap:12px!important}.qc-grid .range-control{min-width:0;margin:0}.qc-grid input[type=range]{width:100%}#qcSidebarControls{padding:0 0 12px;margin:0 0 10px;border-bottom:1px solid var(--line)}
 
 #duplicateReview .duplicate-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}#duplicateReview .duplicate-heading h3{margin:0}#duplicateReview .duplicate-heading button{font-size:11px;padding:4px 9px;flex:none}#duplicateReview .duplicate-status{margin:6px 0 0}#duplicateReview #duplicateDetails[hidden]{display:none!important}
 
@@ -493,3 +493,6 @@ body>header{align-items:center;overflow:visible}body>header>.privacy-note{align-
 .top-nav .nav[data-tab="Analysis"]{flex-basis:124px!important;width:124px;max-width:124px;overflow:hidden;text-overflow:ellipsis;display:block}
 .top-nav .nav[hidden]{display:none!important}
 @media(max-width:700px){.top-nav .nav[data-tab="Analysis"]{flex-basis:112px!important;width:112px;max-width:112px}}
+
+/* Align the sidebar with the main content at the top of the scroll area. */
+@media(min-width:901px){.layout>.side{top:0;align-self:start;margin-top:0}}
