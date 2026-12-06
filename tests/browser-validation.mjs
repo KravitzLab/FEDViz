@@ -402,7 +402,7 @@ try{
    assert.ok(!(await page.locator('#blockTrimNote').textContent()).includes('Incomplete blocks are kept'));
    const help=page.locator('.selection-block-options .meal-warning-help');await help.click();
    assert.ok(await page.locator('#inlineHelpDialog').isVisible());assert.match(await page.locator('#inlineHelpBody').textContent(),/Leave both unchecked/);
-   await page.locator('#inlineHelpDialog button').click();await help.focus();await help.press('Enter');assert.ok(await page.locator('#inlineHelpDialog').isVisible());
+   await page.keyboard.press('Escape');await help.focus();await help.press('Enter');assert.ok(await page.locator('#inlineHelpDialog').isVisible());
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });

@@ -558,3 +558,6 @@ header #appSettings{position:relative;flex:none;margin:0!important;padding:0!imp
 #analysisFilters #clusteringControls{display:flex;flex-direction:column;align-items:stretch;gap:6px;border-bottom:1px solid var(--line);padding:0 0 10px;margin:0 0 10px}#clusteringControls label{display:flex;justify-content:space-between}#clusteringControls input[type=range]{width:100%}#clusteringControls select{width:100%}
 
 .cluster-help{display:inline-flex!important;align-items:center;justify-content:center;width:16px;height:16px;min-height:0!important;padding:0!important;border-radius:50%!important;font-size:10px!important;color:var(--mute)!important;background:transparent!important}.cluster-help-dialog{max-width:min(380px,85vw);color:var(--ink)}.umap-seed-row{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:11px}.umap-seed-row button{font-size:11px;padding:4px 6px}
+
+/* Consistent popup styling, except usage tracking. */
+dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:10px!important;box-shadow:0 8px 28px #0003}html[data-theme="dark"] dialog:not(#fedVisitorsDialog){border-color:#9881c9!important}dialog.cluster-help-dialog{padding:16px 20px}dialog.cluster-help-dialog p{margin:0;line-height:1.5}
