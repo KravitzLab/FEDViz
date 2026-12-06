@@ -592,3 +592,6 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 
 /* The entire gradient, tick labels and title are draggable. */
 #clusterHeatmap .colorbar,#clusterHeatmap .colorbar *{pointer-events:all!important;cursor:ns-resize!important;touch-action:none}
+
+/* Compact metric comparisons; keep recording time-series previews unchanged. */
+#recordingInspector.metric-inspector{width:min(320px,92vw)!important}#recordingInspector.metric-inspector .stats-compact-note{font-size:11px;line-height:1.35;margin:5px 0 8px}

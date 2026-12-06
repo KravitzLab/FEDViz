@@ -121,6 +121,7 @@ function bindClusterColorScale(gd,traces,layout,maxZ,z,order,cols){
 function inspectClusterMetric(rows,point){
  const k=point.clusterMetric,selected=rows.find(r=>r.id===point.fedRecording);if(!selected||!finite(selected.v[k]))return;
  const dialog=$('recordingInspector'),panel=$('recordingInspectorPlot');
+ dialog.classList.add('metric-inspector');
  $('recordingInspectorTitle').textContent=(selected.mouseID||selected.id.split(/[\\/]/).pop())+' · '+axisLabel(k);
  for(const node of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(node);panel.replaceChildren();
  if(!dialog.open)dialog.showModal();

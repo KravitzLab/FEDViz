@@ -269,6 +269,7 @@ function inspectorReference(panel,text){if(!text)return;const note=document.crea
 function inspectRecordingPoint(name){
  const f=files.find(r=>r.name===name)||(beamOnly()?beamSelectedCohort().recordings.find(r=>r.name===name):null);if(!f)return;
  const dialog=$('recordingInspector'),panel=$('recordingInspectorPlot');
+ dialog.classList.remove('metric-inspector');
  $('recordingInspectorTitle').textContent=f.meta.Mouse_ID||f.meta.id||f.name.split(/[\\/]/).pop();
  for(const p of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(p);panel.replaceChildren();
  if(!dialog.open)dialog.showModal();
