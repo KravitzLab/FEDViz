@@ -25,6 +25,9 @@ function runScientificValidation(){
   test('Shared scatter markers retain QC identity and style',[true,[{fedRecording:'mouse<&'}],[1],[2],7,false],()=>{const t=scatterMarkerTrace({x:[1],y:[2],ids:['mouse<&'],idKey:'fedRecording',name:'G',marker:{size:7},showlegend:false});return [t.text[0]===esc('mouse<&'),t.customdata,t.x,t.y,t.marker.size,t.showlegend]});
   test('Shared scatter mouse identity and escaping',[true,true],()=>{const t=scatterMarkerTrace({x:[1],y:[2],ids:['<m>'],idKey:'mouseID',name:'G',marker:{}});return [t.customdata[0].mouseID==='<m>',t.text[0]===esc('<m>')]});
   test('Shared scatter regression endpoints',[[1,5],[3,11],false],()=>{const t=scatterFitTrace([5,1,3],{intercept:1,slope:2},{color:'#000'});return [t.x,t.y,t.showlegend]});
+  test('BEAM shared phase metrics retain nine-hour coverage threshold',[4,true],()=>{const a=new Map(Array.from({length:9},(_,h)=>[h,h]));const v=beamPhaseValues('activity',a);return [v.BEAM_activity_Light,Number.isNaN(v.BEAM_activity_Dark)]});
+  test('BEAM shared rhythm fields preserve missing and fitted values',[true,2,3,4,0.5],()=>{const a=beamRhythmValues(null),b=beamRhythmValues({mesor:2,range:3,peak:4,r2:.5});return [Number.isNaN(a.BEAM_cosinor_mesor),b.BEAM_cosinor_mesor,b.BEAM_cosinor_range,b.BEAM_cosinor_peak_ZT,b.BEAM_cosinor_R2]});
+  test('Shared source grouping retains unresolved files and source order',[['m',['a','c']],['',['b']],['',['d']]],()=>groupRecordingSources([{name:'a',id:'m'},{name:'b',id:''},{name:'c',id:'m'},{name:'d',id:''}],f=>f.id).map(g=>[g.id,g.sources.map(f=>f.name)]));
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
   test('Group-adjusted Discovery applies its minimum after dropping singleton groups',[0,4,true,20],()=>{
    const rows=[...Array.from({length:20},(_,i)=>({group:i<4?'G'+(i>>1):'G'+i,v:{x:i,y:i}})),{group:'G4',v:{x:20}}];

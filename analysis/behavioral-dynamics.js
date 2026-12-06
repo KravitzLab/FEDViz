@@ -317,6 +317,8 @@ function beamHourly(f,key,rolled){
  return beamHourlyBins(f.rows,key,{origin:rolled?0:profile(f).first,fold:rolled?h=>((h-circLightsOff+12)%24+24)%24:h=>h,accept:h=>h>=0&&h<=100000});
 }
  function beamPhaseMean(m,lo,hi){const a=[...m].filter(([h,v])=>h>=lo&&h<hi&&finite(v)).map(([,v])=>v);return a.length>=9?mean(a):NaN}
+ function beamPhaseValues(key,hours){return {['BEAM_'+key+'_Light']:beamPhaseMean(hours,0,12),['BEAM_'+key+'_Dark']:beamPhaseMean(hours,12,24)}}
+ function beamRhythmValues(fit){return {BEAM_cosinor_mesor:fit?.mesor??NaN,BEAM_cosinor_range:fit?.range??NaN,BEAM_cosinor_peak_ZT:fit?.peak??NaN,BEAM_cosinor_R2:fit?.r2??NaN}}
   function beamDashboard(fs){
   const environment=new Set(['BEAM_temperature_C','BEAM_humidity_pct','BEAM_pressure_hPa','BEAM_lux','BEAM_battery_V']);
   const timeMetrics=[['activity','Activity','%','BEAM_activity_mean'],['inactivity','Inactivity','%','BEAM_inactivity_mean'],['temperature','Temperature','°C','BEAM_temperature_C'],['humidity','Humidity','%','BEAM_humidity_pct'],['pressure','Pressure','hPa','BEAM_pressure_hPa'],['lux','Light','lux','BEAM_lux'],['battery','Battery','V','BEAM_battery_V']].filter(([key])=>fs.some(f=>f.rows.some(r=>finite(r[key]))));
@@ -339,7 +341,7 @@ function beamHourly(f,key,rolled){
     const z=beamHourly(r.f,key,true),elapsed=beamHourly(r.f,key,false);r.hours[key]={z,elapsed};
     for(const [h,v] of elapsed)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'Elapsed hour',Hour:h,Value:v,Unit:unit});
     for(const [h,v] of z)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'ZT hour',Hour:h,Value:v,Unit:unit});
-    for(const [phase,lo,hi] of [['Light',0,12],['Dark',12,24]])r.v['BEAM_'+key+'_'+phase]=beamPhaseMean(z,lo,hi);
+    Object.assign(r.v,beamPhaseValues(key,z));
    }
    const prefix=prefixFor(key),label=title+' ('+unit+')',zt=Array.from({length:25},(_,i)=>i+6),max=Math.max(0,...records.flatMap(r=>[...r.hours[key].elapsed.keys()])),elapsed=Array.from({length:Math.min(max+1,10001)},(_,i)=>i);
    const clockProfiles=records.map(r=>({f:r.f,clock:Array.from({length:24},(_,h)=>{const value=r.hours[key].z.get((h-circLightsOff+36)%24);return {sums:{[key]:finite(value)?value:0},weights:{[key]:finite(value)?1:0}}})}));
@@ -374,7 +376,7 @@ function beamRhythm(records){
  const stats=new Map([...refs].map(([k,a])=>[k,{m:mean(a),sd:dynamicsSD(a)}]));
  const useWT=beamWTMode&&records.length>0&&records.every(({f})=>stats.get(gene(f))?.sd>0),scale=useWT?'WT z-score':'%';
  $('beamWTNotice').textContent=beamWTMode&&!useWT?'WT reference unavailable for one or more genes; using raw activity for all recordings.':'Rhythm scale: '+scale; $('beamWTNotice').textContent+=' · '+records.filter(r=>r.hours.activity.z.size<18).length+' of '+records.length+' mice have fewer than 18 eligible clock-hour bins.';
- for(const r of records){const ref=stats.get(gene(r.f)),a=Array.from({length:24},(_,h)=>r.hours.activity.z.get(h)??NaN);r.rhythm=a.map(v=>useWT?(v-ref.m)/ref.sd:v);r.fit=beamCosFit(r.rhythm);const fit=r.fit;r.v.BEAM_cosinor_mesor=fit?.mesor??NaN;r.v.BEAM_cosinor_range=fit?.range??NaN;r.v.BEAM_cosinor_peak_ZT=fit?.peak??NaN;r.v.BEAM_cosinor_R2=fit?.r2??NaN;r.v.BEAM_cosinor_hours=fit?.n??a.filter(finite).length;r.v.BEAM_rhythm_light=beamPhaseMean(new Map(r.rhythm.map((v,h)=>[h,v])),0,12);r.v.BEAM_rhythm_dark=beamPhaseMean(new Map(r.rhythm.map((v,h)=>[h,v])),12,24)}
+ for(const r of records){const ref=stats.get(gene(r.f)),a=Array.from({length:24},(_,h)=>r.hours.activity.z.get(h)??NaN);r.rhythm=a.map(v=>useWT?(v-ref.m)/ref.sd:v);r.fit=beamCosFit(r.rhythm);const fit=r.fit;Object.assign(r.v,beamRhythmValues(fit));r.v.BEAM_cosinor_hours=fit?.n??a.filter(finite).length;r.v.BEAM_rhythm_light=beamPhaseMean(new Map(r.rhythm.map((v,h)=>[h,v])),0,12);r.v.BEAM_rhythm_dark=beamPhaseMean(new Map(r.rhythm.map((v,h)=>[h,v])),12,24)}
  for(const [k,label] of [['mesor','Cosinor MESOR ('+scale+')'],['range','Cosinor peak-to-trough ('+scale+')'],['peak_ZT','Acrophase (ZT hours)'],['R2','Cosinor R²']]){if(k==='peak_ZT'){plot('beamCos'+k,dynamicsGroups(records).map(g=>({x:g.a.filter(r=>r.fit).map(()=>g.name),y:g.a.filter(r=>r.fit).map(r=>r.fit.peak),mode:'markers',type:'scatter',name:g.name,marker:{color:color(g.g),size:8}})),'Group',label,{yaxis:{title:label,range:[0,24],dtick:6}})}else dynamicsScalar('beamCos'+k,records,'BEAM_cosinor_'+k,label)}
  for(const phase of ['light','dark'])dynamicsScalar('beamRhythm'+phase,records,'BEAM_rhythm_'+phase,'Rhythm '+phase+' ('+scale+')');
  const sel=$('beamCosRecording');sel.innerHTML=records.map((r,i)=>'<option value="'+i+'">'+esc(subject(r.f))+'</option>').join('');

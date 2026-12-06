@@ -159,7 +159,7 @@ function beamExplicitID(f){return resolveMouseIdentity(f).id}
 function beamSourceEligible(f){return !(overrides.get(f.name)??keyExcludes(f))&&!(key.length&&f.status==='Ambiguous')&&(!qc.excludeRTC||!rtcIssues(f).length)}
 function beamMouseCohort(sources,primary=gx,secondary=gh){
  const by=new Map(),warnings=[],recordings=[],issues=[];let missing=0;
- for(const f of sources){const id=beamExplicitID(f);if(!id){missing++;issues.push({reason:'Missing mouse ID',detail:'Assign an explicit Mouse_ID in Load Key before analysis',sources:[f.name]});continue}if(!by.has(id))by.set(id,[]);by.get(id).push(f)}
+ for(const g of beamSourceGroups(sources)){if(!g.id){for(const f of g.sources){missing++;issues.push({reason:'Missing mouse ID',detail:'Assign an explicit Mouse_ID in Load Key before analysis',sources:[f.name]})}continue}by.set(g.id,g.sources)}
  if(missing)warnings.push(missing+' source file(s) omitted: explicit Mouse_ID required');
  const fields=uniq(['Group','Sex','Genotype','Strain',...String(primary||'').split(' ⊕ '),...String(secondary||'').split(' ⊕ ')]).filter(Boolean);
  for(const [id,parts] of by){
@@ -196,11 +196,13 @@ function beamMouseCohort(sources,primary=gx,secondary=gh){
 }
 function beamSelectedCohort(){return beamMouseCohort(selectedFiles().filter(beamSourceEligible))}
  // Source groups retain provenance, including excluded sources and unresolved IDs.
- function beamSourceGroups(sources=selectedFiles()){
+ function groupRecordingSources(sources,identity,unresolvedKey=f=>f.name){
   const groups=new Map();
-  for(const f of sources){const id=beamExplicitID(f),k=id?'mouse:'+id:'unresolved:'+f.name;if(!groups.has(k))groups.set(k,{id,sources:[]});groups.get(k).sources.push(f)}
+  for(const f of sources){const id=identity(f),k=id?'mouse:'+id:'unresolved:'+unresolvedKey(f);if(!groups.has(k))groups.set(k,{id,sources:[]});groups.get(k).sources.push(f)}
   return [...groups.values()];
  }
+ function beamSourceGroups(sources=selectedFiles()){return groupRecordingSources(sources,beamExplicitID)}
+
  function selectedAnalysisUnits(){return beamOnly()?beamSelectedCohort().recordings:selectedFiles()}
  function beamUnitStatus(sources=selectedFiles()){
   const groups=beamSourceGroups(sources),cohort=beamMouseCohort(sources.filter(beamSourceEligible)),byID=new Map(cohort.recordings.map(f=>[beamExplicitID(f),f]));
