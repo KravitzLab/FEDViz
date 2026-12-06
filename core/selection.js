@@ -273,7 +273,7 @@ function selectionRawPreview(fs,eligible){
  const shade=(a,b)=>{a=Math.max(lo,a);b=Math.min(hi,b);if(b>a)shapes.push({type:'rect',xref:'x',yref:'paper',x0:a,x1:b,y0:0,y1:1,fillcolor:'rgba(156,163,175,0.19)',line:{width:0},layer:'below'})};
  const alignmentTrims=syncActive();
  if(endAligned){if(modeTime())shade(xmin,-slice.timeN)}else{if(alignmentTrims)shade(xmin,0);if(modeTime()&&slice.timeEdge==='First')shade(slice.timeN,xmax)}
- const clockAxis=beam&&syncActive(),clockTicks=[],clockText=[];
+ const clockAxis=syncActive(),clockTicks=[],clockText=[];
  if(clockAxis){
   const span=hi-lo,step=span<=168?24:24*Math.ceil(span/144);
   for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const day=Math.floor(v/24)+1;clockTicks.push(v);clockText.push(endAligned?(v===0?'End':v<0?Math.abs(v/24)+' d before end':'After end'):(day>=1?'Day '+day:'Before start'))}
@@ -283,10 +283,10 @@ function selectionRawPreview(fs,eligible){
  // A shared night overlay is meaningful only on a common clock axis.
  const nightShapes=phase=>{const out=[],offset=((phase-slice.syncMinute/60)%24+24)%24;for(let t=offset+24*Math.floor((lo-offset-12)/24);t<hi;t+=24){const a=Math.max(lo,t),b=Math.min(hi,t+12);if(b>a)out.push({type:'rect',xref:'x',yref:'paper',x0:a,x1:b,y0:0,y1:1,fillcolor:'rgba(5,15,48,0.48)',line:{width:0},layer:'below'})}return out};
  const nightLabel=$('selectionNightLabel');
- if(nightLabel){nightLabel.hidden=!syncActive();nightLabel.textContent='Night: '+clockLabel(circLightsOff*60)+'–'+clockLabel(((circLightsOff+12)%24)*60)+' · Drag navy bands to adjust'}
- if(syncActive())layout.shapes=[...nightShapes(circLightsOff),...shapes];
+ if(nightLabel){nightLabel.hidden=!clockAxis;nightLabel.style.display=clockAxis?'block':'none';nightLabel.textContent='Night: '+clockLabel(circLightsOff*60)+'–'+clockLabel(((circLightsOff+12)%24)*60)+' · Drag navy bands to adjust'}
+ if(clockAxis)layout.shapes=[...nightShapes(circLightsOff),...shapes];
  el.onpointerdown=null;
- if(syncActive())el.onpointerdown=e=>{
+ if(clockAxis)el.onpointerdown=e=>{
   if(e.button!==0||!el._fullLayout)return;
   const xa=el._fullLayout.xaxis,ya=el._fullLayout.yaxis,rect=el.getBoundingClientRect(),px=e.clientX-rect.left-xa._offset,py=e.clientY-rect.top-ya._offset;
   if(px<0||px>xa._length||py<0||py>ya._length)return;
@@ -333,7 +333,7 @@ function slicer(){
 <div class="selection-filter-main">
 <div class="selection-retained-overview"><div class="selection-preview selection-result selection-main-summary" role="status"><div><div class="selection-summary-heading"><strong id="sliceCounts"></strong><button type="button" id="selectionReset">Reset all filters</button></div><span id="sliceAverage"></span></div><progress id="sliceRetention" max="1" value="0" aria-label="Fraction of recordings retained"></progress></div><div class="selection-duration-preview"><div id="selectionDurationHistogram" title="Selected recording windows before partial-block omission"></div></div></div>
 
-   <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small><small id="selectionNightLabel" hidden style="display:block;margin-top:5px"></small></section>
+   <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small><small id="selectionNightLabel" hidden style="margin-top:5px"></small></section>
    </div>
   </div>`;
  $('selectionSidebar').innerHTML=`   <aside class="selection-filter-sidebar selection-modern">
