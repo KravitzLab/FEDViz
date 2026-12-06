@@ -173,8 +173,8 @@ try{
    const dialog=page.getByRole('dialog',{name:'Save session'});
    await dialog.getByRole('button',{name:'Rename',exact:true}).waitFor();
    assert.equal(await dialog.getByRole('button',{name:'Overwrite',exact:true}).count(),0);
-   page.once('dialog',d=>d.accept(copy));
    await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+   await page.locator('dialog.app-dialog input').fill(copy);await page.locator('dialog.app-dialog').getByRole('button',{name:'Save',exact:true}).click();
    await page.waitForFunction(copy=>lastDatasetSessionName===copy&&lastDatasetSessionOrigin?.location==='browser',copy);
    assert.equal(await stored(name),'original.csv');
    assert.equal(await stored(copy),'imported.csv');
@@ -234,8 +234,8 @@ try{
    await loser.locator('#saveSession').click();
    const dialog=loser.getByRole('dialog',{name:'Save session'});
    assert.equal(await dialog.getByRole('button',{name:'Overwrite',exact:true}).count(),0);
-   loser.once('dialog',d=>d.accept('autosave-copy.json'));
    await dialog.getByRole('button',{name:'Rename',exact:true}).click();
+   await loser.locator('dialog.app-dialog input').fill('autosave-copy.json');await loser.locator('dialog.app-dialog').getByRole('button',{name:'Save',exact:true}).click();
    await loser.waitForFunction(()=>lastDatasetSessionName==='autosave-copy.json');
    assert.deepEqual((await read('autosave-copy.json')).slice(2,4),loserA?['A','1']:['B','0']);
    assert.deepEqual(await read(),second);
@@ -289,8 +289,8 @@ try{
    const openB=async p=>{const replacing=await p.evaluate(()=>!!files.length);await p.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();if(replacing)await p.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Load session',exact:true}).click();await p.waitForFunction(n=>lastDatasetSessionName===n&&!datasetBusy,saveB);return state(p)};
    await page.locator('#vizInput').setInputFiles({name:'cohort-a.json',mimeType:'application/json',buffer:Buffer.from(payload)});
    await page.waitForFunction(()=>lastDatasetSessionName==='cohort-a.json'&&!datasetBusy);
-   page.once('dialog',d=>d.accept());
    await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
+   await page.locator('dialog.app-dialog').getByRole('button',{name:'OK',exact:true}).click();
    assert.deepEqual((await state(page)).analyzed,['cohort-a.csv']);
    await page.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();
    await page.getByRole('dialog',{name:'Load saved session?'}).getByRole('button',{name:'Cancel',exact:true}).click();
@@ -300,8 +300,8 @@ try{
    assert.deepEqual(reused,freshResult);
    assert.deepEqual(reused,{name:'cohort-b.csv',failures:['Mixed reward schedule requires confirmation'],analyzed:[]});
    await page.getByRole('button',{name:'Allow pooling mixed schedules'}).waitFor();
-   page.once('dialog',d=>d.accept());
    await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
+   await page.locator('dialog.app-dialog').getByRole('button',{name:'OK',exact:true}).click();
    assert.deepEqual((await state(page)).analyzed,['cohort-b.csv']);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
