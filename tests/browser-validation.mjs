@@ -162,11 +162,12 @@ try{
    await page.waitForFunction(name=>lastDatasetSessionName===name&&!datasetBusy,name);
    assert.equal(await page.evaluate(()=>lastDatasetSessionOrigin),null);
    assert.equal(await page.locator('#activeSessionName').getAttribute('title'),'Current session: '+name);
-   assert.equal(await page.locator('.active-session-prefix').textContent(),'Current session:');
+   assert.equal(await page.locator('#activeSessionFilename').textContent(),name);
    assert.equal(await page.locator('#saveSession').textContent(),'Save');
+   assert.equal(await page.locator('#projectAutosave').isChecked(),true);
    await page.setViewportSize({width:360,height:844});
-   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),prefix=label.querySelector('.active-session-prefix');const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,visiblePrefix:prefix.getBoundingClientRect().right<=label.getBoundingClientRect().right,stacked:prefix.getBoundingClientRect().bottom<=filename.getBoundingClientRect().top,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
-   assert.ok(width.label<=87&&width.visibleFilename>0&&width.visibleFilename<width.fullFilename&&width.visiblePrefix&&width.stacked&&!width.hasOverflow,JSON.stringify(width));
+   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),save=$('saveSession').getBoundingClientRect(),auto=$('projectAutosave').getBoundingClientRect();const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,stacked:label.getBoundingClientRect().bottom<=save.top,autoAfterSave:auto.left>=save.right,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
+   assert.ok(width.label<=150&&width.visibleFilename>0&&width.visibleFilename<width.fullFilename&&width.stacked&&width.autoAfterSave&&!width.hasOverflow,JSON.stringify(width));
    await page.setViewportSize({width:1440,height:1000});
    await page.locator('#saveSession').click();
    const dialog=page.getByRole('dialog',{name:'Save session'});
