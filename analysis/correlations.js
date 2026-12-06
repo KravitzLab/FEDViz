@@ -24,7 +24,7 @@ function correlationFit(x,y){
 let correlationMode='pooled',correlationSelectedPair=null;
 function correlationMatrix(fs,preserveSelection=false){
  if(!preserveSelection)correlationSelectedPair=null;
- const rows=correlationMetricRows(fs).map(r=>({...r,g:group(r.f,gx),h:group(r.f,gh)})),available=new Set([...allNames(),...Object.keys(correlationExtraLabels)]),ms=picked.filter(m=>available.has(m)&&rows.some(r=>finite(r.v[m]))),groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh);
+ const rows=correlationMetricRows(fs).map(r=>({...r,g:group(r.f,gx),h:group(r.f,gh)})),available=new Set(correlationMetricNames()),ms=metricsWithFiniteValues(picked.filter(m=>available.has(m)),rows.map(r=>r.v)),groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh);
  $('summary').textContent=fs.length+' recordings retained';
  const body=$('body'),retainedPreview=body.querySelector('#corrPreview');if(retainedPreview)retainedPreview.remove();body.innerHTML='<p class="stats-compact-note">Correlations assume independent recordings; p-values are uncorrected.'+(new Set(fs.map(f=>String(f.meta.Mouse_ID||f.meta.id||'').trim()).filter(Boolean)).size<fs.filter(f=>String(f.meta.Mouse_ID||f.meta.id||'').trim()).length?' Repeated Mouse_IDs detected.':'')+'</p><div class="actions"><label><input type="radio" name="corrMode" value="pooled" '+(correlationMode==='pooled'?'checked':'')+'> Pooled</label> <label><input type="radio" name="corrMode" value="separate" '+(correlationMode==='separate'?'checked':'')+'> Separate groups</label></div><div id="corrContent"></div>';
  body.querySelectorAll('[name="corrMode"]').forEach(el=>el.onchange=()=>{correlationMode=el.value;body.querySelectorAll('.js-plotly-plot').forEach(el=>{if(el.id!=='corrDetail')Plotly.purge(el)});correlationMatrix(fs,true)});

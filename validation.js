@@ -15,6 +15,10 @@ function runScientificValidation(){
   test('Minimum and maximum hours retain shorter eligible recordings',[true,false],()=>{const old={...slice};try{Object.assign(slice,sliceDefaults,{syncMode:'None',mode:'Time',timeEdge:'First',timeN:48,timeMin:12,requireFull:false});const f=rec([row(0),row(24)]);const yes=meetsWindow(f);slice.timeMin=30;return [yes,meetsWindow(f)]}finally{Object.assign(slice,old)}});
   test('PCA prioritizes all recordings over incomplete metrics',[4,['a','b'],['c','d'],true],()=>{const rows=[{v:{a:1,b:2,c:1,d:1}},{v:{a:2,b:4,c:2,d:1}},{v:{a:3,b:1,c:NaN,d:1}},{v:{a:4,b:3,c:4,d:1}}],p=fullCohortPCASelection(rows,['a','b','c','d']);return [p.rows.length,p.keys,p.omitted.map(o=>o.metric),!!p.result]});
   test('PCA never drops recordings to recover a fit',[4,1,false],()=>{const p=fullCohortPCASelection([{v:{a:1,b:2}},{v:{a:2,b:4}},{v:{a:3,b:1}},{v:{a:4,b:NaN}}],['a','b']);return [p.rows.length,p.keys.length,!!p.result]});
+  test('Shared correlation registry deduplicates metric IDs',[1,true],()=>{const k=Object.keys(correlationExtraLabels)[0],names=correlationMetricNames([k,k,'Total_pellets']);return [names.filter(m=>m===k).length,names.includes('Total_pellets')]});
+  test('Shared metric availability preserves order and zero',['b','a'],()=>metricsWithFiniteValues(['b','c','a'],[{a:0,b:NaN,c:NaN},{b:1}]));
+  test('Shared Discovery classification preserves behavioral eligibility',[true,false,true,false,true,false],()=>['Total_pellets','Weight_Final','BEAM_activity_Light','BEAM_temperature_C','BEAM_cosinor_R2','Recording_hours'].map(isBehavioralMetric));
+  test('Cross-task registry includes BEAM phase and extra metrics',[true,true,true],()=>{const names=crossTaskMetricNames();return ['BEAM_activity_Light','BEAM_cosinor_R2','Meal_init_rmst_90_min'].map(m=>names.includes(m))});
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
   test('Group-adjusted Discovery applies its minimum after dropping singleton groups',[0,4,true,20],()=>{
    const rows=[...Array.from({length:20},(_,i)=>({group:i<4?'G'+(i>>1):'G'+i,v:{x:i,y:i}})),{group:'G4',v:{x:20}}];

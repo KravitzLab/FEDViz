@@ -32,7 +32,7 @@ function fullCohortPCASelection(rows,requested){
  return {keys,rows,result,omitted};
 }
 function pcaView(fs){
- const requested=uniq(picked.filter(m=>[...allNames(),...Object.keys(correlationExtraLabels)].includes(m))),recordings=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh),v}));
+ const available=new Set(correlationMetricNames()),requested=uniq(picked.filter(m=>available.has(m))),recordings=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh),v}));
  const {keys:ms,rows:valid,result,omitted}=fullCohortPCASelection(recordings,requested);
  const noteHtml=omitted.length?'<details class="pca-warning"><summary>'+omitted.length+' selected metrics omitted to retain all recordings</summary><ul>'+omitted.map(o=>'<li>'+esc(axisLabel(o.metric))+': '+esc(o.reason)+'</li>').join('')+'</ul></details>':'';
  $('summary').textContent=valid.length+' '+(beamOnly(fs)?(valid.length===1?'mouse':'mice'):(valid.length===1?'recording':'recordings'))+'. '+ms.length+' '+(ms.length===1?'metric':'metrics')+' included in PCA';$('metricsCSV').style.display='none';

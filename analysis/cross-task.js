@@ -31,7 +31,7 @@ function crossTaskCollect(){
   const fs=selectedFiles();if(autoGroup)gx=defaultGroup(fs);if(autoSex)gh=new Set(fs.map(f=>String(f.meta.Sex||'').trim().toLowerCase()).filter(Boolean)).size>1?'Sex':'';
   if(!p){Object.assign(slice,{syncMode:'None',syncManual:true,mode:'All data'});}else applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
   const values=task==='BEAM'?retained.map(f=>({f,v:beamStatsValues(f)})):correlationMetricRows(retained);
-  const keys=new Set([...corePlotMetrics,...Object.keys(correlationExtraLabels),'BEAM_activity_Light','BEAM_activity_Dark','BEAM_inactivity_Light','BEAM_inactivity_Dark','BEAM_cosinor_mesor','BEAM_cosinor_range','BEAM_cosinor_R2']);
+  const keys=new Set(crossTaskMetricNames());
   tasks.push({task,total:task==='BEAM'?beamSourceGroups(fs).length:fs.length,records:values.map(({f,v})=>({id:crossMouseID(f),inferred:!!crossMouseID(f)&&!crossMouseID(f,false),group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))}))});
  }}finally{selectedProtocol=original.protocol;Object.assign(slice,original.settings.slice);Object.assign(qc,original.qc);gx=original.gx;gh=original.gh;autoGroup=original.autoGroup;autoSex=original.autoSex;circLightsOff=original.settings.circLightsOff;view=original.view;banditSwitchMin=original.banditSwitchMin;alignmentDatasetRows=original.alignmentDatasetRows;alignmentDatasetProtocol=original.alignmentDatasetProtocol;invalidateMetadataMetrics();resetColorLookup()}
  return crossMerge(tasks);
@@ -118,11 +118,7 @@ function crossTaskDraw(d){
 }
 
  // Discovery uses pairwise fixed complete cases and Holm correction over the entire tested family.
-function crossBehaviorMetric(m){
- const k=m.split(' · ')[1]||'';
- if(k.startsWith('BEAM_'))return /^BEAM_(activity|inactivity|cosinor_(mesor|range|R2))/.test(k);
- return !/weight|temperature|humidity|pressure|battery|lux|coverage|recording_hours|observed_hours|missing_hours|duration_hours|lights_off/i.test(k);
-}
+function crossBehaviorMetric(m){return isBehavioralMetric(m.split(' · ')[1]||'')}
 let discoveryOptions={min:10,top:9,crossOnly:true,within:true,B:1000,significant:false,behaviorOnly:true,combinedTop:true};
 function discoveryR(x,y,blocks){return correlationMoments(correlationCentered(x,blocks),correlationCentered(y,blocks)).r}
 function discoveryPairs(d,ms,o){
