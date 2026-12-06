@@ -115,7 +115,7 @@ function crossTaskView(){
  const body=$('body');
  body.innerHTML='<div class="discovery-heading"><h2 id="discOutcome">Relationship discovery</h2><small id="discCohort"></small></div><div class="discovery-overview"><div id="discCounts" class="discovery-counts"></div><p id="discWarning"></p><p id="discStatus" class="stats-compact-note" role="status"></p></div><div class="discovery-display-controls"><label>Sort by <select id="discSort"><option value="r2">R²</option><option value="p">Adjusted p-value</option><option value="n">Sample size</option></select></label><label>Show <select id="discLimit"><option value="12">Top 12</option><option value="24">Top 24</option><option value="all">All</option></select></label><label class="discovery-significant-filter"><input type="checkbox" id="discSignificantOnly"> Significant only</label><button type="button" id="discRestore" hidden>Restore dismissed</button><small id="discDisplayed" role="status"></small></div><div id="discRanks" class="discovery-grid"></div><details><summary>Matching and methods</summary><p id="discTechnical"></p><p>Exact Mouse_ID matching; inferred IDs are optional and counted for each relationship (verify in the Key). Repeated IDs within FED tasks are omitted; eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC thresholds; the RTC exclusion preference applies to all tasks. Pairwise available mice (minimum 5); constant metrics and nonbehavioral predictors excluded. Numeric Key columns may be outcomes; conflicting values for a mouse are omitted, and all behavioral tasks are searched. Tests shuffle the outcome across all matched mice, regardless of group. They compare absolute Pearson r (equivalent to R²), use a fixed seed and plus-one permutation p-values. Holm correction covers eligible comparisons for the selected outcome and scope, not other settings explored later. Tests assume independent, exchangeable mice. Group colors are descriptive only. Group differences or other confounders can drive correlations; no causal inference.</p>'+table(d.coverage)+'</details>';
  const taskSelect=$('crossAnchorTask'),metricSelect=$('crossAnchorMetric'),root=$('discRanks'),status=$('discStatus'),warning=$('discWarning'),exportButton=$('discExport'),scopeSelect=$('discScope'),inferredSelect=$('discInferred'),fieldSelect=$('discGroupField');
- scopeSelect.value=crossDiscoveryScope;scopeSelect.options[2].disabled=tasks.length<2;if(tasks.length<2&&crossDiscoveryScope==='across'){crossDiscoveryScope='all';scopeSelect.value='all'};
+ scopeSelect.value=crossDiscoveryScope;scopeSelect.options[2].disabled=uniq(metrics.map(m=>m.split(' · ')[0])).length<2;if(scopeSelect.options[2].disabled&&crossDiscoveryScope==='across'){crossDiscoveryScope='all';scopeSelect.value='all'};
  const options=(el,values,label)=>{el.replaceChildren();for(const v of values){const o=document.createElement('option');o.value=v;o.textContent=label(v);el.append(o)}};
  const groupFields=['',...discoveryAdjustmentFields(d.rows)];if(!groupFields.includes(crossGroupField))crossGroupField='Group';options(fieldSelect,groupFields,t=>t||'All mice');fieldSelect.value=crossGroupField;
  const plotGroup=r=>!crossGroupField?'All mice':discoveryGroupValue(r,crossGroupField)||'Unassigned / conflicting';
@@ -200,10 +200,11 @@ function discoveryAddKeyOutcomes(d,columns){
  const fields=uniq(columns).filter(k=>! /^(filename|id|mouse.?id|session.?type|exclude|match.?status|device.?id|group|sex|genotype|dob)$/i.test(k));
  const metrics=[];
  for(const k of fields){
-  const all=d.rows.flatMap(r=>[...(r.metadata?.[k]||[])]);
+  const present=v=>String(v).trim()!==''&&!/^(na|n\/a|nan|null|missing|—|-)$/i.test(String(v).trim());
+  const all=d.rows.flatMap(r=>[...(Object.hasOwn(r.metadata||{},k)?r.metadata[k]:[])].filter(present));
   if(!all.length||!all.every(v=>String(v).trim()!==''&&Number.isFinite(Number(v))))continue;
   const metric='Key metadata · '+k;
-  for(const r of d.rows){const values=uniq([...(r.metadata?.[k]||[])].map(Number));if(values.length===1&&finite(values[0]))r.v[metric]=values[0]}
+  for(const r of d.rows){const values=uniq([...(Object.hasOwn(r.metadata||{},k)?r.metadata[k]:[])].filter(present).map(Number));if(values.length===1&&finite(values[0]))r.v[metric]=values[0]}
   if(d.rows.some(r=>finite(r.v[metric])))metrics.push(metric);
  }
  return {...d,keyMetrics:metrics};

@@ -578,3 +578,6 @@ dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:
 
 /* Keep bulk metric actions visually secondary. */
 #analysisFilters button.metric-bulk-action,#analysisFilters #metricDefaults{background:transparent!important;border-color:transparent!important;color:var(--mute)!important;box-shadow:none!important;text-decoration:underline;padding:2px 4px}
+
+/* Group dropdowns and color rows form a single compact visual section. */
+#plotSidebarOptions>.field:has(#plotQuickGroup),#plotSidebarOptions>.field:has(#plotQuickGroupSecond){margin-bottom:4px}#analysisFilters>.permanent-colors{margin-top:0;padding-top:4px}#clusteringProgress{padding:12px 0;}

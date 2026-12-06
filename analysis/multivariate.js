@@ -6,26 +6,6 @@ function standardizedMatrix(matrix){
  if(sd.some(v=>!finite(v)||v<=0))throw Error('Metrics must have finite values and vary across recordings.');
  return matrix.map(r=>r.map((v,j)=>(v-means[j])/sd[j]));
 }
-function multivariateRandom(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
-function multivariateUMAP(z,neighbors,seed){
- if(z.length<5||neighbors<2||neighbors>=z.length)throw Error('UMAP requires at least five observations and fewer neighbors than observations.');
- if(typeof UMAP!=='function')throw Error('The local UMAP library did not load.');
- return new UMAP({nComponents:2,nNeighbors:neighbors,minDist:.1,random:multivariateRandom(seed)}).fit(z);
-}
-// Average linkage, Euclidean distances in the standardized original feature space.
-// Pairwise distances update by cluster size (UPGMA); ties resolve by input order.
-function averageLinkage(z){
- const n=z.length,active=Array.from({length:n},(_,i)=>({id:i,size:1,height:0,leaves:[i]})),merges=[],dist=new Map(),key=(a,b)=>a<b?a+':'+b:b+':'+a;
- for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)dist.set(key(i,j),Math.sqrt(z[i].reduce((s,v,k)=>s+(v-z[j][k])**2,0)));
- while(active.length>1){
-  let ai=0,bi=1,best=Infinity;
-  for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){const d=dist.get(key(active[i].id,active[j].id));if(d<best){best=d;ai=i;bi=j}}
-  const a=active[ai],b=active[bi],c={id:n+merges.length,size:a.size+b.size,height:best,leaves:[...a.leaves,...b.leaves],left:a,right:b};
-  for(const d of active)if(d!==a&&d!==b)dist.set(key(c.id,d.id),(a.size*dist.get(key(a.id,d.id))+b.size*dist.get(key(b.id,d.id)))/c.size);
-  merges.push(c);active.splice(bi,1);active.splice(ai,1);active.push(c);
- }
- return {root:active[0],merges,order:active[0]?.leaves||[]};
-}
 function multivariateRows(fs){
  const available=new Set(correlationMetricNames()),requested=uniq(picked.filter(m=>available.has(m)));
  const rows=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh),v}));
@@ -38,26 +18,27 @@ function multivariateView(fs){
  if(multivariateMethod==='umap')controls.insertAdjacentHTML('beforeend','<label for="umapNeighbors">Neighbors '+clusterHelp('Number of nearby observations UMAP tries to preserve. Smaller values emphasize local similarities; larger values emphasize broader structure.')+' <output id="umapNeighborsValue">'+Math.max(2,Math.min(umapNeighbors,fs.length-1))+'</output></label><input type="range" id="umapNeighbors" min="2" max="'+Math.max(2,Math.min(100,fs.length-1))+'" value="'+Math.max(2,Math.min(umapNeighbors,fs.length-1))+'"><div class="umap-seed-row"><span>Seed: '+umapSeed+' '+clusterHelp('The seed makes the randomized layout reproducible. Regenerate changes the seed, not the input data or neighborhood size. Compare layouts cautiously.')+'</span><button type="button" id="umapRegenerate">Regenerate</button></div>');
  if(multivariateMethod==='cluster')controls.insertAdjacentHTML('beforeend','<label for="clusterLabels">Row labels '+clusterHelp('Nearby branches represent similar standardized behavioral profiles. Group colors are descriptive and do not affect clustering.')+'</label><select id="clusterLabels"><option value="filename">Filenames</option><option value="mouse">Mouse IDs</option><option value="none">Hide labels</option></select>');
  $('analysisFilters').prepend(controls);$('multivariateMethod').value=multivariateMethod;$('multivariateMethod').onchange=e=>{multivariateMethod=e.target.value;dashboard()};
- if($('umapNeighbors')){const slider=$('umapNeighbors');let timer=0,lastDrawn=Number(slider.value);const redraw=()=>{clearTimeout(timer);timer=0;if(!slider.isConnected||view!=='PCA'||multivariateMethod!=='umap'||umapNeighbors===lastDrawn)return;lastDrawn=umapNeighbors;for(const el of $('body').querySelectorAll('.js-plotly-plot'))Plotly.purge(el);$('analysisDownloads').querySelectorAll('[data-special-download]').forEach(b=>b.remove());renderMultivariateAlternative(fs);collectSpecialDownloads()};slider.oninput=e=>{umapNeighbors=+e.target.value;$('umapNeighborsValue').textContent=e.target.value;if(!timer)timer=setTimeout(redraw,120)};slider.onchange=redraw;$('umapRegenerate').onclick=()=>{umapSeed=(Math.imul(umapSeed,1664525)+1013904223)>>>0;dashboard()}}
+ if($('umapNeighbors')){const slider=$('umapNeighbors');let timer=0,lastDrawn=Number(slider.value);const redraw=()=>{clearTimeout(timer);timer=0;if(!slider.isConnected||view!=='PCA'||multivariateMethod!=='umap'||umapNeighbors===lastDrawn)return;lastDrawn=umapNeighbors;for(const el of $('body').querySelectorAll('.js-plotly-plot'))Plotly.purge(el);$('analysisDownloads').querySelectorAll('[data-special-download]').forEach(b=>b.remove());renderMultivariateAlternative(fs)};slider.oninput=e=>{umapNeighbors=+e.target.value;$('umapNeighborsValue').textContent=e.target.value;if(!timer)timer=setTimeout(redraw,120)};slider.onchange=redraw;$('umapRegenerate').onclick=()=>{umapSeed=(Math.imul(umapSeed,1664525)+1013904223)>>>0;dashboard()}}
  if($('clusterLabels')){$('clusterLabels').value=clusterLabels;$('clusterLabels').onchange=e=>{clusterLabels=e.target.value;dashboard()}}
 }
-function renderMultivariateAlternative(fs){
+async function renderMultivariateAlternative(fs){
+ cancelClustering();
  const {keys,rows,omitted}=multivariateRows(fs),isUMAP=multivariateMethod==='umap',method=isUMAP?'UMAP':'Hierarchical clustering';
- $('metricsCSV').style.display='none';$('summary').textContent=countLabel(rows.length,beamOnly(fs)?'mouse':'recording',beamOnly(fs)?'mice':'recordings')+' · '+countLabel(keys.length,'metric')+' included';
+ $('metricsCSV').style.display='none';$('summary').textContent=countLabel(keys.length,'metric')+' included'+(rows.length!==fs.length?' · '+countLabel(rows.length,beamOnly(fs)?'mouse':'recording',beamOnly(fs)?'mice':'recordings'):'');
  const note=omitted.length?'<details class="pca-warning"><summary>'+omitted.length+' selected metrics omitted to retain all observations</summary><ul>'+omitted.map(o=>'<li>'+esc(axisLabel(o.metric))+': '+esc(o.reason)+'</li>').join('')+'</ul></details>':'';
  const body=$('body'),min=isUMAP?5:3;
  if(rows.length<min||keys.length<2){body.innerHTML='<h2>Not enough eligible data</h2><p>'+method+' requires at least '+min+' observations and two nonconstant metrics with complete data. Select additional metrics or review filters. No observations are removed to enable analysis.</p>'+note;return}
  if(rows.length>500){body.innerHTML='<h2>Dataset too large for this exploratory view</h2><p>'+method+' currently supports up to 500 observations to keep browser computation manageable. PCA remains available.</p>'+note;return}
- const z=standardizedMatrix(rows.map(r=>keys.map(k=>r.v[k])));
+ const z=standardizedMatrix(rows.map(r=>keys.map(k=>r.v[k]))),neighbors=Math.max(2,Math.min(umapNeighbors,rows.length-1)),seed=umapSeed;
+ body.innerHTML='<p class="stats-compact-note" id="clusteringProgress" role="status">Calculating '+method+'…</p>';const progress=$('clusteringProgress');let result;try{result=await cachedClustering(isUMAP?'umap':'cluster',z,neighbors,seed)}catch(e){if(progress.isConnected)progress.textContent=e.message;return}if(!result||!progress.isConnected||page!==1||view!=='PCA')return;
  if(isUMAP){
   body.innerHTML='<p class="circadian-duration-warning"><strong>Explore cautiously.</strong> UMAP can make continuous variation look like distinct clusters. Neighborhood size and random seed can change the layout. Separation is not statistical evidence of distinct phenotypes.</p><p class="stats-compact-note">Euclidean distance · z-scored metrics · minimum distance 0.1 · no group labels used in fitting.</p>'+note+'<div class="pca-grid"><div>'+plotDiv('umapEmbedding')+'</div><div><h3>Metric associations '+clusterHelp('Pearson correlations with embedding coordinates, not loadings. UMAP axes can rotate or change with the seed; these are descriptive, not tests of independent effects.')+'</h3>'+plotDiv('umapAssociations')+'</div></div><button id="umapCSV">UMAP coordinates CSV</button>';
-  const n=Math.max(2,Math.min(umapNeighbors,rows.length-1)),seed=umapSeed;let scores;
-  try{scores=multivariateUMAP(z,n,seed)}catch(e){body.querySelector('#umapEmbedding').textContent=e.message;$('umapCSV').disabled=true;return}
+  const n=neighbors,scores=result;
   const traces=[],hues=uniq(rows.map(r=>r.h));
   for(const g of uniq(rows.map(r=>r.g)))for(const h of hues){const ids=rows.map((r,i)=>r.g===g&&r.h===h?i:-1).filter(i=>i>=0);if(!ids.length)continue;traces.push(scatterMarkerTrace({name:esc(g+(gh?' · '+h:''))+' (n='+ids.length+')',x:ids.map(i=>scores[i][0]),y:ids.map(i=>scores[i][1]),ids:ids.map(i=>rows[i].id),idKey:'fedRecording',marker:{color:color(g),symbol:['circle','x','diamond','square','triangle-up','cross'][hues.indexOf(h)%6],size:9,opacity:.8},hovertemplate:'%{text}<extra>%{fullData.name}</extra>'}))}
   plot('umapEmbedding',traces,'UMAP 1','UMAP 2',{height:400,margin:{l:65,r:15,t:38,b:55},legend:{orientation:'h',x:0,y:1.08,yanchor:'bottom'}});const assoc=umapMetricAssociations(z,scores,keys).slice(0,8).reverse();plot('umapAssociations',['r1','r2'].map((k,i)=>({type:'bar',orientation:'h',name:'UMAP '+(i+1),x:assoc.map(r=>r[k]),y:assoc.map(r=>axisLabel(r.m)),marker:{color:['#80b9ed','#3268b5'][i]}})),'Descriptive Pearson r','',{height:400,barmode:'group',margin:{l:115,r:15,t:38,b:55},xaxis:{range:[-1,1],title:'Descriptive Pearson r'},yaxis:{automargin:true},legend:{orientation:'h',y:1.08}});bind('umapCSV',()=>save('FEDViz_UMAP',rows.map((r,i)=>({filename:r.id,Mouse_ID:r.mouseID,Group:r.g,Secondary_group:r.h,UMAP1:scores[i][0],UMAP2:scores[i][1],Neighbors:n,Seed:seed,Min_distance:.1,Metrics:keys.join('; ')}))));
  }else{
-  const tree=averageLinkage(z),order=tree.order,pos=new Map(order.map((v,i)=>[v,i])),labels=order.map(i=>clusterLabels==='mouse'?(rows[i].mouseID||rows[i].id.split(/[\\/]/).pop()):rows[i].id.split(/[\\/]/).pop()),height=Math.max(280,Math.min(520,Math.floor(window.innerHeight*.65))),x=[],y=[];
+  const tree=result,order=tree.order,pos=new Map(order.map((v,i)=>[v,i])),labels=order.map(i=>clusterLabels==='mouse'?(rows[i].mouseID||rows[i].id.split(/[\\/]/).pop()):rows[i].id.split(/[\\/]/).pop()),height=Math.max(280,Math.min(520,Math.floor(window.innerHeight*.65))),x=[],y=[];
   const walk=node=>{if(!node.left)return pos.get(node.id);const a=walk(node.left),b=walk(node.right);x.push(node.left.height,node.height,node.height,node.right.height,null);y.push(a,a,b,b,null);return (a+b)/2};walk(tree.root);
   body.innerHTML='<p class="circadian-duration-warning"><strong>Exploratory clustering.</strong> A dendrogram always produces branches; these do not establish statistically distinct phenotypes. Group labels do not affect clustering.</p><p class="stats-compact-note">Average linkage · Euclidean distance · z-scored metrics. Rows ordered by the clustering tree.</p>'+note+plotDiv('clusterHeatmap')+'<button id="clusterCSV">Clustered standardized metrics CSV</button><button id="clusterTreeCSV">Clustering merge tree CSV</button>';
   // The bundled Plotly basic build does not include heatmap traces. Render the
@@ -74,7 +55,32 @@ function renderMultivariateAlternative(fs){
   bind('clusterCSV',()=>save('FEDViz_clustered_metrics',order.map((i,j)=>({Row:j+1,filename:rows[i].id,Mouse_ID:rows[i].mouseID,Group:rows[i].g,...Object.fromEntries(keys.map((k,l)=>[k,z[i][l]]))}))));
   bind('clusterTreeCSV',()=>save('FEDViz_cluster_tree',tree.merges.map(m=>({Cluster:m.id,Left:m.left.id,Right:m.right.id,Distance:m.height,Size:m.size}))));
  }
+ collectSpecialDownloads();reportAnalyzedRecordings(fs);
 }
 
 function clusterHelp(text){return '<button type="button" class="cluster-help" title="'+esc(text)+'" aria-label="'+esc(text)+'" onclick="this.nextElementSibling.showModal()">?</button><dialog class="cluster-help-dialog"><p>'+esc(text)+'</p></dialog>'}
 function umapMetricAssociations(z,scores,keys){return keys.map((m,j)=>({m,r1:correlationLine(z.map(r=>r[j]),scores.map(r=>r[0]))?.r,r2:correlationLine(z.map(r=>r[j]),scores.map(r=>r[1]))?.r})).filter(r=>finite(r.r1)&&finite(r.r2)).sort((a,b)=>Math.max(Math.abs(b.r1),Math.abs(b.r2))-Math.max(Math.abs(a.r1),Math.abs(a.r2)))}
+
+const clusteringCache=new Map();let activeClustering=null;
+function cancelClustering(){if(activeClustering){activeClustering.cancel();activeClustering=null}}
+async function cachedClustering(method,z,neighbors,seed){
+ const key=JSON.stringify([method,z,method==='umap'?neighbors:0,method==='umap'?seed:0]);
+ if(clusteringCache.has(key))return clusteringCache.get(key);
+ const local=()=>method==='umap'?multivariateUMAP(z,neighbors,seed):averageLinkage(z);
+ let result,worker;
+ try{if(typeof Worker==='function')worker=new Worker(new URL('analysis/clustering-worker.js?v=1.53.21',document.baseURI))}catch{}
+ if(worker){
+  result=await new Promise((resolve,reject)=>{
+   const finish=(value,error)=>{worker.terminate();if(activeClustering===job)activeClustering=null;error?reject(error):resolve(value)};
+   const job={cancel:()=>finish(null)};activeClustering=job;
+   worker.onmessage=e=>e.data.error?finish(undefined,new Error(e.data.error)):finish(e.data.result);
+   worker.onerror=e=>{e.preventDefault();finish(undefined)};
+   worker.onmessageerror=()=>finish(undefined);
+   try{worker.postMessage({method,z,neighbors,seed})}catch{finish(undefined)}
+  });
+ }
+ if(result===null)return null;
+ if(result===undefined)result=local();
+ if(key.length<=2000000){if(clusteringCache.size>=12)clusteringCache.delete(clusteringCache.keys().next().value);clusteringCache.set(key,result)}
+ return result;
+}
