@@ -125,7 +125,7 @@ function inspectClusterMetric(rows,point){
  $('recordingInspectorTitle').textContent=(selected.mouseID||selected.id.split(/[\\/]/).pop())+' · '+axisLabel(k);
  for(const node of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(node);panel.replaceChildren();
  if(!dialog.open)dialog.showModal();
- const note=document.createElement('p');note.className='stats-compact-note';note.textContent='Value: '+Number(selected.v[k].toPrecision(5))+' · z-score: '+point.z.toFixed(2)+' · '+selected.g+' · Highlighted diamond = selected recording';panel.append(note);
+ const note=document.createElement('p');note.className='stats-compact-note';note.textContent='Value: '+Number(selected.v[k].toPrecision(5))+' · z-score: '+point.z.toFixed(2)+' · '+selected.g+' · White outline = selected recording';panel.append(note);
  const node=document.createElement('div');panel.append(node);const traces=[],ticks=[],labels=[];
  const groups=uniq(rows.map(r=>r.g));let i=0;
  for(const g of groups)for(const h of uniq(rows.filter(r=>r.g===g).map(r=>r.h))){
@@ -134,7 +134,7 @@ function inspectClusterMetric(rows,point){
   traces.push({type:'bar',x:[j],y:[mean(v)],marker:{color:c},opacity:.35,hoverinfo:'skip',showlegend:false});
   const offsets=a.map((_,l)=>j+((l*.61803399)%1-.5)*.28);
   traces.push({type:'scatter',mode:'markers',x:offsets,y:v,text:a.map(r=>esc(r.mouseID||r.id)),marker:{color:c,size:6,opacity:.65},hovertemplate:'%{text}<br>%{y:.4g}<extra></extra>',showlegend:false});
-  const index=a.indexOf(selected);if(index>=0)traces.push({type:'scatter',mode:'markers',x:[offsets[index]],y:[v[index]],marker:{symbol:'diamond',color:c,size:13,line:{color:'#d6a8ff',width:3}},name:'Selected recording',hovertemplate:'Selected: %{y:.4g}<extra></extra>',showlegend:false});
+  const index=a.indexOf(selected);if(index>=0)traces.push({type:'scatter',mode:'markers',x:[offsets[index]],y:[v[index]],marker:{symbol:'circle',color:c,size:6,line:{color:'#ffffff',width:1.5}},name:'Selected recording',hovertemplate:'Selected: %{y:.4g}<extra></extra>',showlegend:false});
  }
  Plotly.newPlot(node,traces,{height:260,margin:{l:65,r:15,t:10,b:65},showlegend:false,xaxis:{tickmode:'array',tickvals:ticks,ticktext:labels,automargin:true,showgrid:false},yaxis:{title:axisLabel(k),automargin:true,showgrid:false,rangemode:'tozero'},font:{size:11}},{responsive:true,displayModeBar:false});
 }
