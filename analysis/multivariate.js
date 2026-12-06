@@ -99,6 +99,9 @@ function clusterHeatColor(v,limit){const t=Math.min(1,Math.abs(v)/limit),end=v<0
 function bindClusterColorScale(gd,traces,layout,maxZ,z,order,cols){
  let limit=maxZ,start=null,frame=0,pending=maxZ,busy=false;
  const colorbar=()=>gd.querySelector('.colorbar');
+ // Plotly's gradient and tick layers can be pointer-transparent. Hit-test the
+ // entire visible colorbar rectangle, rather than only its SVG descendants.
+ const hitBar=e=>{const bar=colorbar();if(!bar)return false;const r=bar.getBoundingClientRect();return e.clientX>=r.left-3&&e.clientX<=r.right+3&&e.clientY>=r.top-3&&e.clientY<=r.bottom+3};
  const sync=()=>{const bar=colorbar();if(bar){bar.style.cursor='ns-resize';bar.style.touchAction='none';bar.setAttribute('aria-label','Drag up to widen or down to narrow the symmetric z-score range. Double-click to reset.')}};
  const apply=async()=>{frame=0;if(busy||!gd.isConnected)return;busy=true;limit=pending;
   const shapes=layout.shapes.map((s,i)=>{const col=i%(cols+1)-1,row=Math.floor(i/(cols+1));return col<0?s:{...s,fillcolor:clusterHeatColor(z[order[row]][col],limit)}});
@@ -106,10 +109,11 @@ function bindClusterColorScale(gd,traces,layout,maxZ,z,order,cols){
   try{await plotWithCode(gd,traces,layout,{responsive:true})}finally{busy=false;sync();if(pending!==limit)schedule()}
  };
  const schedule=()=>{if(!frame&&!busy)frame=requestAnimationFrame(apply)};
- gd.addEventListener('pointerdown',e=>{const bar=colorbar();if(e.button!==0||!bar?.contains(e.target))return;e.preventDefault();e.stopImmediatePropagation();start={id:e.pointerId,y:e.clientY,limit,height:Math.max(80,bar.getBoundingClientRect().height)};try{gd.setPointerCapture(e.pointerId)}catch{}},true);
- gd.addEventListener('pointermove',e=>{if(!start||e.pointerId!==start.id)return;e.preventDefault();e.stopImmediatePropagation();pending=Math.max(.1,Math.min(maxZ*2,start.limit*Math.exp(-3*(e.clientY-start.y)/start.height)));schedule()},true);
+ gd.addEventListener('pointerdown',e=>{const bar=colorbar();if(e.button!==0||!hitBar(e))return;e.preventDefault();e.stopImmediatePropagation();start={id:e.pointerId,y:e.clientY,limit,height:Math.max(80,bar.getBoundingClientRect().height)};try{gd.setPointerCapture(e.pointerId)}catch{}},true);
+ gd.addEventListener('pointermove',e=>{gd.style.cursor=start||hitBar(e)?'ns-resize':'';if(!start||e.pointerId!==start.id)return;e.preventDefault();e.stopImmediatePropagation();pending=Math.max(.1,Math.min(maxZ*2,start.limit*Math.exp(-3*(e.clientY-start.y)/start.height)));schedule()},true);
  const finish=e=>{if(!start||e.pointerId!==start.id)return;start=null;schedule();e.stopImmediatePropagation()};
  gd.addEventListener('pointerup',finish,true);gd.addEventListener('pointercancel',finish,true);
- gd.addEventListener('dblclick',e=>{if(!colorbar()?.contains(e.target))return;e.preventDefault();e.stopImmediatePropagation();pending=maxZ;schedule()},true);
+ gd.addEventListener('dblclick',e=>{if(!hitBar(e))return;e.preventDefault();e.stopImmediatePropagation();pending=maxZ;schedule()},true);
+ gd.addEventListener('pointerleave',()=>{if(!start)gd.style.cursor=''});
  sync();
 }

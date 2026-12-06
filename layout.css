@@ -589,3 +589,6 @@ dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:
 label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px}#projectAutosave{accent-color:#84909f!important;opacity:.8}
 
 #clusterHeatmap .colorbar{cursor:ns-resize;touch-action:none}
+
+/* The entire gradient, tick labels and title are draggable. */
+#clusterHeatmap .colorbar,#clusterHeatmap .colorbar *{pointer-events:all!important;cursor:ns-resize!important;touch-action:none}
