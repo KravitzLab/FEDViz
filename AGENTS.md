@@ -1,6 +1,6 @@
 # FEDViz developer guide
 
-Static GitHub Pages app; no build step. The active script order is in index.html. Use core/ for data handling, UI, selection and QC; analysis/ for scientific computations and plots; definitions.js for metric definitions; storage.js for sessions and preferences; exports.js and core/events.js for exports; validation.js for regression tests. The old app.js is legacy and not loaded. Do not edit vendor files for routine changes.
+Static GitHub Pages app; no build step. The active script order is in index.html. Use core/ for data handling, UI, selection and QC; analysis/ for scientific computations and plots; definitions.js for metric definitions; storage.js for sessions and preferences; exports.js and core/events.js for exports; validation.js for regression tests. The legacy app.js has been removed; use the active modules listed in index.html. Do not edit vendor files for routine changes.
 
 Keep scientific calculations, grouping and exclusion semantics consistent across plots, CSV exports, statistics and cross-task analyses. Preserve recording-level independence disclosures and explicit subject identity provenance. Use shared cohort functions for learning and complete-case PCA. Preserve local-only experimental data processing.
 

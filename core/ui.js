@@ -4,6 +4,17 @@ let metadataMetricCache=null;
 function invalidateMetadataMetrics(){metadataMetricCache=null}
 const excluded=new Set(),colors={},defaultMetrics=['Total_pokes','Total_pellets','Accuracy','PeakAccuracy'],metadataMetrics=()=>{if(metadataMetricCache)return metadataMetricCache;const scoped=selectedFiles(),rows=scoped.map(f=>f.meta), reserved=new Set(['choicehistoryauc','id','mouseid','filename','file','matchstatus','exclude','group','genotype','sex','sessiontype','strain','deviceid']), builtIn=new Set(scoped.flatMap(f=>Object.keys({...f.m,Weight:0,...(f.rl||{})})));return metadataMetricCache=uniq(rows.flatMap(Object.keys)).filter(k=>{if(reserved.has(norm(k))||builtIn.has(k))return false;const values=rows.map(r=>r[k]).filter(v=>v!=null&&String(v).trim()!==''&&!/^(na|n\/a|nan|null|none|missing|[-—])$/i.test(String(v).trim()));return values.length>0&&values.filter(v=>finite(metadataNumber(v))).length/values.length>=0.8})},corePlotMetrics=new Set(["Left_Poke","Right_Poke","ChoiceHistory_AUC","Total_pokes","Total_pellets","PokesPerPellet","Daily_Pellets","Recording_hours","RetrievalTime","PokeTime","Accuracy","PeakAccuracy","Win-stay","Lose-shift","MedianBreakPoint","MaxBreakPoint","Numberofblocks","Demand_alpha_FR","Demand_beta_FR","Meal_count","Meal_mean_size","Meal_mean_duration_s","Meal_pct_outside","Meal_median_IPI_s","Weight"]),allNames=()=>uniq([...selectedFiles().flatMap(f=>Object.keys({...f.m,Weight:0})),...mealKeys,...(selectedFiles().some(isBandit)?["ChoiceHistory_AUC"]:[])].filter(m=>(corePlotMetrics.has(m)||m.startsWith('BEAM_')||m.startsWith('PRExp_'))).concat(metadataMetrics())).filter(m=>!/_Day$|_Night$/.test(m)&&(!nonSwitchingOnly()||!m.startsWith('PeakAccuracy')));let autoGroup=true,autoSex=false,picked=[...defaultMetrics],metricPrefs={},banditSwitchMin=1,view='Data Selection',keyMsg='',advancedX=[],advancedH=[],pairMode='Reference group',comparePairs=new Set(),statRows=[],revRows=[],busy=false;
 function bind(id,fn){$(id).onclick=fn}
+// Dismiss only when both pointer-down and click occur outside the dialog rectangle.
+function bindDialogBackdrop(d,{handleCancel=false}={}){
+ if(!d||d.dataset.dismissBound)return;
+ d.dataset.dismissBound='1';
+ let outsideDown=false;
+ const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+ d.addEventListener('pointerdown',e=>{outsideDown=outside(e)});
+ d.addEventListener('click',e=>{if(outsideDown&&outside(e)&&d.open)d.close();outsideDown=false});
+ d.addEventListener('close',()=>{outsideDown=false});
+ if(handleCancel)d.addEventListener('cancel',e=>{e.preventDefault();if(d.open)d.close()});
+}
 function labelOf(f){return f.meta.Mouse_ID||f.name}
 function keyRowShade(f,row){const rs=excludedFile(f)?reasons(f):[];row.classList.toggle("qc-excluded-row",rs.length>0);row.style.removeProperty("--qc-bg");row.style.removeProperty("--qc-border");row.removeAttribute("title");if(!rs.length)return;const ps=rs.map(r=>qcColors[r]||["#cbd5e1","#f8fafc","#64748b"]);row.style.setProperty("--qc-bg",ps.length===1?ps[0][1]:"var(--qc-mixed-bg,#faf9fc)");row.style.setProperty("--qc-border",ps[0][0]);row.title="Excluded: "+rs.join(", ");}
 function duplicateGroups(){

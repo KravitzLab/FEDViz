@@ -1,5 +1,5 @@
 // FEDViz — bootstrap.js
-{const dialog=$('metricDefinitionsDialog');let backdropDown=false;const outside=e=>{const r=dialog.getBoundingClientRect();return e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};dialog.addEventListener('pointerdown',e=>{backdropDown=outside(e)});dialog.addEventListener('click',e=>{if(backdropDown&&outside(e))dialog.close();backdropDown=false});}
+bindDialogBackdrop($('metricDefinitionsDialog'));
 bind('runValidation',showValidation);
 bind('saveSession',saveVizSession);
 bind('loadSession',()=>$('vizInput').click());

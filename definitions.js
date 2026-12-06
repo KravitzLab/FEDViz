@@ -336,15 +336,7 @@ const shortMetricHelp={
  PCA_loadings:'Coefficients describing how each standardized metric relates to the displayed principal components. Larger absolute coefficients indicate stronger association.'
 };
 function openPlotMetricDialog(d){
- if(!d.dataset.dismissBound){
-  d.dataset.dismissBound='1';
-  let outsideDown=false;
-  const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
-  d.addEventListener('pointerdown',e=>{outsideDown=outside(e)});
-  d.addEventListener('click',e=>{if(outsideDown&&outside(e)&&d.open)d.close();outsideDown=false});
-  d.addEventListener('close',()=>{outsideDown=false});
-  d.addEventListener('cancel',e=>{e.preventDefault();if(d.open)d.close()});
- }
+ bindDialogBackdrop(d,{handleCancel:true});
  if(!d.open)d.showModal();
 }
 function showPlotMetricHelp(m,context=''){
