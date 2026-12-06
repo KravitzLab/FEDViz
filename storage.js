@@ -175,44 +175,33 @@ async function saveVizSession(){
   link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  }catch(e){appAlert('Could not save session: '+e.message)}
 }
-function decodeVizSession(d){
+const sessionNumericFields=['t','pr','pl','lc','rc','pc','bpc','fr','rt','pt','mt','activity','inactivity','battery','temperature','humidity','pressure','lux','reboot'];
+function sessionDecodeContext(d){
  if(!d||d.format!==VIZ_FORMAT||d.schema!==VIZ_SCHEMA||!Array.isArray(d.recordings)||!d.recordings.length||!d.state||!Array.isArray(d.state.meta)||!d.preferences)throw Error('Not a supported FEDViz session file.');
- const names=new Set(),meta=new Map(d.state.meta.map(m=>[m.name,m]));
- const numericFields=['t','pr','pl','lc','rc','pc','bpc','fr','rt','pt','mt','activity','inactivity','battery','temperature','humidity','pressure','lux','reboot'];
- const restored=d.recordings.map(r=>{
-  if(!r||typeof r.name!=='string'||names.has(r.name)||!Array.isArray(r.rows)||!r.rows.length||!r.baseMeta||typeof r.baseMeta!=='object')throw Error('Invalid recording in session.');
-  names.add(r.name);
-  const m=meta.get(r.name),rows=r.rows.map(o=>{
-   if(!o||typeof o.e!=='string')throw Error('Invalid event row.');
-   const row={...o};for(const k of numericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
-  });
-  const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m),sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);return f;
- });
- return restored;
+ return {names:new Set(),meta:new Map(d.state.meta.map(m=>[m.name,m]))};
 }
+function decodeSessionRecording(r,{names,meta}){
+ if(!r||typeof r.name!=='string'||names.has(r.name)||!Array.isArray(r.rows)||!r.rows.length||!r.baseMeta||typeof r.baseMeta!=='object')throw Error('Invalid recording in session.');
+ names.add(r.name);
+ const m=meta.get(r.name),rows=r.rows.map(o=>{
+  if(!o||typeof o.e!=='string')throw Error('Invalid event row.');
+  const row={...o};for(const k of sessionNumericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
+ });
+ const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m),sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);return f;
+}
+function decodeVizSession(d){const ctx=sessionDecodeContext(d);return d.recordings.map(r=>decodeSessionRecording(r,ctx))}
 let sessionLoadingActive=false,sessionLoadingRow=null,sessionLoadingInline=null;
 async function sessionLoadingStage(label){sessionLoadingActive=true;let el=$('tabLoading');if(sessionLoadingRow?.isConnected&&sessionLoadingRow.getClientRects().length){if(!sessionLoadingInline){sessionLoadingInline=document.createElement('div');sessionLoadingInline.className='session-inline-loading';sessionLoadingInline.setAttribute('role','status');sessionLoadingInline.setAttribute('aria-live','polite');sessionLoadingInline.innerHTML='<span></span><div class="tab-loading-track"><i></i></div>';sessionLoadingRow.append(sessionLoadingInline)}el.hidden=true;el=sessionLoadingInline}else if(sessionLoadingInline){sessionLoadingInline.remove();sessionLoadingInline=null}el.hidden=false;el.querySelector('span').textContent=label;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))}
 function endSessionLoading(){sessionLoadingActive=false;$('tabLoading').hidden=true;sessionLoadingInline?.remove();sessionLoadingInline=null;sessionLoadingRow=null}
 async function decodeVizSessionWithProgress(d){
- if(!d||d.format!==VIZ_FORMAT||d.schema!==VIZ_SCHEMA||!Array.isArray(d.recordings)||!d.recordings.length||!d.state||!Array.isArray(d.state.meta)||!d.preferences)throw Error('Not a supported FEDViz session file.');
- const names=new Set(),meta=new Map(d.state.meta.map(m=>[m.name,m]));
- const numericFields=['t','pr','pl','lc','rc','pc','bpc','fr','rt','pt','mt','activity','inactivity','battery','temperature','humidity','pressure','lux','reboot'];
- const restored=[];let lastPaint=0;
- for(const r of d.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+d.recordings.length+')…');lastPaint=performance.now()}
-  if(!r||typeof r.name!=='string'||names.has(r.name)||!Array.isArray(r.rows)||!r.rows.length||!r.baseMeta||typeof r.baseMeta!=='object')throw Error('Invalid recording in session.');
-  names.add(r.name);
-  const m=meta.get(r.name),rows=r.rows.map(o=>{
-   if(!o||typeof o.e!=='string')throw Error('Invalid event row.');
-   const row={...o};for(const k of numericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
-  });
-  const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m),sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);restored.push(f);
- }
+ const ctx=sessionDecodeContext(d),restored=[];let lastPaint=0;
+ for(const r of d.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+d.recordings.length+')…');lastPaint=performance.now()}restored.push(decodeSessionRecording(r,ctx))}
  return restored;
 }
 // Application dialogs follow the current theme instead of browser chrome.
-function appDialog(message,{title='FEDViz',kind='confirm',initial='',accept='OK'}={}){
+function appDialog(message,{title='FEDViz',kind='confirm',initial='',accept='OK',className=''}={}){
  return new Promise(resolve=>{
-  const dialog=document.createElement('dialog');dialog.className='session-save-dialog app-dialog';dialog.setAttribute('aria-label',title);
+  const dialog=document.createElement('dialog');dialog.className='session-save-dialog app-dialog '+className;dialog.setAttribute('aria-label',title);
   const heading=document.createElement('h3');heading.textContent=title;
   const text=document.createElement('p');text.textContent=message;
   const form=document.createElement('form');form.method='dialog';
@@ -230,15 +219,8 @@ function appConfirm(message){return appDialog(message)}
 function appPrompt(message,initial){return appDialog(message,{kind:'prompt',initial,title:'Save session',accept:'Save'})}
 function appAlert(message){return appDialog(message,{kind:'alert'})}
 function confirmSessionReplacement(){
- return new Promise(resolve=>{
-  const existing=document.querySelector('.session-replace-dialog');if(existing){resolve(false);return}
-  const dialog=document.createElement('dialog');dialog.className='session-save-dialog session-replace-dialog';dialog.setAttribute('aria-labelledby','sessionReplaceTitle');dialog.setAttribute('aria-describedby','sessionReplaceMessage');
-  const title=document.createElement('h3');title.id='sessionReplaceTitle';title.textContent='Load saved session?';
-  const message=document.createElement('p');message.id='sessionReplaceMessage';message.textContent='Replace current recordings and settings with this saved session?';
-  const actions=document.createElement('div');actions.className='session-replace-actions';
-  for(const [label,value] of [['Cancel','cancel'],['Load session','load']]){const b=document.createElement('button');b.type='button';b.textContent=label;if(value==='load')b.className='session-replace-primary';b.onclick=()=>dialog.close(value);actions.append(b)}
-  dialog.append(title,message,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{const ok=dialog.returnValue==='load';dialog.remove();resolve(ok)},{once:true});dialog.showModal();actions.firstElementChild.focus();
- });
+ if(document.querySelector('.session-replace-dialog'))return Promise.resolve(false);
+ return appDialog('Replace current recordings and settings with this saved session?',{title:'Load saved session?',accept:'Load session',className:'session-replace-dialog'});
 }
 async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=null){
  if(!file||datasetBusy)return;
