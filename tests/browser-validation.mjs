@@ -341,6 +341,10 @@ try{
    assert.equal(await card(page).getByRole('button',{name:'Remove',exact:true}).count(),0);
    assert.match(await card(page).locator('.discovery-p').textContent(),/Adjusted p/);
    assert.match(await page.locator('#discWarning').textContent(),/by chance/);
+   assert.match(await page.locator('#discWarning').textContent(),/Group differences/);
+   await page.locator('#discAdjustment').selectOption('group');await plotR(page,1);await page.waitForFunction(()=>document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot')?.layout?.xaxis?.title?.text.includes('group-centered'));
+   await page.locator('#discAdjustment').selectOption('pooled');await page.waitForFunction(()=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');return el?.layout?.xaxis?.title?.text&&!el.layout.xaxis.title.text.includes('group-centered')});
+   await page.locator('#discInferred').uncheck();await plotR(page,1);await page.locator('#discInferred').check();await plotR(page,1);
    assert.ok(await page.locator('.discovery-card .js-plotly-plot').evaluateAll(plots=>plots.every(p=>p.getBoundingClientRect().right<=p.closest('.discovery-card').getBoundingClientRect().right+1)));
    assert.equal(await page.locator('#analysisFilters #crossAnchorMetric').count(),1);
    await page.locator('#discScope').selectOption('within');await page.waitForFunction(()=>!document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"]')&&!document.getElementById('discExport').disabled);await page.locator('#discScope').selectOption('across');await plotR(page,1);
