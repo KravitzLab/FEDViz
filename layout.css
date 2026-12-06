@@ -581,3 +581,6 @@ dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:
 
 /* Group dropdowns and color rows form a single compact visual section. */
 #plotSidebarOptions>.field:has(#plotQuickGroup),#plotSidebarOptions>.field:has(#plotQuickGroupSecond){margin-bottom:4px}#analysisFilters>.permanent-colors{margin-top:0;padding-top:4px}#clusteringProgress{padding:12px 0;}
+
+/* Vertically align the mouse toggle with the footer credit. */
+.app-credit{display:flex;align-items:center;justify-content:center;gap:8px}.app-credit #mouseModeToggle{display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0 5px;line-height:1;min-height:0}
