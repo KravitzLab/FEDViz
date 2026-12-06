@@ -388,7 +388,7 @@ dialog.session-save-dialog{box-sizing:border-box;width:min(420px,90vw);max-width
 
 #statsBlock .stats-table-heading-row{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin:18px 0 12px}#statsBlock .stats-table-heading{flex:1 1 440px;min-width:0}#statsBlock .stats-table-heading h2{margin:0 0 5px}#statsBlock .stats-table-heading p{margin:0}#statsBlock .stats-download-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-left:auto}#statsBlock .stats-controls-row{margin-top:8px}
 
-#activeSessionName{display:block;box-sizing:border-box;height:12px;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;font-size:11px;line-height:12px;color:#8a65b6;padding:0 9px;margin:0}html[data-theme="dark"] #activeSessionName{color:#c5a3e9}@media(max-width:700px){#activeSessionName{padding-inline:7px}}#activeSessionName[hidden]{display:block!important;visibility:hidden}#activeSessionFilename{display:block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+#activeSessionName{display:block;box-sizing:border-box;height:12px;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;font-size:11px;line-height:12px;color:#8a65b6;padding:0 13px;margin:0}html[data-theme="dark"] #activeSessionName{color:#c5a3e9}@media(max-width:700px){#activeSessionName{padding-inline:11px}}#activeSessionName[hidden]{display:block!important;visibility:hidden}#activeSessionFilename{display:block;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400}
 
 
 /* Data tab: saved-session list and recording preview share the top row. */
