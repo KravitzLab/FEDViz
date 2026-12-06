@@ -8,4 +8,5 @@ function pelletTrace(t){return ['Pellet counter','Recorded Pellet events (cumula
  const color=darkAnnotationColor(a);
  if(color)update['annotations['+i+'].font.color']=dark?color:a.font.color;
 }
+for(const [i,shape] of (el.layout?.shapes||[]).entries())if(shape.name==='fedviz-filter-night')update['shapes['+i+'].fillcolor']=dark?'rgba(5,15,48,0.48)':'rgba(5,15,48,0.10)';
 Plotly.relayout(el,update);const indices=(el.data||[]).map((t,i)=>pelletTrace(t)?i:-1).filter(i=>i>=0);if(indices.length)Plotly.restyle(el,{'line.color':dark?'#a9c8e6':'#253b52'},indices)}}button.addEventListener('click',()=>{dark=!dark;try{localStorage.setItem('fed3-theme',dark?'dark':'light')}catch(e){}apply()});apply()})();
