@@ -304,17 +304,22 @@ function mealAnalysisWithMicrostructure(fs){
 
  // BEAM circadian dashboard. Preserve native fractions internally; display percentages.
  function beamHourly(f,key,rolled){
-  const bins=new Map(),start=profile(f).first,H=3600000;
-  const add=(h,v,w)=>{if(h<0||h>100000||w<=0)return;const a=bins.get(h)||{sum:0,weight:0};a.sum+=100*v*w;a.weight+=w;bins.set(h,a)};
-  for(const {r,lo,hi} of beamSampleSupport(f.rows)){const v=r[key];if(!finite(v)||v<0||v>1)continue;for(let a=lo;a<hi;){const origin=rolled?0:start,h=Math.floor((a-origin)/H),end=Math.min(hi,origin+(h+1)*H);if(end<=a)break;add(rolled?((h-circLightsOff+12)%24+24)%24:h,v,(end-a)/H);a=end}}
+  const bins=new Map(),start=profile(f).first,H=3600000,fraction=['activity','inactivity'].includes(key),scale=fraction?100:1;
+  const add=(h,v,w)=>{if(h<0||h>100000||w<=0)return;const a=bins.get(h)||{sum:0,weight:0};a.sum+=scale*v*w;a.weight+=w;bins.set(h,a)};
+  for(const {r,lo,hi} of beamSampleSupport(f.rows)){const v=r[key];if(!finite(v)||(fraction&&(v<0||v>1)))continue;for(let a=lo;a<hi;){const origin=rolled?0:start,h=Math.floor((a-origin)/H),end=Math.min(hi,origin+(h+1)*H);if(end<=a)break;add(rolled?((h-circLightsOff+12)%24+24)%24:h,v,(end-a)/H);a=end}}
   return new Map([...bins].filter(([,a])=>a.weight>=.5).map(([h,a])=>[h,a.sum/a.weight]));
  }
  function beamPhaseMean(m,lo,hi){const a=[...m].filter(([h,v])=>h>=lo&&h<hi&&finite(v)).map(([,v])=>v);return a.length>=9?mean(a):NaN}
   function beamDashboard(fs){
   const environment=new Set(['BEAM_temperature_C','BEAM_humidity_pct','BEAM_pressure_hPa','BEAM_lux','BEAM_battery_V']);
+  const timeMetrics=[['activity','Activity','%','BEAM_activity_mean'],['inactivity','Inactivity','%','BEAM_inactivity_mean'],['temperature','Temperature','°C','BEAM_temperature_C'],['humidity','Humidity','%','BEAM_humidity_pct'],['pressure','Pressure','hPa','BEAM_pressure_hPa'],['lux','Light','lux','BEAM_lux'],['battery','Battery','V','BEAM_battery_V']].filter(([key])=>fs.some(f=>f.rows.some(r=>finite(r[key]))));
+  const prefixFor=key=>'beam'+key[0].toUpperCase()+key.slice(1);
+  const visibleMetrics=timeMetrics.filter(([key,,,metric])=>picked.includes(metric));
+  const computedMetrics=timeMetrics.filter(([key,,,metric])=>picked.includes(metric)||key==='activity'||key==='inactivity');
+
   const metricRow=(title,items)=>items.length?'<h2>'+title+'</h2><div class="dashboard-grid beam-metric-row">'+items.map(m=>'<div class="mini-card">'+plotDiv('beamMetric'+picked.indexOf(m))+'</div>').join('')+'</div>':'';
-  const metricRows=metricRow('BEAM metrics',picked.filter(m=>!environment.has(m)))+metricRow('Environment',picked.filter(m=>environment.has(m)));
-  $('body').innerHTML='<div class="circadian-row"><div class="circ-slider"><label for="beamLights">Lights off (ZT12): <output id="beamLightsValue">'+String(circLightsOff).padStart(2,'0')+':00</output></label><input id="beamLights" type="range" min="6" max="30" step="1" value="'+(circLightsOff<6?circLightsOff+24:circLightsOff)+'"><div class="circ-ticks"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span><span>02:00</span><span>06:00</span></div></div></div>'+'<div class="circadian-row">'+plotDiv('beamActivityZT')+plotDiv('beamActivityPhase')+'</div><div class="circadian-row">'+plotDiv('beamInactivityZT')+plotDiv('beamInactivityPhase')+'</div><details><summary>Additional analyses</summary><h2>Multi-day activity</h2>'+dynamicsGrid(['beamActivityElapsed','beamInactivityElapsed'])+'<p id="beamNightNote" class="stats-compact-note"></p>'+'<h2>Actigram</h2><label>Recording <select id="beamActRecording"></select></label>'+plotDiv('beamActigram')+'<h2>24-hour cosinor rhythm</h2><div class="actions"><label><input type="checkbox" id="beamWT" '+(beamWTMode?'checked':'')+'> WT-referenced normalization</label><button id="beamRhythmCSV">Download rhythm metrics CSV</button></div><p id="beamWTNotice" class="stats-compact-note"></p>'+dynamicsGrid(['beamCosmesor','beamCosrange','beamCospeak_ZT','beamCosR2','beamRhythmlight','beamRhythmdark'])+'<label>Recording <select id="beamCosRecording"></select></label>'+plotDiv('beamCosFit')+'</details>'+metricRows+'<details><summary>Methods</summary><p>Native activity and inactivity fractions are multiplied by 100 for these time-series and phase plots. Each mouse contributes a time-weighted hourly mean (sample support capped at the nominal interval; at least 30 observed minutes per bin) after concatenation of eligible source files; group curves show means and 95% t confidence intervals across mice. Missing hours are not zeros. ZT0 is lights on and ZT12 is lights off. Elapsed time is relative to each retained recording start. Phase means require at least 9 of 12 eligible clock-hour bins and weight those bins equally. Summary metric bars retain source units. Cosinor fits a fixed 24-hour sinusoid to observed hourly means (at least 18 of 24 eligible hourly bins with nonconstant activity); peak-to-trough is twice the fitted amplitude. Optional WT normalization uses pooled valid WT samples within Gene, falling back to raw activity for all recordings if a reference is missing. Acrophase is circular and displayed descriptively without a linear group test.</p></details>';
+  const metricRows=metricRow('BEAM metrics',picked.filter(m=>!environment.has(m)&&!timeMetrics.some(t=>t[3]===m)))+metricRow('Environment',picked.filter(m=>environment.has(m)&&!timeMetrics.some(t=>t[3]===m)));
+  $('body').innerHTML='<div class="circadian-row"><div class="circ-slider"><label for="beamLights">Lights off (ZT12): <output id="beamLightsValue">'+String(circLightsOff).padStart(2,'0')+':00</output></label><input id="beamLights" type="range" min="6" max="30" step="1" value="'+(circLightsOff<6?circLightsOff+24:circLightsOff)+'"><div class="circ-ticks"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span><span>02:00</span><span>06:00</span></div></div></div>'+visibleMetrics.map(([key])=>'<div class="circadian-row">'+plotDiv(prefixFor(key)+'ZT')+plotDiv(prefixFor(key)+'Phase')+'</div>').join('')+'<details><summary>Additional analyses</summary><h2>Multi-day activity</h2>'+dynamicsGrid(['beamActivityElapsed','beamInactivityElapsed'])+'<p id="beamNightNote" class="stats-compact-note"></p>'+'<h2>Actigram</h2><label>Recording <select id="beamActRecording"></select></label>'+plotDiv('beamActigram')+'<h2>24-hour cosinor rhythm</h2><div class="actions"><label><input type="checkbox" id="beamWT" '+(beamWTMode?'checked':'')+'> WT-referenced normalization</label><button id="beamRhythmCSV">Download rhythm metrics CSV</button></div><p id="beamWTNotice" class="stats-compact-note"></p>'+dynamicsGrid(['beamCosmesor','beamCosrange','beamCospeak_ZT','beamCosR2','beamRhythmlight','beamRhythmdark'])+'<label>Recording <select id="beamCosRecording"></select></label>'+plotDiv('beamCosFit')+'</details>'+metricRows+'<details><summary>Methods</summary><p>Native activity and inactivity fractions are multiplied by 100 for these time-series and phase plots. Environmental and battery measurements retain their native units. Each mouse contributes a time-weighted hourly mean (sample support capped at the nominal interval; at least 30 observed minutes per bin) after concatenation of eligible source files; group curves show means and 95% t confidence intervals across mice. Missing hours are not zeros. ZT0 is lights on and ZT12 is lights off. Elapsed time is relative to each retained recording start. Phase means require at least 9 of 12 eligible clock-hour bins and weight those bins equally. Summary metric bars retain source units. Cosinor fits a fixed 24-hour sinusoid to observed hourly means (at least 18 of 24 eligible hourly bins with nonconstant activity); peak-to-trough is twice the fitted amplitude. Optional WT normalization uses pooled valid WT samples within Gene, falling back to raw activity for all recordings if a reference is missing. Acrophase is circular and displayed descriptively without a linear group test.</p></details>';
   const slider=$('beamLights');let pending=0;
   slider.oninput=()=>{circLightsOff=+slider.value%24;$('beamLightsValue').textContent=String(circLightsOff).padStart(2,'0')+':00';if(!pending)pending=requestAnimationFrame(()=>{pending=0;if(slider.isConnected)drawBeamCircadian()})};
   slider.onchange=()=>savePreferences();
@@ -322,29 +327,29 @@ function mealAnalysisWithMicrostructure(fs){
   function drawBeamCircadian(){
   const records=fs.map(f=>({f,v:{},hours:{}})),exportRows=[];
   const shade=[{type:'rect',xref:'x',yref:'paper',x0:12,x1:24,y0:0,y1:1,fillcolor:'#888',opacity:.15,line:{width:0},layer:'below'}];
-  for(const [key,title] of [['activity','Activity'],['inactivity','Inactivity']]){
+  for(const [key,title,unit] of computedMetrics){
    for(const r of records){
     const z=beamHourly(r.f,key,true),elapsed=beamHourly(r.f,key,false);r.hours[key]={z,elapsed};
-    for(const [h,v] of elapsed)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'Elapsed hour',Hour:h,Percent:v});
-    for(const [h,v] of z)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'ZT hour',Hour:h,Percent:v});
+    for(const [h,v] of elapsed)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'Elapsed hour',Hour:h,Value:v,Unit:unit});
+    for(const [h,v] of z)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'ZT hour',Hour:h,Value:v,Unit:unit});
     for(const [phase,lo,hi] of [['Light',0,12],['Dark',12,24]])r.v['BEAM_'+key+'_'+phase]=beamPhaseMean(z,lo,hi);
    }
-   const prefix='beam'+title,zt=Array.from({length:25},(_,i)=>i+6),max=Math.max(0,...records.flatMap(r=>[...r.hours[key].elapsed.keys()])),elapsed=Array.from({length:Math.min(max+1,10001)},(_,i)=>i);
+   const prefix=prefixFor(key),label=title+' ('+unit+')',zt=Array.from({length:25},(_,i)=>i+6),max=Math.max(0,...records.flatMap(r=>[...r.hours[key].elapsed.keys()])),elapsed=Array.from({length:Math.min(max+1,10001)},(_,i)=>i);
    const clockProfiles=records.map(r=>({f:r.f,clock:Array.from({length:24},(_,h)=>{const value=r.hours[key].z.get((h-circLightsOff+36)%24);return {sums:{[key]:finite(value)?value:0},weights:{[key]:finite(value)?1:0}}})}));
    const nightShapes=[circLightsOff-24,circLightsOff,circLightsOff+24].map(h=>[Math.max(6,h),Math.min(30,h+12)]).filter(([a,b])=>b>a).map(([x0,x1])=>({...shade[0],x0,x1}));
-   dynamicsCurve(prefix+'ZT',records,zt,(r,h)=>r.hours[key].z.get((h-circLightsOff+36)%24),'Clock time (hours)',title+' (%)',{shadedCI:true,height:370,shapes:nightShapes,xaxis:{title:'Clock time (hours)',range:[6,30],tickmode:'array',tickvals:[6,10,14,18,22,26,30],ticktext:['06:00','10:00','14:00','18:00','22:00','02:00','06:00']},yaxis:{title:title+' (%)',rangemode:'tozero'}});
-   circPhasePlot(prefix+'Phase',clockProfiles,key,title+' (%)');
-   dynamicsCurve(prefix+'Elapsed',records,elapsed,(r,h)=>r.hours[key].elapsed.get(h),'Elapsed hours',title+' (%)',{shadedCI:true,shapes:beamSharedNightShapes(records,elapsed.length),xaxis:{title:'Elapsed hours',range:[0,Math.max(1,elapsed.length)],dtick:24},yaxis:{title:title+' (%)',rangemode:'tozero'}});
+   if($(prefix+'ZT'))dynamicsCurve(prefix+'ZT',records,zt,(r,h)=>r.hours[key].z.get((h-circLightsOff+36)%24),'Clock time (hours)',label,{shadedCI:true,height:370,shapes:nightShapes,xaxis:{title:'Clock time (hours)',range:[6,30],tickmode:'array',tickvals:[6,10,14,18,22,26,30],ticktext:['06:00','10:00','14:00','18:00','22:00','02:00','06:00'],showgrid:false,zeroline:false,showline:true},yaxis:{title:label,showgrid:false,zeroline:false,showline:true,...(['activity','inactivity','humidity','lux'].includes(key)?{rangemode:'tozero'}:{})}});
+   if($(prefix+'Phase'))circPhasePlot(prefix+'Phase',clockProfiles,key,label);
+   if($(prefix+'Elapsed'))dynamicsCurve(prefix+'Elapsed',records,elapsed,(r,h)=>r.hours[key].elapsed.get(h),'Elapsed hours',label,{shadedCI:true,shapes:beamSharedNightShapes(records,elapsed.length),xaxis:{title:'Elapsed hours',range:[0,Math.max(1,elapsed.length)],dtick:24,showgrid:false,zeroline:false},yaxis:{title:label,rangemode:'tozero',showgrid:false,zeroline:false}});
 
   }
   const starts=records.map(r=>profile(r.f).first).filter(finite);$('beamNightNote').textContent=starts.length&&starts.some(t=>Math.abs(((t-starts[0])%86400000+86400000)%86400000)>60000&&Math.abs(((t-starts[0])%86400000+86400000)%86400000-86400000)>60000)?'Multi-day shading marks hours when all recordings are in darkness.':'';
-  beamRhythm(records);
+  if(computedMetrics.some(([key])=>key==='activity'))beamRhythm(records);
   $('circCSV').onclick=()=>save('FEDViz_BEAM_hourly',exportRows);
   }
   drawBeamCircadian();
   $('body').querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)requestAnimationFrame(()=>d.querySelectorAll('.js-plotly-plot').forEach(p=>Plotly.Plots.resize(p)))}));
   $('beamWT').onchange=e=>{beamWTMode=e.target.checked;drawBeamCircadian()};
-  picked.forEach((m,i)=>plotMetric('beamMetric'+i,m,fs));
+  picked.forEach((m,i)=>{if($('beamMetric'+i))plotMetric('beamMetric'+i,m,fs)});
  }
 
 let beamWTMode=false;
