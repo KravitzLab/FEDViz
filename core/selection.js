@@ -319,19 +319,11 @@ function slicer(){
 
 <div class="selection-filter-main">
 <div class="selection-retained-overview"><div class="selection-preview selection-result selection-main-summary" role="status"><div><div class="selection-summary-heading"><strong id="sliceCounts"></strong><button type="button" id="selectionReset">Reset all filters</button></div><span id="sliceAverage"></span></div><progress id="sliceRetention" max="1" value="0" aria-label="Fraction of recordings retained"></progress></div><div class="selection-duration-preview"><div id="selectionDurationHistogram" title="Selected recording windows before partial-block omission"></div></div></div>
-<fieldset class="selection-card selection-limit-stage">
-    <legend>Filter data</legend>
-    <div class="selection-window-grid"><div class="selection-window-controls"><div class="selection-window"><div class="edge-options" style="max-width:360px">${options}</div>
-     <div id="windowUnits" class="edge-options" style="max-width:240px" ${hoursOnly?'hidden':''}><label><input type="radio" name="windowUnit" value="time" ${windowUnit==='time'?'checked':''}> Hours</label><label><input type="radio" name="windowUnit" value="trial" ${windowUnit==='trial'?'checked':''}> Trials</label></div>
 
-     <p id="legacyWindowNote" class="selection-notes" hidden>Saved combined hours and trials filter is active. Select a window or unit to replace it with a single limit.</p>
-    </div>
-    </div><div class="selection-cutoff-sliders"><div id="hoursRange" class="hours-range"><div class="hours-range-label"><span>Min hours <output id="timeMinValue"></output></span><span>Max hours <output id="timeNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="timeMin" min="0" max="${hourMax}" step="4" value="${slice.timeMin??0}" aria-label="Minimum hours"><input type="range" id="timeN" min="0" max="${hourMax}" step="4" value="${slice.timeN??36}" aria-label="Maximum hours"></div></div><div id="trialsRange" class="hours-range"><div class="hours-range-label"><span>Min trials <output id="trialMinValue"></output></span><span>Max trials <output id="trialNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="trialMin" min="0" max="${trialMax}" step="10" value="${slice.trialMin??0}" aria-label="Minimum trials"><input type="range" id="trialN" min="0" max="${trialMax}" step="10" value="${slice.trialN??300}" aria-label="Maximum trials"></div></div></div><p id="shortCount" class="selection-notes" role="status"></p></div>
-   </fieldset>
    <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small></section>
    </div>
   </div>`;
- $('selectionSidebar').innerHTML=`   <aside class="selection-filter-sidebar">
+ $('selectionSidebar').innerHTML=`   <aside class="selection-filter-sidebar selection-modern">
 
    <fieldset class="selection-card">
     
@@ -346,6 +338,15 @@ function slicer(){
      </div>
     </div>
     ${shortAlignment.many?`<p class="circadian-duration-warning" role="status" style="margin:8px 0 0">${esc(alignmentWarning)}</p>`:''}
+   </fieldset>
+<fieldset class="selection-card selection-limit-stage">
+    <legend>Filter data</legend>
+    <div class="selection-window-grid"><div class="selection-window-controls"><div class="selection-window"><div class="edge-options" style="max-width:360px">${options}</div>
+     <div id="windowUnits" class="edge-options" style="max-width:240px" ${hoursOnly?'hidden':''}><label><input type="radio" name="windowUnit" value="time" ${windowUnit==='time'?'checked':''}> Hours</label><label><input type="radio" name="windowUnit" value="trial" ${windowUnit==='trial'?'checked':''}> Trials</label></div>
+
+     <p id="legacyWindowNote" class="selection-notes" hidden>Saved combined hours and trials filter is active. Select a window or unit to replace it with a single limit.</p>
+    </div>
+    </div><div class="selection-cutoff-sliders"><div id="hoursRange" class="hours-range"><div class="hours-range-label"><span>Min hours <output id="timeMinValue"></output></span><span>Max hours <output id="timeNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="timeMin" min="0" max="${hourMax}" step="4" value="${slice.timeMin??0}" aria-label="Minimum hours"><input type="range" id="timeN" min="0" max="${hourMax}" step="4" value="${slice.timeN??36}" aria-label="Maximum hours"></div></div><div id="trialsRange" class="hours-range"><div class="hours-range-label"><span>Min trials <output id="trialMinValue"></output></span><span>Max trials <output id="trialNValue"></output></span></div><div class="hours-range-track"><div class="hours-range-fill"></div><input type="range" id="trialMin" min="0" max="${trialMax}" step="10" value="${slice.trialMin??0}" aria-label="Minimum trials"><input type="range" id="trialN" min="0" max="${trialMax}" step="10" value="${slice.trialN??300}" aria-label="Maximum trials"></div></div></div><p id="shortCount" class="selection-notes" role="status"></p></div>
    </fieldset>
    ${selectedFiles().some(f=>isBandit(f)||isPR1(f))?`<fieldset class="selection-card selection-block-options"><legend>Handling partial blocks <span class="meal-warning-help" role="button" aria-haspopup="dialog" style="font-size:11px;cursor:help;color:var(--mute)" tabindex="0" title="Bandit: a complete block starts at a reward-side switch (or a known block start) and ends at the next block boundary. PR1: a complete run starts at zero and ends at a counter reset. These options omit partial blocks or runs only for analysis, after recording eligibility is checked. Recordings with no usable data remaining cannot be analyzed. Leave both unchecked to retain incomplete blocks." aria-label="Bandit: a complete block starts at a reward-side switch (or a known block start) and ends at the next block boundary. PR1: a complete run starts at zero and ends at a counter reset. These options omit partial blocks or runs only for analysis, after recording eligibility is checked. Leave both unchecked to retain incomplete blocks.">?</span></legend><div class="selection-block-checks"><label class="selection-option"><input type="checkbox" id="omitInitialBlock" ${slice.omitInitialBlock?'checked':''}> Omit incomplete block at start</label><label class="selection-option"><input type="checkbox" id="omitFinalBlock" ${slice.omitFinalBlock?'checked':''}> Omit incomplete block at end</label></div><p class="selection-notes" id="blockTrimNote"></p></fieldset>`:''}
 </aside>`;
