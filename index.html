@@ -236,10 +236,10 @@ header .session-actions button{font-size:11px;padding:5px 9px;white-space:nowrap
 <script src="core/plotting.js?v=1.46.7"></script>
 <script src="core/demo.js?v=1.42.3"></script>
 <script src="analysis/statistics-model.js?v=1.41.10"></script>
-<script src="core/ui.js?v=1.46.23"></script>
+<script src="core/ui.js?v=1.46.53"></script>
 <script src="core/sidebar.js?v=1.46.16"></script>
 <script src="analysis/statistics.js?v=1.41.10"></script>
-<script src="definitions.js?v=1.46.23"></script>
+<script src="definitions.js?v=1.46.53"></script>
 <script src="analysis/group-plots.js?v=1.42.14"></script>
 <script src="analysis/reversals.js?v=1.41.10"></script>
 <script src="analysis/statistics-table.js?v=1.46.47"></script>
@@ -259,5 +259,5 @@ header .session-actions button{font-size:11px;padding:5px 9px;white-space:nowrap
 <script src="core/events.js?v=1.46.28"></script>
 <script src="core/protocols.js?v=1.46.23"></script>
 <script src="storage.js?v=1.46.52"></script>
-<script src="validation.js?v=1.46.39"></script>
-<script src="bootstrap.js?v=1.41.10"></script><script src="mouse-mode.js?v=1.46.2"></script><script src="analytics.js?v=1.41.29"></script><dialog id="inlineHelpDialog" aria-labelledby="inlineHelpTitle" style="width:min(440px,88vw);max-height:80vh;overflow:auto"><h3 id="inlineHelpTitle">Help</h3><p id="inlineHelpBody" style="line-height:1.5"></p><form method="dialog"><button type="submit">Close</button></form></dialog><dialog id="recordingInspector" style="width:min(760px,92vw);max-height:85vh;overflow:auto" aria-labelledby="recordingInspectorTitle"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 id="recordingInspectorTitle"></h3></div><div id="recordingInspectorPlot"></div></dialog><script>{const d=document.getElementById("recordingInspector");let outsideDown=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};d.addEventListener("pointerdown",e=>{outsideDown=outside(e)});d.addEventListener("click",e=>{if(outsideDown&&outside(e))d.close();outsideDown=false});}</script></body></html>
+<script src="validation.js?v=1.46.53"></script>
+<script src="bootstrap.js?v=1.46.53"></script><script src="mouse-mode.js?v=1.46.2"></script><script src="analytics.js?v=1.41.29"></script><dialog id="inlineHelpDialog" aria-labelledby="inlineHelpTitle" style="width:min(440px,88vw);max-height:80vh;overflow:auto"><h3 id="inlineHelpTitle">Help</h3><p id="inlineHelpBody" style="line-height:1.5"></p><form method="dialog"><button type="submit">Close</button></form></dialog><dialog id="recordingInspector" style="width:min(760px,92vw);max-height:85vh;overflow:auto" aria-labelledby="recordingInspectorTitle"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 id="recordingInspectorTitle"></h3></div><div id="recordingInspectorPlot"></div></dialog><script>bindDialogBackdrop(document.getElementById("recordingInspector"));</script></body></html>
