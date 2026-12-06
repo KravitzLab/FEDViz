@@ -264,8 +264,8 @@ function selectionRawPreview(fs,eligible){
    prev=r;prevValue=value;prevKept=kept;
   }
   const line={width:1.2,...(beam?{}:{shape:'hv'})},name=esc(f.name);
-  traces.push({type:'scatter',mode:'lines',name,x,y,line:{...line,color:'#9ca3af'},opacity:.32,hoverinfo:'skip',connectgaps:false});
-  traces.push({type:'scatter',mode:'lines',name,x:rx,y:ry,line:{...line,color:palette[fileIndex%palette.length]},opacity:.85,connectgaps:false,hovertemplate:'%{fullData.name}<br>Hours: %{x:.2f}<br>'+ (beam?'Smoothed activity: %{y:.2f}%':'Pellets: %{y}')+'<extra></extra>'});
+  if(!beam||y.some(v=>v!=null))traces.push({type:'scatter',mode:'lines',name,x,y,line:{...line,color:'#9ca3af'},opacity:.32,hoverinfo:'skip',connectgaps:false});
+  if(!beam||ry.some(v=>v!=null))traces.push({type:'scatter',mode:'lines',name,x:rx,y:ry,line:{...line,color:palette[fileIndex%palette.length]},opacity:.85,connectgaps:false,hovertemplate:'%{fullData.name}<br>Hours: %{x:.2f}<br>'+ (beam?'Smoothed activity: %{y:.2f}%':'Pellets: %{y}')+'<extra></extra>'});
  }
  if(!traces.length){if(el._fullLayout)Plotly.purge(el);el.textContent='No readable recording timestamps.';return}
  // Shade only common time-window exclusions; trial and block cutoffs vary by recording.
@@ -280,11 +280,8 @@ function selectionRawPreview(fs,eligible){
  }
  const layout={shapes,height:320,margin:{l:64,r:18,t:14,b:48},showlegend:false,hovermode:'closest',xaxis:{title:clockAxis?'Recording day (aligned)':endAligned?'Hours relative to recording end':'Hours relative to recording start',...(clockAxis?{tickmode:'array',tickvals:clockTicks,ticktext:clockText}:{}),range:[Math.min(0,xmin)-.2,Math.max(0,xmax)+.2],showgrid:false,zeroline:true},yaxis:{title:beam?'Activity (%) · 3 h smoothed':'Cumulative pellet count',rangemode:'tozero',showgrid:false},font:{size:11}};
  const config={responsive:true,displayModeBar:false,displaylogo:false};
- const direction=(syncActive()?'clock-':'raw-')+(endAligned?'end':'start'),animate=el._fullLayout&&el.dataset.direction!==direction&&el.data?.length===traces.length&&traces.length<=80;
- el.dataset.direction=direction;
- if(animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-  Plotly.animate(el,{data:traces,layout},{transition:{duration:350,easing:'cubic-in-out'},frame:{duration:350,redraw:true},mode:'immediate'}).catch(()=>Plotly.react(el,traces,layout,config));
- }else Plotly.react(el,traces,layout,config);
+ // Replace the preview directly; interpolating null-separated traces can create misleading lines.
+ Plotly.react(el,traces,layout,config);
 }
 
 // Choose readable ticks without widening the histogram's existing padded range.
