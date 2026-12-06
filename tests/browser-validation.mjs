@@ -313,7 +313,7 @@ try{
   const {page,context,errors}=await fresh();
   try{
    const result=await page.evaluate(()=>{
-    const expected={task:'FR1',metric:'FR1 · Total_pellets',scope:'within',adjustment:'group',field:'Genotype',allowInferred:false};
+    const expected={task:'FR1',metric:'FR1 · Total_pellets',scope:'within',field:'Genotype',allowInferred:false};
     restoreDiscoveryPreferences(expected);
     const session=sessionSnapshot(),recovery=metadataSnapshot('test');
     resetCrossTaskDatasetState();restorePreferences(session.preferences);
@@ -370,8 +370,9 @@ try{
    assert.match(await card(page).locator('.discovery-p').textContent(),/Adjusted p/);
    assert.match(await page.locator('#discWarning').textContent(),/by chance/);
    assert.match(await page.locator('#discTechnical').textContent(),/Group differences/);
-   await page.locator('#discAdjustment').selectOption('group');await plotR(page,1);await page.waitForFunction(()=>document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot')?.layout?.xaxis?.title?.text.includes('group-centered'));
-   await page.locator('#discAdjustment').selectOption('pooled');await page.waitForFunction(()=>{const el=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');return el?.layout?.xaxis?.title?.text&&!el.layout.xaxis.title.text.includes('group-centered')});
+   await page.locator('#discGroupField').selectOption('');await plotR(page,1);
+   await page.locator('#discGroupField').selectOption('Group');await plotR(page,1);
+   assert.equal(await page.locator('#discAdjustment').count(),0);
    await page.locator('#discInferred').uncheck();await plotR(page,1);await page.locator('#discInferred').check();await plotR(page,1);
    assert.ok(await page.locator('.discovery-card .js-plotly-plot').evaluateAll(plots=>plots.every(p=>p.getBoundingClientRect().right<=p.closest('.discovery-card').getBoundingClientRect().right+1)));
    assert.equal(await page.locator('#analysisFilters #crossAnchorMetric').count(),1);
