@@ -1,12 +1,25 @@
 // FEDViz — analysis/correlations.js
+// Shared centering and regression primitives for pooled and stratified correlations.
+function correlationCentered(values,blocks=[values.map((_,i)=>i)]){
+ const out=values.slice();
+ for(const ix of blocks){const m=mean(ix.map(i=>values[i]));for(const i of ix)out[i]=values[i]-m}
+ return out;
+}
+function correlationMoments(x,y){
+ let xx=0,yy=0,xy=0;
+ for(let i=0;i<x.length;i++){xx+=x[i]*x[i];yy+=y[i]*y[i];xy+=x[i]*y[i]}
+ return {xx,yy,xy,r:xx>0&&yy>0?Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy))):NaN};
+}
+function correlationLine(x,y){
+ const mx=mean(x),my=mean(y),{xx,yy,xy,r}=correlationMoments(correlationCentered(x),correlationCentered(y));
+ if(!(xx>0&&yy>0))return null;
+ const slope=xy/xx;return {r,slope,intercept:my-slope*mx};
+}
 function correlationFit(x,y){
  const n=x.length;if(n<3)return null;
- const mx=mean(x),my=mean(y);let xx=0,yy=0,xy=0;
- for(let i=0;i<n;i++){const a=x[i]-mx,b=y[i]-my;xx+=a*a;yy+=b*b;xy+=a*b}
- if(!(xx>0&&yy>0))return null;
- const r=Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy))),r2=r*r,slope=xy/xx;
- const p=r2>=1?0:jStat.beta.cdf(1-r2,(n-2)/2,.5);
- return {r2,p,slope,intercept:my-slope*mx};
+ const fit=correlationLine(x,y);if(!fit)return null;
+ const {r,slope,intercept}=fit,r2=r*r,p=r2>=1?0:jStat.beta.cdf(1-r2,(n-2)/2,.5);
+ return {r2,p,slope,intercept};
 }
 let correlationMode='pooled',correlationSelectedPair=null;
 function correlationMatrix(fs,preserveSelection=false){
