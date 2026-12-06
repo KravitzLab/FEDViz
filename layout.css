@@ -72,14 +72,16 @@ body>.app-navigation{flex:0 0 auto;width:100%;padding-top:5px;padding-bottom:0;m
 
 .qc-all-passed{color:#2563b9}html[data-theme="dark"] .qc-all-passed{color:#79b4ff}
 
-#quickGroupBuilder{margin:10px 0 14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}
+#quickGroupBuilder{margin:10px 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(128,150,174,.035);font-size:12px}
 #quickGroupBuilder[hidden]{display:none}
-.quick-group-heading,.quick-group-fields{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
-.quick-group-fields{margin-top:8px}
-.quick-group-fields input[type=text]{width:170px;max-width:100%;min-height:30px}
-.quick-group-fields label{display:flex;align-items:center;gap:5px;white-space:nowrap;margin:0}
-#groupCounts,#groupSelectionCount{color:var(--mute);font-size:11px}
-#quickGroupBuilder button{font-size:11px;padding:6px 9px}
+.quick-group-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.quick-group-heading>strong{font-size:13px}.quick-group-heading #groupByFolder{margin-left:auto}
+.quick-group-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px;margin-top:10px;max-width:850px}
+.quick-group-step{display:flex;flex-direction:column;gap:5px;min-width:0}.quick-group-step+.quick-group-step{border-left:1px solid var(--line);padding-left:12px}
+.quick-group-fields input[type=text]{width:100%;min-width:0;min-height:30px}.quick-group-step-title{font-size:11px;font-weight:600;color:var(--mute);margin:0}.quick-group-select{display:flex;align-items:center;gap:5px;margin:0;font-size:11px}.quick-group-select input{width:auto;min-height:0;margin:0}
+.quick-group-assign,.quick-group-selection{display:flex;align-items:center;gap:8px;min-width:0}.quick-group-assign input{flex:1}.quick-group-assign button{flex:none;white-space:nowrap}
+#groupCounts,#groupSelectionCount{color:var(--mute);font-size:11px}#groupCounts{overflow-wrap:anywhere}
+#quickGroupBuilder button{font-size:11px;padding:6px 9px}#quickGroupBuilder #assignGroup:not(:disabled){background:#b7d9f7;color:#173552;border-color:#91bde5}#quickGroupBuilder #clearGroupSelection{background:transparent!important;border:0;box-shadow:none;color:var(--mute);padding:0;text-decoration:underline;min-height:0}
+@media(max-width:650px){.quick-group-fields{grid-template-columns:1fr}.quick-group-step+.quick-group-step{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:8px}}
 #keyTable .group-select-cell{width:38px;text-align:center}
 #keyTable input[data-group-select]{width:13px!important;height:13px!important;min-height:0!important;padding:0!important;margin:0!important;vertical-align:middle}
 #keyTable tr[hidden]{display:none!important}
