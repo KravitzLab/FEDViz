@@ -209,9 +209,21 @@ async function decodeVizSessionWithProgress(d){
  }
  return restored;
 }
+function confirmSessionReplacement(){
+ return new Promise(resolve=>{
+  const existing=document.querySelector('.session-replace-dialog');if(existing){resolve(false);return}
+  const dialog=document.createElement('dialog');dialog.className='session-save-dialog session-replace-dialog';dialog.setAttribute('aria-labelledby','sessionReplaceTitle');dialog.setAttribute('aria-describedby','sessionReplaceMessage');
+  const title=document.createElement('h3');title.id='sessionReplaceTitle';title.textContent='Load saved session?';
+  const message=document.createElement('p');message.id='sessionReplaceMessage';message.textContent='Replace current recordings and settings with this saved session?';
+  const actions=document.createElement('div');actions.className='session-replace-actions';
+  for(const [label,value] of [['Cancel','cancel'],['Load session','load']]){const b=document.createElement('button');b.type='button';b.textContent=label;if(value==='load')b.className='session-replace-primary';b.onclick=()=>dialog.close(value);actions.append(b)}
+  dialog.append(title,message,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{const ok=dialog.returnValue==='load';dialog.remove();resolve(ok)},{once:true});dialog.showModal();actions.firstElementChild.focus();
+ });
+}
 async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=null){
  if(!file||datasetBusy)return;
- if(files.length&&!confirm('Replace current recordings and settings with this saved session?'))return;
+ if(files.length&&!(await confirmSessionReplacement()))return;
+ if(datasetBusy)return;
  sessionLoadingRow=row;datasetBusy=true;updateDatasetButtons();
  try{
   await sessionLoadingStage('Reading session…');
