@@ -584,3 +584,6 @@ dialog:not(#fedVisitorsDialog){border:1px solid #a28ad3!important;border-radius:
 
 /* Vertically align the mouse toggle with the footer credit. */
 .app-credit{display:flex;align-items:center;justify-content:center;gap:8px}.app-credit #mouseModeToggle{display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0 5px;line-height:1;min-height:0}
+
+/* Keep autosave visible but secondary to the Save action. */
+label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px}#projectAutosave{accent-color:#84909f!important;opacity:.8}
