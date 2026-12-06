@@ -156,20 +156,11 @@ function uploadPelletPreview(){
   const i=all.indexOf(f),focused=f===uploadPreviewFocus,muted=!!uploadPreviewFocus&&!focused,traceColor=muted?'#8b929c':focused?getComputedStyle($('uploadPreviewWarnings')).getPropertyValue('--duplicate-trace-'+(duplicateGroups().map(g=>g.filter(o=>all.includes(o))).find(g=>g.includes(f)).indexOf(f)%2?'purple':'red')).trim():palette[i%palette.length],traceOpacity=muted?.23:focused?1:.75;
   if(beam){
    // Time-weighted hourly activity, with no interpolation across missing bins.
-   const H=3600000,rows=f.rows.filter(r=>finite(r.t)),start=rows.reduce((m,r)=>Math.min(m,r.t),Infinity),origin=elapsed?start:0,bins=new Map(),x=[],y=[];
-   for(const {r,lo,hi} of beamSampleSupport(rows)){
-    if(!finite(r.activity)||r.activity<0||r.activity>1)continue;
-    for(let t=lo;t<hi;){
-     const h=Math.floor((t-origin)/H),end=Math.min(hi,origin+(h+1)*H),w=end-t;
-     if(w<=0)break;
-     const bin=bins.get(h)||{sum:0,weight:0};bin.sum+=100*r.activity*w;bin.weight+=w;bins.set(h,bin);t=end;
-    }
-   }
-   let previous=null;
-   for(const [h,bin] of [...bins].sort((a,b)=>a[0]-b[0])){
-    if(bin.weight<H/2)continue;
+   const H=3600000,rows=f.rows.filter(r=>finite(r.t)),start=rows.reduce((m,r)=>Math.min(m,r.t),Infinity),origin=elapsed?start:0,x=[],y=[];
+   const bins=beamHourlyBins(rows,'activity',{origin});let previous=null;
+   for(const [h,value] of [...bins].sort((a,b)=>a[0]-b[0])){
     if(previous!==null&&h>previous+1){x.push(null);y.push(null)}
-    x.push(elapsed?h+.5:new Date((h+.5)*H).toISOString().slice(0,23).replace('T',' '));y.push(bin.sum/bin.weight);previous=h;
+    x.push(elapsed?h+.5:new Date((h+.5)*H).toISOString().slice(0,23).replace('T',' '));y.push(value);previous=h;
    }
    return {type:'scatter',mode:'lines+markers',name:esc(previewMouseLabel(f)),x,y,connectgaps:false,line:{width:focused?2.8:1.4,color:traceColor},marker:{size:focused?4:3,color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hour midpoint: %{x:.1f}<br>Hourly mean activity: %{y:.2f}%<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M} (hour midpoint)<br>Hourly mean activity: %{y:.2f}%<extra></extra>'};
   }
