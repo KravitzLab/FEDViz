@@ -315,7 +315,7 @@ try{
   const {page,context,errors}=await fresh();
   try{
    const result=await page.evaluate(()=>{
-    const expected={task:'FR1',metric:'FR1 · Total_pellets',scope:'within',field:'Genotype',allowInferred:false};
+    const expected={task:'FR1',metric:'FR1 · Total_pellets',scope:'within',field:'Sex',adjustField:'Genotype',allowInferred:false};
     restoreDiscoveryPreferences(expected);
     const session=sessionSnapshot(),recovery=metadataSnapshot('test');
     resetCrossTaskDatasetState();restorePreferences(session.preferences);
@@ -324,6 +324,50 @@ try{
     return {expected,named,recovered:discoveryPreferenceSnapshot()};
    });
    assert.deepEqual(result.named,result.expected);assert.deepEqual(result.recovered,result.expected);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Discovery adjusts for Genotype using only labels from contributing tasks',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const snapshot=await page.evaluate(()=>{
+    files=Array.from({length:12},(_,i)=>['FR1','Free'].map(protocol=>{
+     const genotype=i<6?'WT':'Het',pellets=(i<6?5:65)+[-2,-1,0,0,1,2][i%6],pokes=(i<6?6:66)+[1,-2,1,1,-2,1][i%6];
+     const rows=['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count','2025-01-01 18:00:00,Startup,'+protocol+',0,0'];
+     const ts=k=>new Date(Date.UTC(2025,0,1,18,0,k)).toISOString().slice(0,19);
+     for(let k=1;k<=pokes;k++)rows.push([ts(k),'Left',protocol,k,0].join(','));
+     for(let k=1;k<=pellets;k++)rows.push([ts(pokes+k),'Pellet',protocol,pokes,k].join(','));
+     rows.push(['2025-01-02 18:00:00','Left',protocol,pokes+1,pellets].join(','));
+     const f=parse(protocol+i+'.csv',rows.join('\n'));
+     f.meta={...f.meta,Mouse_ID:'mouse'+i,Genotype:protocol==='Free'?'Other':genotype,Group:protocol==='Free'?'Other':'Baseline'};
+     return f;
+    })).flat();
+    selectedProtocol='FR1';Object.assign(qc,qcDefaults,{trials:0,hours:0,switches:0});
+    Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,mode:'All data'});
+    const out=JSON.stringify(sessionSnapshot());files=[];return out;
+   });
+   await page.locator('#vizInput').setInputFiles({name:'discovery-groups.json',mimeType:'application/json',buffer:Buffer.from(snapshot)});
+   await page.waitForFunction(()=>lastDatasetSessionName==='discovery-groups.json'&&!datasetBusy);
+   if(!await page.evaluate(()=>betaTestingEnabled)){await page.locator('#appSettings > summary').click();await page.locator('#betaTesting').click();await page.locator('#appSettings > summary').click();}
+   await tab(page,'Cross-task');
+   await page.locator('#crossAnchorTask').selectOption('FR1');
+   await page.locator('#crossAnchorMetric').selectOption('FR1 · Total_pellets');
+   await page.locator('#discScope').selectOption('within');
+   await page.locator('#discLimit').selectOption('all');
+   const card=page.locator('.discovery-card[data-metric="FR1 · Total_pokes"]');
+   await card.locator('.discovery-p').filter({hasText:'significant'}).waitFor();
+   await page.locator('#discAdjustField').selectOption('Genotype');
+   await card.locator('.discovery-p').filter({hasText:'Adjusted p = 1.000'}).waitFor();
+   const csv=await page.evaluate(()=>{const old=save;try{let rows;save=(_,r)=>{rows=r};$('discExport').click();return rows.find(r=>r.Metric_X==='FR1 · Total_pokes')}finally{save=old}});
+   assert.equal(csv.Adjusted_for,'Genotype');assert.equal(csv.n,12);assert.equal(csv.Permutation_blocks,2);
+   assert.equal(csv.Mice_omitted_for_adjustment,0);assert.ok(Math.abs(csv.r)<1e-9);
+   await page.locator('#discScope').selectOption('across');
+   await page.getByText(/^No relationships can be tested after adjusting for Genotype/).waitFor();
+   await page.locator('#discScope').selectOption('within');
+   await page.locator('#discAdjustField').selectOption('Group');
+   await page.getByText(/^No relationships can be tested after adjusting for Group/).waitFor();
+   await page.locator('#discAdjustField').selectOption('');
+   await card.locator('.discovery-p').filter({hasText:'significant'}).waitFor();
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
