@@ -399,7 +399,7 @@ dialog.session-save-dialog{box-sizing:border-box;width:min(420px,90vw);max-width
 #upload .loaded-recordings-preview{min-width:0;margin:0}
 #upload .loaded-recordings-preview[hidden]{display:none!important}
 #upload #uploadPelletPreview{width:100%;min-width:0;margin-bottom:0}
-#upload #uploadList{max-height:clamp(220px,calc(100dvh - 340px),640px);overflow:auto;overscroll-behavior:contain}
+#upload #uploadList{max-height:clamp(220px,calc(100dvh - 340px),640px);overflow:auto;overscroll-behavior:auto}
 #upload #uploadList thead th{position:sticky;top:0;z-index:2;background:var(--pale)}
 @media(min-width:901px){.layout:has(#upload.active)>.side{position:sticky;top:0;align-self:start;height:var(--upload-top-height,auto);max-height:none;overflow:auto}}
 @media(max-width:900px){#upload #recentSessions{contain:none;min-height:0}#upload .session-list-scroll{max-height:320px}#upload .upload-top-grid{grid-template-columns:minmax(0,1fr);align-items:start}#upload #uploadList{max-height:320px}}
