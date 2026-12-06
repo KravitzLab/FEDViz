@@ -7,3 +7,5 @@ Keep scientific calculations, grouping and exclusion semantics consistent across
 Bump the semantic version in index.html and cache-bust changed script URLs. Run syntax checks and the app's Run validation tests control; smoke-test import, filters, QC, analysis tabs, session round trips and exports. Do not claim browser tests passed unless actually run.
 
 Theme CSS: edit styles.css, themes/dark-overrides.css, or layout.css as appropriate. dark.css is generated; run `node scripts/generate-dark-css.mjs` and commit the output whenever its source changes. See themes/README.md. Do not edit dark.css directly.
+
+Analysis modules: behavioral-dynamics.js holds common dynamics helpers; learning.js, meal-microstructure.js, reinforcement-learning.js and beam-circadian.js hold task-specific analysis. core/selection.js holds window and block filtering; core/beam-cohort.js holds mouse-level merging and eligibility; core/selection-ui.js holds filter controls and previews. Maintain classic script order in index.html.
