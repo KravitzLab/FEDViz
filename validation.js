@@ -183,6 +183,8 @@ function runScientificValidation(){
   test('BEAM invalid activity fraction rejected',true,()=>!finite(beamFraction(101))&&beamFraction(.5)===.5);
   test('Generated mouse ID provenance round trip','mouse1',()=>restoredGeneratedMouseID({name:'mouse1.csv',baseMeta:{}},{meta:{Mouse_ID:'mouse1'},generatedMouseID:'mouse1'}));
   test('Welch reference equal sample variance',0.070483996910,()=>barTest([[1,2,3],[3,4,5]]).p,1e-7);
+  test('Welch plot and table agreement',0,()=>Math.abs(barTest([[1,2,4,8],[2,3,5]]).p-welchTest([1,2,4,8],[2,3,5]).p),1e-12);
+  test('Welch rejects zero variance',true,()=>welchTest([1,1],[2,2])===null);
   test('One-way ANOVA reference F',12,()=>modelStats([1,2,3,3,4,5,5,6,7].map((y,i)=>({y,f:[String(Math.floor(i/3))]})),['Group'])[0].F,1e-7);
  }finally{Object.assign(slice,snapshot.slice);Object.assign(qc,snapshot.qc);mealGap=snapshot.gap;mealMinimum=snapshot.minimum;logs.splice(0,logs.length,...snapshot.logs)}
  return results;
