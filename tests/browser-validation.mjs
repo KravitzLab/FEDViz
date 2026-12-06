@@ -166,6 +166,44 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Mixed Bandit pooling must be confirmed for each loaded session',async()=>{
+  const {page,context,errors}=await fresh();
+  const saveB='cohort-b.json';
+  try{
+   const payload=await page.evaluate(async saveB=>{
+    function make(id){
+     const t=Date.UTC(2025,0,1,18),lines=['DateTime,Event,Session_Type,Prob_left,Prob_right,Left_Poke_Count,Right_Poke_Count,Pellet_Count,Block_Pellet_Count'];
+     for(let j=0;j<36;j++){const left=j<18;lines.push([new Date(t+j*60000+1000).toISOString().slice(0,19),left?'Left':'Right','Bandit',left?100:20,left?0:80,Math.min(18,j+1),Math.max(0,j-17),j,j%18].join(','))}
+     files=[parse(id+'.csv',lines.join('\n'))];selectedProtocol=recordingProtocol(files[0]);Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});page=0;view='Analysis';return JSON.stringify(sessionSnapshot());
+    }
+    const A=make('cohort-a'),B=make('cohort-b');files=[];selectedProtocol='';
+    const blob=new Blob([B],{type:'application/json'});
+    await datasetTransaction('readwrite',store=>store.put({name:saveB,blob,modified:Date.now(),size:blob.size,count:1},sessionPrefix+saveB));
+    await refreshRecentSessions();
+    return A;
+   },saveB);
+   const state=p=>p.evaluate(()=>({name:files[0].name,failures:failures(files[0]),analyzed:analyzed().map(f=>f.name)}));
+   const openB=async p=>{await p.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();await p.waitForFunction(n=>lastDatasetSessionName===n&&!datasetBusy,saveB);return state(p)};
+   await page.locator('#vizInput').setInputFiles({name:'cohort-a.json',mimeType:'application/json',buffer:Buffer.from(payload)});
+   await page.waitForFunction(()=>lastDatasetSessionName==='cohort-a.json'&&!datasetBusy);
+   page.once('dialog',d=>d.accept());
+   await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
+   assert.deepEqual((await state(page)).analyzed,['cohort-a.csv']);
+   page.once('dialog',d=>d.dismiss());
+   await page.locator('#recentSessionList .session-open-link').filter({hasText:saveB}).click();
+   assert.deepEqual((await state(page)).analyzed,['cohort-a.csv'],'Cancel must not clear the current approval');
+   page.once('dialog',d=>d.accept());
+   const reused=await openB(page),clean=await context.newPage();
+   await clean.goto(base);const freshResult=await openB(clean);
+   assert.deepEqual(reused,freshResult);
+   assert.deepEqual(reused,{name:'cohort-b.csv',failures:['Mixed reward schedule requires confirmation'],analyzed:[]});
+   await page.getByRole('button',{name:'Allow pooling mixed schedules'}).waitFor();
+   page.once('dialog',d=>d.accept());
+   await page.getByRole('button',{name:'Allow pooling mixed schedules'}).click();
+   assert.deepEqual((await state(page)).analyzed,['cohort-b.csv']);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Partial block help opens on tap and keyboard',async()=>{
   const {page,context,errors}=await fresh(390,844);
   try{
