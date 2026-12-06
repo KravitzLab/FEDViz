@@ -496,3 +496,5 @@ body>header{align-items:center;overflow:visible}body>header>.privacy-note{align-
 
 /* Align the sidebar with the main content at the top of the scroll area. */
 @media(min-width:901px){.layout>.side{top:0;align-self:start;margin-top:0}}
+
+.session-replace-dialog{box-sizing:border-box;width:min(420px,90vw);padding:20px;border:1px solid var(--line);border-radius:12px;background:#fff;color:#243448;box-shadow:0 12px 40px #0004}.session-replace-dialog h3{margin:0 0 10px}.session-replace-dialog p{margin:0 0 18px;line-height:1.5}.session-replace-dialog::backdrop{background:rgba(0,0,0,.55)}.session-replace-actions{display:flex;justify-content:flex-end;gap:8px}.session-replace-dialog .session-replace-primary{background:#b7d9f7!important;color:#173552!important;border-color:#91bde5!important}html[data-theme="dark"] .session-replace-dialog{background:#1b2535;color:#e5e7eb;border-color:#46556b}
