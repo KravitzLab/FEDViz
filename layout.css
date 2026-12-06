@@ -413,3 +413,7 @@ html[data-theme="dark"] #uploadPreviewWarnings{color:#f87171}
 .preview-duplicate-group button{font:inherit;color:inherit;background:transparent!important;border:0;box-shadow:none;padding:2px 3px;min-height:0;overflow-wrap:anywhere;max-width:100%;white-space:normal;text-align:left;text-decoration:underline;text-underline-offset:2px}
 .preview-duplicate-group button[aria-pressed="true"]{background:var(--line)!important;border-radius:4px;font-weight:700}
 #uploadPreviewWarnings small{color:var(--mute)}
+
+/* Keep sample data at the bottom of the Data import card. */
+#uploadSidebarOptions #alternateLoaders .sample-data-prompt{margin:0;text-align:center;font-size:12px;color:var(--mute)}
+@media(min-width:901px){.layout:has(#upload.active)>.side{display:flex;flex-direction:column}#uploadSidebarOptions{flex:1;min-height:0;flex-direction:column}#uploadSidebarOptions .sidebar-bottom-actions{margin-top:auto;padding-top:12px}}
