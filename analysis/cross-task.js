@@ -20,20 +20,19 @@ function crossMerge(tasks){
  return {rows,coverage,metrics:uniq(rows.flatMap(r=>Object.keys(r.v)))};
 }
 function crossTaskCollect(){
- const original={protocol:selectedProtocol,settings:captureProtocolSettings(),qc:{...qc},gx,gh,autoGroup,autoSex,view,banditSwitchMin,alignmentDatasetRows,alignmentDatasetProtocol};
+ const original=captureTemporaryProtocolState();
  const tasks=[],selectedTasks=crossSelectedTasks();
  try{for(const task of selectedTasks){
   selectedProtocol=task;
-  const p=task===original.protocol?original.settings:Object.hasOwn(protocolSettings,task)?protocolSettings[task]:null;
-  Object.assign(slice,sliceDefaults,p?.slice||{});Object.assign(qc,qcDefaults,{trials:p?.trials??0,hours:p?.hours??0,excludeRTC:original.qc.excludeRTC});
-  gx=p?.gx||'Group';gh=p?.gh||'';autoGroup=p?.autoGroup??true;autoSex=p?.autoSex??false;circLightsOff=p?.circLightsOff??18;
+  const p=task===original.protocol?original.settings:savedProtocolSettings(task);
+  applyProtocolSettings(p,true);qc.excludeRTC=original.qc.excludeRTC;
   invalidateMetadataMetrics();resetColorLookup();qc.switches=selectedSwitchMinimum();
   const fs=selectedFiles();if(autoGroup)gx=defaultGroup(fs);if(autoSex)gh=new Set(fs.map(f=>String(f.meta.Sex||'').trim().toLowerCase()).filter(Boolean)).size>1?'Sex':'';
   if(!p){Object.assign(slice,{syncMode:'None',syncManual:true,mode:'All data'});}else applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
   const values=task==='BEAM'?retained.map(f=>({f,v:beamStatsValues(f)})):correlationMetricRows(retained);
   const keys=new Set(crossTaskMetricNames());
   tasks.push({task,total:task==='BEAM'?beamSourceGroups(fs).length:fs.length,records:values.map(({f,v})=>({id:crossMouseID(f),inferred:!!crossMouseID(f)&&!crossMouseID(f,false),group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))}))});
- }}finally{selectedProtocol=original.protocol;Object.assign(slice,original.settings.slice);Object.assign(qc,original.qc);gx=original.gx;gh=original.gh;autoGroup=original.autoGroup;autoSex=original.autoSex;circLightsOff=original.settings.circLightsOff;view=original.view;banditSwitchMin=original.banditSwitchMin;alignmentDatasetRows=original.alignmentDatasetRows;alignmentDatasetProtocol=original.alignmentDatasetProtocol;invalidateMetadataMetrics();resetColorLookup()}
+ }}finally{restoreTemporaryProtocolState(original)}
  return crossMerge(tasks);
 }
 function crossLabel(m){const i=m.indexOf(' · ');return m.slice(0,i)+' · '+axisLabel(m.slice(i+3))}

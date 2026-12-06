@@ -8,6 +8,26 @@ function restoredProtocol(name){
  return 'PRExp';
 }
 function captureProtocolSettings(){return {slice:{...slice},trials:qc.trials,hours:qc.hours,gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration}}
+// Interactive switching and temporary cross-task collection intentionally use different defaults.
+function savedProtocolSettings(task){return Object.hasOwn(protocolSettings,task)?protocolSettings[task]:null}
+function applyProtocolSettings(p,temporary=false){
+ Object.assign(slice,sliceDefaults,p?.slice||{});
+ if(temporary)Object.assign(qc,qcDefaults,{trials:p?.trials??0,hours:p?.hours??0,excludeRTC:qc.excludeRTC});
+ else{qc.trials=p?p.trials:qcDefaults.trials;qc.hours=p?p.hours:qcDefaults.hours}
+ gx=temporary?(p?.gx||'Group'):(p?p.gx:'Group');gh=temporary?(p?.gh||''):(p?p.gh:'');
+ autoGroup=temporary?(p?.autoGroup??true):(p?p.autoGroup:true);autoSex=temporary?(p?.autoSex??false):(p?p.autoSex:false);
+ if(temporary)circLightsOff=p?.circLightsOff??18;else if(p)circLightsOff=p.circLightsOff;
+ // Keep legacy cross-task handling of these options; collection did not change them.
+ if(!temporary){excludeCircadianGaps=p?p.excludeCircadianGaps:false;fr1CommonDuration=p?p.fr1CommonDuration:false}
+}
+function captureTemporaryProtocolState(){return {protocol:selectedProtocol,settings:captureProtocolSettings(),qc:{...qc},view,banditSwitchMin,alignmentDatasetRows,alignmentDatasetProtocol}}
+function restoreTemporaryProtocolState(s){
+ selectedProtocol=s.protocol;Object.assign(slice,s.settings.slice);Object.assign(qc,s.qc);
+ ({gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration}=s.settings);
+ ({view,banditSwitchMin,alignmentDatasetRows,alignmentDatasetProtocol}=s);
+ invalidateMetadataMetrics();resetColorLookup();
+}
+
 function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},trials:qc.trials,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,gx,gh,autoGroup,autoSex,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
 function savePreferences(){try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}scheduleProjectAutosave()}
 function restorePreferences(snapshot){
@@ -142,7 +162,7 @@ async function forgetLastDataset(){
  catch(e){datasetNotice('Could not remove saved dataset.')}
  finally{datasetBusy=false;updateDatasetButtons()}
 }
-$('protocolSelect').oninput=e=>{const p=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';e.target.setAttribute('aria-valuetext',p||'Choose session type');$('protocolTicks').querySelectorAll('button').forEach(b=>{const active=b.dataset.protocolIndex===e.target.value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})};$('protocolSelect').onchange=e=>{const next=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';if(next===selectedProtocol)return;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;const p=Object.hasOwn(protocolSettings,next)?protocolSettings[next]:null;if(p){Object.assign(slice,sliceDefaults,p.slice);qc.trials=p.trials;qc.hours=p.hours;gx=p.gx;gh=p.gh;autoGroup=p.autoGroup;autoSex=p.autoSex;circLightsOff=p.circLightsOff;excludeCircadianGaps=p.excludeCircadianGaps;fr1CommonDuration=p.fr1CommonDuration}else{Object.assign(slice,sliceDefaults);qc.trials=qcDefaults.trials;qc.hours=qcDefaults.hours;gx='Group';gh='';autoGroup=true;autoSex=false;excludeCircadianGaps=false;fr1CommonDuration=false}applyProtocolPreferences();applyDefaultSynchronization();render();savePreferences();rememberMetadata()};
+$('protocolSelect').oninput=e=>{const p=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';e.target.setAttribute('aria-valuetext',p||'Choose session type');$('protocolTicks').querySelectorAll('button').forEach(b=>{const active=b.dataset.protocolIndex===e.target.value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})};$('protocolSelect').onchange=e=>{const next=JSON.parse(e.target.dataset.protocols||'[]')[Number(e.target.value)]||'';if(next===selectedProtocol)return;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));applyProtocolPreferences();applyDefaultSynchronization();render();savePreferences();rememberMetadata()};
 $('groupFilter').oninput=quickGroupUI;$('groupName').oninput=quickGroupUI;
 $('groupSelectAll').onchange=e=>{const query=$('groupFilter').value.trim().toLowerCase();for(const f of selectedFiles().filter(f=>f.name.toLowerCase().includes(query))){if(e.target.checked)quickGroupSelection.add(f.name);else quickGroupSelection.delete(f.name)}quickGroupUI()};
 bind('assignGroup',()=>{const name=$('groupName').value.trim();if(name)applyQuickGroup(selectedFiles().filter(f=>quickGroupSelection.has(f.name)),()=>name)});

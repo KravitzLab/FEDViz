@@ -31,6 +31,8 @@ function runScientificValidation(){
   test('Shared PCA score rows preserve metadata and score order',[{id:'a',PC1:1,PC2:2},{id:'b',PC1:3,PC2:4}],()=>pcaScoreRows(['a','b'],{scores:[[1,2],[3,4]]},id=>({id})));
   test('Shared PCA loading rank and plot order',[['b','a','c'],['C','A','B'],[0,.2,.9]],()=>{const loads=pcaLoadingRows(['a','b','c'],[{weights:[.2,.9,0]},{weights:[.4,.1,.1]}]),t=pcaLoadingTraces(loads,m=>m.toUpperCase());return [loads.map(r=>r.Metric),t[0].y,t[0].x]});
   test('Shared PCA variance labels',['PC1 (60.0%)','PC2 (25.1%)'],()=>pcaVarianceLabels([{variance:60},{variance:25.12}]));
+  test('Temporary protocol state restores filters and grouping',[true,true,true],()=>{const s=captureTemporaryProtocolState();try{applyProtocolSettings(null,true);gx='temporary';circLightsOff=6;selectedProtocol='BEAM';return [qc.trials===0,qc.hours===0,autoGroup===true]}finally{restoreTemporaryProtocolState(s)}});
+  test('Temporary protocol state round trip restores saved values',true,()=>{const s=captureTemporaryProtocolState();try{applyProtocolSettings(null,true);selectedProtocol='BEAM';gx='temporary';view='Stats';restoreTemporaryProtocolState(s);return JSON.stringify(captureProtocolSettings())===JSON.stringify(s.settings)&&selectedProtocol===s.protocol&&view===s.view&&JSON.stringify(qc)===JSON.stringify(s.qc)}finally{restoreTemporaryProtocolState(s)}});
   test('Default filters keep incomplete blocks',[false,false],()=>[sliceDefaults.omitInitialBlock,sliceDefaults.omitFinalBlock]);
   test('Group-adjusted Discovery applies its minimum after dropping singleton groups',[0,4,true,20],()=>{
    const rows=[...Array.from({length:20},(_,i)=>({group:i<4?'G'+(i>>1):'G'+i,v:{x:i,y:i}})),{group:'G4',v:{x:20}}];
