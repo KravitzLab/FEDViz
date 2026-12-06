@@ -268,7 +268,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   if(Array.isArray(d.picked))picked=d.picked.filter(m=>typeof m==='string'&&allNames().includes(m));
   view=['Data Slicer','Data Selection','Quality Control','Analysis','Circadian','Daily Analysis','Meal analysis','Correlational analyses','PCA','Behavioral Variability','Learning','Stats','Cross-task'].includes(d.view)?(d.view==='Data Slicer'?'Data Selection':d.view):'Data Selection';page=0;
   if(['light','dark'].includes(d.theme)&&document.documentElement.dataset.theme!==d.theme)$('themeToggle').click();
-  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size,origin);return true;
+  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size,origin);if(!origin)sessionStatus('Imported '+sessionName+' into recovery storage. Use Save to keep a named session in Recent sessions.');return true;
  }catch(e){appAlert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 
@@ -315,7 +315,8 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    list.replaceChildren();
    if(folderSupported&&sessionFolder){const label=document.createElement('div');label.className='session-open-detail';label.textContent='Saving to: '+sessionFolder.name+' · ';const change=document.createElement('button');change.type='button';change.className='session-folder-link';change.textContent='Change folder';change.onclick=()=>chooseSessionFolder();label.append(change);if(!folderReadable){const reconnect=document.createElement('button');reconnect.type='button';reconnect.className='session-folder-link';reconnect.textContent='Reconnect folder';reconnect.onclick=async()=>{try{if(!await folderPermission(true))throw Error('Permission denied');await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',reconnect)}const disconnect=document.createElement('button');disconnect.type='button';disconnect.className='session-folder-link';disconnect.textContent='Use browser storage';disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>store.delete('session-folder'));sessionFolder=null;await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',disconnect);list.append(label)}
    entries.sort((a,b)=>Number(b===lastEntry)-Number(a===lastEntry)||Math.max(b.modified,b.opened)-Math.max(a.modified,a.opened)||a.name.localeCompare(b.name));
-   if(!entries.length){const p=document.createElement('p');p.textContent='No saved sessions yet.';list.append(p)}
+   const sessionSummary=$('recentSessionList')?.closest('details')?.querySelector('summary');if(sessionSummary)sessionSummary.textContent='Saved sessions ('+entries.length+')';
+   if(!entries.length){const p=document.createElement('p');p.textContent='No named sessions saved yet.';list.append(p)}
    for(const e of entries){
     const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border,#8884)';
     const info=document.createElement('button');info.type='button';info.className='session-open-link';info.title='Open '+e.name;
@@ -329,7 +330,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
      if(!await appConfirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
      try{
       if(e.handle){if(sessionFolder!==e.folder||!await folderPermission(true))throw Error('Folder access unavailable');await e.folder.removeEntry(e.name)}else await datasetTransaction('readwrite',store=>store.delete(sessionPrefix+e.name));
-      await recordSessionAccess(e,true);sessionStatus('Deleted '+e.name);await refreshRecentSessions();
+      if(lastDatasetSessionName===e.name&&lastDatasetSessionOrigin&&await sameSessionAccess({name:lastDatasetSessionName,...lastDatasetSessionOrigin},e)){lastDatasetSessionOrigin=null;projectAutosaveConflict=false;if(currentDatasetId)rememberMetadata();projectAutosaveStatus('Session deleted · Use Save to keep a new copy.');}await recordSessionAccess(e,true);sessionStatus('Deleted '+e.name);await refreshRecentSessions();
      }catch(err){sessionStatus('Could not delete session: '+err.message)}
     };
     const download=document.createElement('button');download.type='button';download.textContent='Download';download.onclick=async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=e.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}catch(err){sessionStatus('Could not download session: '+err.message)}};
@@ -390,7 +391,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    if(!written){showProjectAutosaveConflict();return}
    origin={...origin,revision:entry.revision};
   }
-  await rememberDataset(name,blob.size,origin);sessionStatus('');await refreshRecentSessions();
+  await rememberDataset(name,blob.size,origin);sessionStatus('Saved '+name+' to '+(origin.location==='folder'?'the selected folder':'browser storage')+'.');await refreshRecentSessions();
   if(progress){progress.status.textContent='Saved '+name;progress.dialog.classList.add('session-save-success');await new Promise(resolve=>setTimeout(resolve,1000));}
   }finally{if(progress?.dialog.open)progress.dialog.close();}
  }
@@ -452,7 +453,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   const current=()=>id===currentDatasetId&&origin===lastDatasetSessionOrigin&&!!files.length&&!datasetBusy&&$('projectAutosave').checked;
   try{
    projectAutosaveStatus('Saving…');
-   if(!id){await rememberDataset();if(!currentDatasetId)throw Error('Local storage unavailable');projectAutosaveStatus('Recovery saved locally · Save to name project');return}
+   if(!id){await rememberDataset();if(!currentDatasetId)throw Error('Local storage unavailable');projectAutosaveStatus('Recovery saved locally · Use Save to create a named session');return}
    const state=metadataSnapshot(id);
    if(name&&(origin?.location==='browser'||origin?.location==='folder')){
     const blob=new Blob([JSON.stringify(sessionSnapshot())],{type:'application/json'}),count=files.length;
@@ -497,7 +498,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    }}));
    if(!current())return;
    projectAutosaveBaseline=signature;
-   projectAutosaveStatus(name&&origin?'Saved locally':recovered?'Recovery saved locally · Save to name project':'Recovery now belongs to another tab. Use Save to name this project.');
+   projectAutosaveStatus(name&&origin?'Saved locally':recovered?'Recovery saved locally · Use Save to create a named session':'Recovery now belongs to another tab. Use Save to name this project.');
    scheduleProjectAutosave();
   }catch(e){if(current())projectAutosaveStatus('Autosave incomplete: '+e.message)}
   finally{projectAutosaveBusy=false}

@@ -58,7 +58,7 @@ async function load(list,continuingDrop=false){
     }else if(/\.csv$/i.test(file.name))jobs.push({file,name:recordingUploadPath(file),read:()=>file.text()});
     else if(continuingDrop&&/\.xlsx?$/i.test(file.name)){
      const w=XLSX.read(await file.arrayBuffer()),rows=shortcutKeyRows(w.SheetNames.flatMap(n=>XLSX.utils.sheet_to_json(w.Sheets[n],{raw:false})));
-     if(!rows.length)throw Error('Not a valid metadata key');
+     if(!rows.length)throw Error('Not a valid metadata Key');
      keyCandidates.push({name:recordingUploadPath(file),rows});
     }else throw Error('Unsupported recording file; choose a FED CSV or ZIP');
    }catch(e){if(e.name==='AbortError')throw e;logs.push(file.name+' · '+e.message);uploadWarnings.push(file.name+' — '+e.message)}
@@ -88,7 +88,7 @@ async function load(list,continuingDrop=false){
   const combined=append?[...files,...pending]:pending,matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,combined));
   let autoKey=null;
   if(matchingKeys.length===1){
-   if(!append||!key.length||await appConfirm('Replace the current metadata key with '+matchingKeys[0].name+'?'))autoKey=matchingKeys[0];
+   if(!append||!key.length||await appConfirm('Replace the current metadata Key with '+matchingKeys[0].name+'?'))autoKey=matchingKeys[0];
   }else if(matchingKeys.length>1){uploadWarnings.push('Multiple matching metadata keys found — choose one on Upload Key.')}
   for(const k of keyCandidates.filter(k=>!matchingKeys.includes(k)))uploadWarnings.push(k.name+' — metadata key did not uniquely match a recording.');
   checkImportCancelled();setImportCancellable(false);

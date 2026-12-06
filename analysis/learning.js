@@ -47,7 +47,7 @@ function instrumentalLearningView(fs,mode){
   const fits=dynamicsGroups(included).map(g=>{const slope=mean(g.a.map(r=>r.v[key]))/100,center=(cutoff+1)*step/2,y=mean(g.a.map(r=>mean(r.progress.values.slice(0,cutoff))));return {type:'line',xref:'x',yref:'y',x0:step,x1:cutoff*step,y0:y+slope*(step-center),y1:y+slope*(cutoff*step-center),line:{color:color(g.g),dash:'solid',width:3.5}}});
   dynamicsCurve('learnRolling',included,labels,(r,k,j)=>r.progress.values[j],'Pokes',ylabel,{height:400,shadedCI:true,observedDash:'dash',xaxis:{title:'Pokes',type:'linear',nticks:6},yaxis:{title:ylabel,range:[0,100]},shapes:[{type:'line',xref:'paper',x0:0,x1:1,y0:50,y1:50,line:{color:'#999',dash:'dash'}},...fits]});
   dynamicsScalar('learnIndex',included,key,'Learning Index<br><span style="font-size:10px">'+indexLabel+'</span>',{height:400,shapes:[{type:'line',xref:'paper',x0:0,x1:1,y0:0,y1:0,line:{color:'#999',dash:'dash'}}]});
-  $('learnCoverage').textContent='Common window: '+cutoff*step+' '+unit+' · '+included.length+' of '+records.length+' recordings. '+dynamicsGroups(records).map(g=>g.name+': '+g.a.filter(r=>r.v.Learning_included).length+'/'+g.a.length).join(' · ')+' · '+records.reduce((n,r)=>n+r.v.Learning_omitted_pokes,0)+' pokes omitted (unknown/conflicting port or timestamp).';
+  $('learnCoverage').textContent='Common analysis window: '+cutoff*step+' '+unit+' · '+included.length+' of '+records.length+' recordings. '+dynamicsGroups(records).map(g=>g.name+': '+g.a.filter(r=>r.v.Learning_included).length+'/'+g.a.length).join(' · ')+' · '+records.reduce((n,r)=>n+r.v.Learning_omitted_pokes,0)+' pokes omitted (unknown/conflicting port or timestamp).';
  }
  {const slider=$('learnBinTrials');let pending=0;slider.oninput=()=>{learningBinTrials=+slider.value;$('learnBinTrialsValue').textContent=slider.value;if(!pending)pending=requestAnimationFrame(()=>{pending=0;if(slider.isConnected)draw()})};slider.onchange=()=>{if(pending)cancelAnimationFrame(pending);pending=0;draw();savePreferences()}}
  draw();
@@ -135,7 +135,7 @@ function drawSecondaryLearning(fs,spec){
  const zero={type:'line',xref:'paper',x0:0,x1:1,y0:0,y1:0,line:{color:'#999',dash:'dash'}},lo=Math.min(...bounds),hi=Math.max(...bounds),pad=Math.max(.005,(hi-lo)*.05);
  dynamicsCurve(curve,included,labels,(r,k,j)=>r.progress.values[j],xTitle,spec.label,{height:400,shadedCI:true,observedDash:'dash',xaxis:{title:xTitle,type:'linear',nticks:6,...(pre?{dtick:Math.max(1,Math.ceil(cutoff/10))}:{})},yaxis:{title:spec.label,range:[Math.max(0,lo-pad),spec.scale===100?Math.min(1,hi+pad):hi+pad]},shapes:[...(spec.chance===undefined?[]:[{...zero,y0:spec.chance,y1:spec.chance}]),...fits]});
  dynamicsScalar(index,included,spec.key,'Change index<br><span style="font-size:10px">'+spec.units+'</span>',{height:400,shapes:[zero]});
- note.textContent='Common window: '+cutoff*bin+(pre?' eligible reversals · ':' trials · ')+included.length+' of '+records.length+' recordings. '+dynamicsGroups(records).map(g=>g.name+': '+g.a.filter(r=>finite(r.v[spec.key])).length+'/'+g.a.length).join(' · ');
+ note.textContent='Common analysis window: '+cutoff*bin+(pre?' eligible reversals · ':' trials · ')+included.length+' of '+records.length+' recordings. '+dynamicsGroups(records).map(g=>g.name+': '+g.a.filter(r=>finite(r.v[spec.key])).length+'/'+g.a.length).join(' · ');
 }
 
 function learningView(fs){

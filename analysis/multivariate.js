@@ -3,7 +3,7 @@ let multivariateMethod='pca',umapNeighbors=15,umapSeed=2026,clusterLabels='filen
 function standardizedMatrix(matrix){
  const n=matrix.length;if(n<2||!matrix[0]?.length)throw Error('Too few observations or metrics.');
  const means=matrix[0].map((_,j)=>mean(matrix.map(r=>r[j]))),sd=means.map((m,j)=>Math.sqrt(matrix.reduce((s,r)=>s+(r[j]-m)**2,0)/(n-1)));
- if(sd.some(v=>!finite(v)||v<=0))throw Error('Nonconstant finite metrics required.');
+ if(sd.some(v=>!finite(v)||v<=0))throw Error('Metrics must have finite values and vary across recordings.');
  return matrix.map(r=>r.map((v,j)=>(v-means[j])/sd[j]));
 }
 function multivariateRandom(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
@@ -34,7 +34,7 @@ function multivariateRows(fs){
 function multivariateView(fs){
  if(multivariateMethod==='pca')pcaView(fs);else renderMultivariateAlternative(fs);
  $('clusteringControls')?.remove();const controls=document.createElement('div');controls.id='clusteringControls';controls.className='multivariate-controls';
- controls.innerHTML='<label for="multivariateMethod">Clustering type</label><select id="multivariateMethod"><option value="pca">PCA</option><option value="umap">UMAP</option><option value="cluster">Hierarchical clustering</option></select>';
+ controls.innerHTML='<label for="multivariateMethod">Analysis method</label><select id="multivariateMethod"><option value="pca">PCA</option><option value="umap">UMAP</option><option value="cluster">Hierarchical clustering</option></select>';
  if(multivariateMethod==='umap')controls.insertAdjacentHTML('beforeend','<label for="umapNeighbors">Neighbors '+clusterHelp('Number of nearby observations UMAP tries to preserve. Smaller values emphasize local similarities; larger values emphasize broader structure.')+' <output id="umapNeighborsValue">'+Math.max(2,Math.min(umapNeighbors,fs.length-1))+'</output></label><input type="range" id="umapNeighbors" min="2" max="'+Math.max(2,Math.min(100,fs.length-1))+'" value="'+Math.max(2,Math.min(umapNeighbors,fs.length-1))+'"><div class="umap-seed-row"><span>Seed: '+umapSeed+' '+clusterHelp('The seed makes the randomized layout reproducible. Regenerate changes the seed, not the input data or neighborhood size. Compare layouts cautiously.')+'</span><button type="button" id="umapRegenerate">Regenerate</button></div>');
  if(multivariateMethod==='cluster')controls.insertAdjacentHTML('beforeend','<label for="clusterLabels">Row labels '+clusterHelp('Nearby branches represent similar standardized behavioral profiles. Group colors are descriptive and do not affect clustering.')+'</label><select id="clusterLabels"><option value="filename">Filenames</option><option value="mouse">Mouse IDs</option><option value="none">Hide labels</option></select>');
  $('analysisFilters').prepend(controls);$('multivariateMethod').value=multivariateMethod;$('multivariateMethod').onchange=e=>{multivariateMethod=e.target.value;dashboard()};
@@ -43,7 +43,7 @@ function multivariateView(fs){
 }
 function renderMultivariateAlternative(fs){
  const {keys,rows,omitted}=multivariateRows(fs),isUMAP=multivariateMethod==='umap',method=isUMAP?'UMAP':'Hierarchical clustering';
- $('metricsCSV').style.display='none';$('summary').textContent=rows.length+' '+(beamOnly(fs)?'mice':'recordings')+' · '+keys.length+' metrics included';
+ $('metricsCSV').style.display='none';$('summary').textContent=countLabel(rows.length,beamOnly(fs)?'mouse':'recording',beamOnly(fs)?'mice':'recordings')+' · '+countLabel(keys.length,'metric')+' included';
  const note=omitted.length?'<details class="pca-warning"><summary>'+omitted.length+' selected metrics omitted to retain all observations</summary><ul>'+omitted.map(o=>'<li>'+esc(axisLabel(o.metric))+': '+esc(o.reason)+'</li>').join('')+'</ul></details>':'';
  const body=$('body'),min=isUMAP?5:3;
  if(rows.length<min||keys.length<2){body.innerHTML='<h2>Not enough eligible data</h2><p>'+method+' requires at least '+min+' observations and two nonconstant metrics with complete data. Select additional metrics or review filters. No observations are removed to enable analysis.</p>'+note;return}

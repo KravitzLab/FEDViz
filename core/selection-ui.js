@@ -26,7 +26,7 @@ function showEmptyAnalysis(){
  const alignment= reasons.some(([reason])=>reason.startsWith('Circadian synchronization'));
  const selection=alignment||reasons.some(([reason])=>reason.startsWith('Data selection'));
  const qcIssue=reasons.some(([reason])=>reason.startsWith('Quality Control')||reason.includes('excluded')||reason.includes('Excluded'));
- $('body').innerHTML='<h2>No eligible recordings</h2>'+((fs.length||beam)?'<p>Here is why recordings are not available in the current analysis:</p><ul>'+reasons.map(([reason,n])=>'<li><strong>'+n+' of '+(beam?beamSourceGroups().length:fs.length)+'</strong> — '+esc(reason)+'</li>').join('')+'</ul><p>QC reasons can overlap; alignment and selection are checked first.</p>':'<p>Select a task type on the Upload tab.</p>')+(alignment?'<p>For short behavioral sessions, turn off circadian synchronization to retain trials at their original recording times.</p>':'')+'<div class="actions">'+(alignment?btn('Turn off synchronization','emptyDisableSync'):'')+(selection?btn('Review data selection','emptySelection'):'')+(qcIssue?btn('Review quality control','emptyQC'):'')+(!fs.length?btn('Go to Upload','emptyUpload'):'')+'</div>';
+ $('body').innerHTML='<h2>No eligible recordings</h2>'+((fs.length||beam)?'<p>Here is why recordings are not available in the current analysis:</p><ul>'+reasons.map(([reason,n])=>'<li><strong>'+n+' of '+(beam?beamSourceGroups().length:fs.length)+'</strong> — '+esc(reason)+'</li>').join('')+'</ul><p>QC reasons can overlap; alignment and selection are checked first.</p>':'<p>Select a task on the Load data tab.</p>')+(alignment?'<p>For short behavioral sessions, turn off circadian synchronization to retain trials at their original recording times.</p>':'')+'<div class="actions">'+(alignment?btn('Turn off clock alignment','emptyDisableSync'):'')+(selection?btn('Review filters','emptySelection'):'')+(qcIssue?btn('Review quality control','emptyQC'):'')+(!fs.length?btn('Go to Load data','emptyUpload'):'')+'</div>';
  if($('emptyDisableSync'))bind('emptyDisableSync',()=>{slice.syncManual=true;slice.syncMode='None';savePreferences();render()});
  if($('emptySelection'))bind('emptySelection',()=>{view='Data Selection';render()});
  if($('emptyQC'))bind('emptyQC',()=>{view='Quality Control';render()});
@@ -84,7 +84,7 @@ function selectionRawPreview(fs,eligible){
  // A shared night overlay is meaningful only on a common clock axis.
  const nightShapes=phase=>{const out=[],offset=((phase-slice.syncMinute/60)%24+24)%24;for(let t=offset+24*Math.floor((lo-offset-12)/24);t<hi;t+=24){const a=Math.max(lo,t),b=Math.min(hi,t+12);if(b>a)out.push({type:'rect',xref:'x',yref:'paper',x0:a,x1:b,y0:0,y1:1,name:'fedviz-filter-night',fillcolor:document.documentElement.dataset.theme==='dark'?'rgba(5,15,48,0.48)':'rgba(5,15,48,0.10)',line:{width:0},layer:'below'})}return out};
  const nightLabel=$('selectionNightLabel');
- if(nightLabel){nightLabel.hidden=!clockAxis;nightLabel.style.display=clockAxis?'block':'none';nightLabel.textContent='Night: '+clockLabel(circLightsOff*60)+'–'+clockLabel(((circLightsOff+12)%24)*60)+' · Drag navy bands to adjust'}
+ if(nightLabel){nightLabel.hidden=!clockAxis;nightLabel.style.display=clockAxis?'block':'none';nightLabel.textContent='Night: '+clockLabel(circLightsOff*60)+'–'+clockLabel(((circLightsOff+12)%24)*60)+' · Drag night bands to adjust'}
  if(clockAxis)layout.shapes=[...nightShapes(circLightsOff),...shapes];
  el.onpointerdown=null;
  if(clockAxis)el.onpointerdown=e=>{
@@ -96,7 +96,7 @@ function selectionRawPreview(fs,eligible){
   e.preventDefault();e.stopPropagation();el.setPointerCapture(e.pointerId);
   const initial=circLightsOff,startX=e.clientX,scale=(xa.range[1]-xa.range[0])/xa._length;
   let last=initial;
-  const move=ev=>{if(ev.pointerId!==e.pointerId)return;last=((Math.round(initial+(ev.clientX-startX)*scale)%24)+24)%24;if(last===circLightsOff)return;circLightsOff=last;Plotly.relayout(el,{shapes:[...nightShapes(last),...shapes]});if(nightLabel)nightLabel.textContent='Night: '+clockLabel(last*60)+'–'+clockLabel(((last+12)%24)*60)+' · Drag navy bands to adjust'};
+  const move=ev=>{if(ev.pointerId!==e.pointerId)return;last=((Math.round(initial+(ev.clientX-startX)*scale)%24)+24)%24;if(last===circLightsOff)return;circLightsOff=last;Plotly.relayout(el,{shapes:[...nightShapes(last),...shapes]});if(nightLabel)nightLabel.textContent='Night: '+clockLabel(last*60)+'–'+clockLabel(((last+12)%24)*60)+' · Drag night bands to adjust'};
   const finish=ev=>{if(ev.pointerId!==e.pointerId)return;el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',finish);el.removeEventListener('pointercancel',finish);if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);savePreferences()};
   el.addEventListener('pointermove',move);el.addEventListener('pointerup',finish);el.addEventListener('pointercancel',finish);
  };

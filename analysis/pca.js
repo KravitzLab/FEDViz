@@ -45,7 +45,7 @@ function pcaView(fs){
  const {keys:ms,rows:valid,result,omitted}=fullCohortPCASelection(recordings,requested);
  const noteHtml=omitted.length?'<details class="pca-warning"><summary>'+omitted.length+' selected metrics omitted to retain all recordings</summary><ul>'+omitted.map(o=>'<li>'+esc(axisLabel(o.metric))+': '+esc(o.reason)+'</li>').join('')+'</ul></details>':'';
  $('summary').textContent=valid.length+' '+(beamOnly(fs)?(valid.length===1?'mouse':'mice'):(valid.length===1?'recording':'recordings'))+'. '+ms.length+' '+(ms.length===1?'metric':'metrics')+' included in PCA';$('metricsCSV').style.display='none';
- if(!result){$('body').innerHTML='<p>PCA requires at least three recordings and two independent, nonconstant metrics with data for every recording. No recordings are removed to enable PCA.</p>'+noteHtml;return}
+ if(!result){$('body').innerHTML='<p>PCA requires at least three recordings and two independent, nonconstant metrics with data for every recording. PCA excludes incomplete metrics rather than recordings.</p>'+noteHtml;return}
  $('body').innerHTML='<p class="pca-method">Z-scored metrics with complete data across all included recordings. Loadings ranked by combined PC1/PC2 squared coefficient.</p>'+noteHtml+'<div class="pca-grid"><div>'+plotDiv('pcaScores')+'</div><div>'+plotDiv('pcaLoadings')+'</div></div><div class="actions"><button id="pcaScoresCSV">Download PCA scores CSV</button><button id="pcaLoadingsCSV">Download PCA loadings CSV</button></div>';
  const {components,scores}=result,groups=uniq(valid.map(o=>o.g)),hues=uniq(valid.map(o=>o.h)),traces=[];
  for(const g of groups)for(const h of hues){
