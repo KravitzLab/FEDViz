@@ -444,3 +444,11 @@ html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
 .selection-limit-stage .selection-window-grid{grid-template-columns:minmax(0,1fr);gap:10px}
 .selection-window-grid .selection-cutoff-sliders{width:100%;max-width:none}
 @media(max-width:850px){.layout.slicer-layout{grid-template-columns:minmax(0,1fr)}}
+
+/* Compact window controls in the dataset sidebar. */
+#selectionSidebar .selection-window-grid{grid-template-columns:minmax(0,1fr)!important;gap:6px;align-items:start}
+#selectionSidebar .selection-cutoff-sliders{width:100%;max-width:none;margin:0}
+#selectionSidebar .selection-window .edge-options{max-width:100%!important;gap:2px;margin-bottom:6px}
+#selectionSidebar .selection-window .edge-options label{font-size:11px;padding:6px 3px;white-space:normal;text-align:center;line-height:1.2;min-width:0}
+#selectionSidebar .hours-range-label{font-size:11px;gap:4px}
+#selectionSidebar .hours-range{margin:6px 0}
