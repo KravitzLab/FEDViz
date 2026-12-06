@@ -246,7 +246,7 @@ function selectionRawPreview(fs,eligible){
    // Centered three-hour smoothing of hourly means, separately for retained and discarded segments.
    let bucket=null,segment=[];const flush=()=>{if(bucket){segment.push({t:bucket.t/bucket.n,v:bucket.sum/bucket.n,kept:bucket.kept,k:bucket.k});bucket=null}};
    const finish=()=>{flush();for(let i=0;i<segment.length;i++){const q=segment[i],neighbors=segment.slice(Math.max(0,i-1),i+2).filter(z=>Math.abs(z.k-q.k)<=1);const v=mean(neighbors.map(z=>z.v));x.push(q.t);y.push(q.kept?null:v);rx.push(q.t);ry.push(q.kept?v:null)}segment=[];x.push(null);y.push(null);rx.push(null);ry.push(null)};
-   for(const r of valid){if(!finite(r.activity)||r.activity<0||r.activity>1)continue;const t=(r.t-anchor)/hour,k=Math.floor(t),kept=retained.has(r),split=prev&&(r.concat!==prev.concat||r.t<prev.t||r.t-prev.t>hour||kept!==prevKept);xmin=Math.min(xmin,t);xmax=Math.max(xmax,t);if(split)finish();else if(bucket&&bucket.k!==k)flush();if(!bucket)bucket={k,kept,t:0,sum:0,n:0};bucket.t+=t;bucket.sum+=100*r.activity;bucket.n++;prev=r;prevKept=kept}finish();
+   for(const r of valid){if(!finite(r.activity)||r.activity<0||r.activity>1)continue;const t=(r.t-anchor)/hour,k=Math.floor(t),kept=retained.has(r),split=prev&&(r.t<prev.t||r.t-prev.t>hour||kept!==prevKept);xmin=Math.min(xmin,t);xmax=Math.max(xmax,t);if(split)finish();else if(bucket&&bucket.k!==k)flush();if(!bucket)bucket={k,kept,t:0,sum:0,n:0};bucket.t+=t;bucket.sum+=100*r.activity;bucket.n++;prev=r;prevKept=kept}finish();
   }
   else 
   for(const r of valid){
