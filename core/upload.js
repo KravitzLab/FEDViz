@@ -94,17 +94,20 @@ async function load(list,continuingDrop=false){
   checkImportCancelled();setImportCancellable(false);
   sources=[...acceptedSources].map(file=>file.webkitRelativePath||file.name);
   if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
+  const previousFiles=append&&!autoKey&&key.length&&pending.length?[...files]:[];
   files.push(...pending);
-  if(autoKey){key=autoKey.rows;keyMsg=autoKey.name;overrides.clear();for(const name of duplicateReviewExclusions)overrides.set(name,true);focusTask='';}
+  const firstKey=!key.length;
+  if(autoKey){key=autoKey.rows;keyMsg=autoKey.name;focusTask='';}
   if(key.length){
    let n=0;const all=files.length,added=new Set(pending);
    for(const f of files){
     uploadProgress('Matching metadata · '+n+' / '+all,f.name,n,all);await uploadYield();
     if(autoKey||added.has(f)){const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};match(f,files);if(effectiveSession(f)!==before)calc(f)}
-    else if(f.status==='Matched'&&keyMatches(f,key,files)===null){const before=effectiveSession(f);f.meta={...f.baseMeta};f.status='Ambiguous';if(effectiveSession(f)!==before)calc(f)}
+    else if(previousFiles.length){const before=effectiveSession(f);reconcileAppendedKey(f,previousFiles,files);if(effectiveSession(f)!==before)calc(f)}
     n++;
    }
   }
+  if(autoKey)reconcileQCOverridesAfterKeyImport(firstKey);
   if(typeof fedAnalytics!=='undefined')fedAnalytics.record('import',pending);
   loadedSources.push(...sources);uploadProgress('Updating analysis…',pending.length+' new recordings loaded');await uploadYield();render();
   if(pending.length||autoKey){uploadProgress('Saving dataset locally…','Keeping recordings available in this browser');await uploadYield();if(append&&lastDatasetSessionName)await rememberDataset(lastDatasetSessionName,null,lastDatasetSessionOrigin,{appended:true});else await rememberDataset()}

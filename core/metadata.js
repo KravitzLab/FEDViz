@@ -58,6 +58,42 @@ function keyMatches(f,entries,recordings){
 }
 function match(f,recordings=files){if(!key.length)return;const hits=keyMatches(f,key,recordings);f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
 
+function importedKeyFields(row){
+ const {filename,...fields}=row;
+ const id=String(fields.Mouse_ID||fields.id||'').trim();
+ if(id)fields.Mouse_ID=id;
+ return fields;
+}
+// Appending can make an old ZIP alias ambiguous, or yield its relative path to
+// a newly loaded exact path. Remove only the cells still carrying old Key data.
+function reconcileAppendedKey(f,previousRecordings,recordings){
+ if(f.status!=='Matched')return;
+ const previous=keyMatches(f,key,previousRecordings);
+ if(previous?.length!==1)return;
+ const current=keyMatches(f,key,recordings);
+ if(current?.length===1&&current[0]===previous[0])return;
+ const inherited=importedKeyFields(previous[0]),edited=new Set();
+ for(const [field,value] of Object.entries(f.meta)){
+  if(field==='Mouse_ID'&&value===f.generatedMouseID)continue;
+  const expected=Object.hasOwn(inherited,field)?inherited[field]:f.baseMeta[field];
+  if(value!==expected)edited.add(field);
+ }
+ for(const field of Object.keys(inherited)){
+  if(edited.has(field))continue;
+  if(Object.hasOwn(f.baseMeta,field))f.meta[field]=f.baseMeta[field];
+  else delete f.meta[field];
+  if(field==='Mouse_ID')delete f.generatedMouseID;
+ }
+ // Do not let the removed Mouse_ID or id seed a fallback to another Key row.
+ const next=keyMatches(f,key,recordings);
+ f.status=next===null||next.length>1?'Ambiguous':next.length===1?'Matched':'Unmatched';
+ if(next?.length===1)for(const [field,value] of Object.entries(importedKeyFields(next[0]))){
+  if(edited.has(field))continue;
+  f.meta[field]=value;
+  if(field==='Mouse_ID')delete f.generatedMouseID;
+ }
+}
+
 function keyRow(r){let out={},canonical={exclude:'Exclude',id:'id',group:'Group',filename:'filename',file:'filename',mouseid:'Mouse_ID',sessiontype:'Session_type',sex:'Sex',genotype:'Genotype',strain:'Strain',weight5friday:'Weight5_Friday',weightbaseline:'Weight_Baseline',weightfinal:'Weight_Final',weightgain:'Weight_gain',weightgainpct:'Weight_gain_pct'};for(let [k,v] of Object.entries(r)){let n=norm(k);if(n&&v!=null&&String(v).trim())out[canonical[n]||k.replace(/\$/g,'').trim()]=String(v).trim()}return out}
 
 // Prefer explicit identifiers. Strip only recognizable recording dates, task labels and FED device prefixes when a subject label remains.

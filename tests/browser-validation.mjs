@@ -1,6 +1,7 @@
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
 import {checkCircadianMedians,checkCircadianPRRuns} from './circadian-estimators.mjs';
+import {checkBeamOriginalStart} from './beam-original-start.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const base = process.env.FEDVIZ_TEST_URL || 'http://127.0.0.1:8000/';
@@ -843,6 +844,81 @@ try{
    assert.equal(conflict.revision,'externally-updated');
    assert.equal(conflict.pending,true);
    assert.match(await page.locator('#projectAutosaveStatus').textContent(),/Newer save found/);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+
+ await check('First Key import preserves manual QC exclusions unless Exclude is explicit',async()=>{
+  for(const dropped of [false,true]){
+   const {page,context,errors}=await fresh();
+   try{
+    const csv=minute=>Buffer.from('DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 08:'+minute+':01,Left,FR1,1,0\n2025-01-01 08:'+minute+':02,Pellet,FR1,1,1\n2025-01-01 22:'+minute+':01,Left,FR1,2,1\n2025-01-01 22:'+minute+':02,Pellet,FR1,2,2\n');
+    const recording=(name,m)=>({name,mimeType:'text/csv',buffer:csv(m)});
+    await page.locator('#fileInput').setInputFiles([recording('m1.csv','00'),recording('m2.csv','01'),recording('m3.csv','02')]);
+    await page.waitForFunction(()=>files.length===3&&!importInProgress());
+    await tab(page,'Quality Control');
+    for(const f of ['m2.csv','m3.csv'])await page.locator('[data-qc-exclude][aria-label="Exclude '+f+'"]').check();
+    const keyCSV='Filename,Group,Exclude\nm1.csv,HFD,\nm2.csv,Chow,\nm3.csv,Chow,0\n';
+    const read=()=>page.evaluate(()=>({count:key.length,rows:files.map(f=>({group:f.meta.Group,excluded:excludedFile(f),manual:reasons(f).includes('Manually excluded')}))}));
+    assert.deepEqual((await read()).rows.map(f=>f.excluded),[false,true,true]);
+    if(dropped){
+     await tab(page,'Upload');await page.locator('#appendFEDData').check();
+     await page.evaluate(csv=>{
+      const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([csv],'first-key.csv',{type:'text/csv'}));
+      $('uploadSidebarOptions').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));
+     },keyCSV);
+    }else{
+     await tab(page,'Key');
+     await page.locator('#keyInput').setInputFiles({name:'first-key.csv',mimeType:'text/csv',buffer:Buffer.from(keyCSV)});
+    }
+    await page.waitForFunction(()=>keyMsg==='first-key.csv'&&!importInProgress()&&files.every(f=>f.status==='Matched'));
+    assert.deepEqual(await read(),{count:3,rows:[{group:'HFD',excluded:false,manual:false},{group:'Chow',excluded:true,manual:true},{group:'Chow',excluded:false,manual:false}]});
+    // Replacing an already loaded Key keeps the existing Key replacement behavior.
+    await tab(page,'Key');
+    await page.locator('#keyInput').setInputFiles({name:'replacement-key.csv',mimeType:'text/csv',buffer:Buffer.from(keyCSV)});
+    await page.waitForFunction(()=>keyMsg==='replacement-key.csv');
+    assert.deepEqual((await read()).rows.map(f=>f.excluded),[false,false,false]);
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ });
+ await check('BEAM Stats CSV preserves the original start for a filtered merged mouse',async()=>{
+  const {page,context,errors}=await fresh();
+  try{await checkBeamOriginalStart(page);assert.deepEqual(errors,[])}finally{await context.close()}
+ });
+ await check('Appending an exact Key path clears the displaced ZIP match but preserves manual edits and QC',async()=>{
+  const {context,page,errors}=await fresh();
+  try{
+   const csv=min=>'DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 08:'+min+':01,Left,FR1,1,0\n2025-01-01 08:'+min+':02,Pellet,FR1,1,1\n2025-01-01 22:'+min+':01,Left,FR1,2,1\n2025-01-01 22:'+min+':02,Pellet,FR1,2,2';
+   const zipped=await page.evaluate(async csv=>{const z=new JSZip();z.file('Chow/M1.csv',csv);return Array.from(await z.generateAsync({type:'uint8array'}))},csv('00'));
+   await page.locator('#fileInput').setInputFiles({name:'archive.zip',mimeType:'application/zip',buffer:Buffer.from(zipped)});
+   await page.waitForFunction(()=>files.length===1&&!importInProgress());
+   await tab(page,'Key');
+   const key='Filename,Group,Mouse_ID,Genotype,Notes\nChow/M1.csv,Chow,CHOW-1,WT,From Key\n';
+   await page.locator('#keyInput').setInputFiles({name:'chow-key.csv',mimeType:'text/csv',buffer:Buffer.from(key)});
+   await page.waitForFunction(()=>keyMsg==='chow-key.csv'&&files[0].status==='Matched');
+   const note=page.getByRole('textbox',{name:'Notes archive.zip/Chow/M1.csv',exact:true});
+   await note.fill('Checked raw data');await note.press('Tab');
+   await tab(page,'Quality Control');
+   await page.locator('[data-qc-exclude][aria-label="Exclude archive.zip/Chow/M1.csv"]').check();
+   const read=()=>page.evaluate(()=>files.map(f=>({name:f.name,status:f.status,mouse:f.meta.Mouse_ID,generated:f.generatedMouseID??null,group:f.meta.Group,genotype:f.meta.Genotype??null,notes:f.meta.Notes,excluded:excludedFile(f),reasons:reasons(f)})));
+   assert.deepEqual(await read(),[{name:'archive.zip/Chow/M1.csv',status:'Matched',mouse:'CHOW-1',generated:null,group:'Chow',genotype:'WT',notes:'Checked raw data',excluded:true,reasons:['Manually excluded']}]);
+   await tab(page,'Upload');
+   await page.locator('#appendFEDData').check();
+   await page.evaluate(csv=>{
+    const f=new File([csv],'M1.csv',{type:'text/csv'});Object.defineProperty(f,'webkitRelativePath',{value:'Chow/M1.csv'});
+    const dataTransfer=new DataTransfer();dataTransfer.items.add(f);
+    $('uploadSidebarOptions').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));
+   },csv('30'));
+   await page.waitForFunction(()=>files.length===2&&!importInProgress());
+   assert.deepEqual(await read(),[
+    {name:'archive.zip/Chow/M1.csv',status:'Unmatched',mouse:'M1',generated:'M1',group:'',genotype:null,notes:'Checked raw data',excluded:true,reasons:['Manually excluded']},
+    {name:'Chow/M1.csv',status:'Matched',mouse:'CHOW-1',generated:null,group:'Chow',genotype:'WT',notes:'From Key',excluded:false,reasons:[]}
+   ]);
+   await tab(page,'Quality Control');
+   await page.locator('#undoQC').click();
+   assert.deepEqual((await read()).map(f=>[f.status,f.mouse,f.group,f.excluded]),
+    [['Unmatched','M1','',false],['Matched','CHOW-1','Chow',false]]);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
