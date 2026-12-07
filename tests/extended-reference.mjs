@@ -34,14 +34,7 @@ export async function checkExtendedReference(page){
 }
 export async function checkScaleAndRecovery(page){
  const result=await page.evaluate(()=>{
-  const t=Date.UTC(2025,0,1,18),bench=[];
-  for(const n of [100,500,1000]){
-   const start=performance.now(),recordings=Array.from({length:n},(_,i)=>{const rows=['DateTime,Event,Session_Type,Active_Poke,Pellet_Count'];for(let j=0;j<60;j++){const ts=new Date(t+j*60000).toISOString().slice(0,19);rows.push([ts,j%3?'Left':'Pellet','FR1','Left',Math.floor(j/3)+1].join(','))}const f=parse('scale-'+i+'.csv',rows.join('\n'));f.meta={...f.meta,Mouse_ID:'M'+i,Group:i%2?'A':'B'};return f});
-   const parseMs=performance.now()-start;Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});const a=performance.now();const sliced=recordings.map(f=>sliceFile(f));const sliceMs=performance.now()-a;
-   const b=performance.now(),matrix=sliced.map((f,i)=>[i,Math.sin(i),Math.cos(i),i%7]);const p=computePCA(matrix),pcaMs=performance.now()-b;
-   const c=performance.now();if(n<=500)averageLinkage(standardizedMatrix(matrix));const clusterMs=n<=500?performance.now()-c:null;
-   bench.push({n,parseMs,sliceMs,pcaMs,clusterMs,correct:sliced.every(f=>f.m.Total_pellets===20&&f.m.Total_pokes===40)&&p.scores.length===n});
-  }
+  const bench=validationScaleBenchmarks();
   const f=parse('recovery.csv','DateTime,Event,Session_Type,Active_Poke,Pellet_Count\n2025-01-01 18:00:00,Left,FR1,Left,0\n2025-01-01 18:00:01,Pellet,FR1,Left,1');files=[f];selectedProtocol='FR1';const snap=JSON.parse(JSON.stringify(sessionSnapshot())),restored=decodeVizSession(snap);
   const roundTrip=restored[0].m.Total_pellets===f.m.Total_pellets&&restored[0].rows.length===f.rows.length;
   return {bench,roundTrip};

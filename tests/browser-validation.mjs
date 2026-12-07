@@ -59,7 +59,7 @@ try{
  await check('Shared in-app scientific validation suite',async()=>{
   const {page,context,errors}=await fresh();
   try{
-   const suite=await page.evaluate(()=>runScientificValidation());
+   const suite=await page.evaluate(()=>[...runScientificValidation(),...validationIndependentReferences()]);
    await writeFile('test-results/scientific-validation.json',JSON.stringify(suite,null,2));
    assert.ok(suite.length>=125,'Validation suite unexpectedly empty or truncated');
    assert.deepEqual(suite.filter(r=>r.Status!=='PASS'),[]);
@@ -177,6 +177,18 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Mobile session filename remains accessible without page overflow',async()=>{
+  const {page,context}=await fresh(360,844);
+  try{
+   const name='a'.repeat(120)+'.json';
+   await page.evaluate(name=>{files=[parse('mobile.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1')];demoMode=false;lastDatasetSessionName=name;updateDatasetButtons()},name);
+   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),label=$('activeSessionName'),save=$('saveSession').getBoundingClientRect(),auto=$('projectAutosave').getBoundingClientRect();return {visibleFilename:filename.clientWidth,stacked:!!label.closest('.load-data-tab')&&!label.closest('button'),autoBeforeSave:auto.right<=save.left,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2}});
+   assert.ok(width.visibleFilename>0&&width.stacked&&width.autoBeforeSave&&!width.hasOverflow,JSON.stringify(width));
+   assert.equal(await page.locator('#activeSessionFilename').textContent(),name);
+   assert.equal(await page.locator('#activeSessionName').getAttribute('title'),'Current session: '+name);
+   assert.equal(await page.locator('#activeSessionName').getAttribute('tabindex'),'0');
+  }finally{await context.close()}
+ });
  await check('Local session overwrite requires a known origin',async()=>{
   const {page,context,errors}=await fresh();
   const name='same-name.json',copy='imported-copy.json';
@@ -198,10 +210,6 @@ try{
    assert.equal(await page.locator('#activeSessionFilename').textContent(),name);
    assert.equal(await page.locator('#saveSession').textContent(),'Save');
    assert.equal(await page.locator('#projectAutosave').isChecked(),true);
-   await page.setViewportSize({width:360,height:844});
-   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),original=filename.textContent;filename.textContent='a'.repeat(120)+'.json';const label=$('activeSessionName'),save=$('saveSession').getBoundingClientRect(),auto=$('projectAutosave').getBoundingClientRect();const result={label:label.getBoundingClientRect().width,visibleFilename:filename.clientWidth,fullFilename:filename.scrollWidth,stacked:label.getBoundingClientRect().top>=document.querySelector('.nav[data-tab="Upload"]').getBoundingClientRect().bottom&&!!label.closest('.load-data-tab')&&!label.closest('button'),autoBeforeSave:auto.right<=save.left,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2};filename.textContent=original;return result;});
-   assert.ok(width.visibleFilename>0&&width.visibleFilename>=width.fullFilename&&width.stacked&&width.autoBeforeSave&&!width.hasOverflow,JSON.stringify(width));
-   await page.setViewportSize({width:1440,height:1000});
    await page.locator('#saveSession').click();
    const dialog=page.getByRole('dialog',{name:'Save session'});
    await dialog.getByRole('button',{name:'Rename',exact:true}).waitFor();

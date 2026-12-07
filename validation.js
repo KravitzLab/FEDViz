@@ -303,6 +303,62 @@ function runScientificValidation(){
  }finally{Object.assign(slice,snapshot.slice);Object.assign(qc,snapshot.qc);mealGap=snapshot.gap;mealMinimum=snapshot.minimum;logs.splice(0,logs.length,...snapshot.logs)}
  return results;
 }
+function validationScaleBenchmarks(){
+ const snapshot={slice:{...slice},logs:[...logs]};
+ try{
+  const t=Date.UTC(2025,0,1,18),bench=[];
+  for(const n of [100,500,1000]){
+   const start=performance.now(),recordings=Array.from({length:n},(_,i)=>{const rows=['DateTime,Event,Session_Type,Active_Poke,Pellet_Count'];for(let j=0;j<60;j++){const ts=new Date(t+j*60000).toISOString().slice(0,19);rows.push([ts,j%3?'Left':'Pellet','FR1','Left',Math.floor(j/3)+1].join(','))}const f=parse('scale-'+i+'.csv',rows.join('\n'));f.meta={...f.meta,Mouse_ID:'M'+i,Group:i%2?'A':'B'};return f});
+   const parseMs=performance.now()-start;Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});const a=performance.now();const sliced=recordings.map(f=>sliceFile(f));const sliceMs=performance.now()-a;
+   const b=performance.now(),matrix=sliced.map((f,i)=>[i,Math.sin(i),Math.cos(i),i%7]);const p=computePCA(matrix),pcaMs=performance.now()-b;
+   const c=performance.now();if(n<=500)averageLinkage(standardizedMatrix(matrix));const clusterMs=n<=500?performance.now()-c:null;
+   bench.push({n,parseMs,sliceMs,pcaMs,clusterMs,correct:sliced.every(f=>f.m.Total_pellets===20&&f.m.Total_pokes===40)&&p.scores.length===n});
+  }
+
+ return bench;
+ }finally{Object.assign(slice,snapshot.slice);logs.splice(0,logs.length,...snapshot.logs)}
+}
+function validationIndependentReferences(){
+ const out=[],snap={slice:{...slice},qc:{...qc},logs:[...logs]};
+ const check=(name,expected,fn,tol=1e-6)=>{
+  try{const actual=JSON.parse(JSON.stringify(fn()));
+   const equal=(a,b)=>Array.isArray(b)?Array.isArray(a)&&a.length===b.length&&b.every((v,i)=>equal(a[i],v)):b!==null&&typeof b==='object'?a!=null&&Object.entries(b).every(([k,v])=>equal(a[k],v)):typeof b==='number'?typeof a==='number'&&Math.abs(a-b)<=tol*Math.max(1,Math.abs(b)):a===b;
+   out.push({Test:name,Status:equal(actual,expected)?'PASS':'FAIL',Expected:JSON.stringify(expected),Actual:JSON.stringify(actual),Tolerance:tol});
+  }catch(error){out.push({Test:name,Status:'FAIL',Expected:JSON.stringify(expected),Actual:String(error),Tolerance:tol})}
+ };
+ try{
+ Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});Object.assign(qc,qcDefaults);
+ // Expected Welch values generated with scipy.stats.ttest_ind(equal_var=False).
+ const cases=[
+ [[1,2,3],[3,4,5],[-2.449489742783178,4,.07048399691021992,-4.266957935527519,.2669579355275191]],
+ [[1,2,4,8],[2,3,5],[.2338901348624939,4.54543278124796,.8252342754329659,-4.303964434381676,5.137297767715008]],
+ [[2,4,8,9],[1,2,3,4,5,6],[1.2362450755382013,4.301586941479407,.27958221908865605,-2.6665042887999277,7.166504288799928]]];
+ cases.forEach(([a,b,expected],i)=>check('SciPy Welch reference '+(i+1),expected,()=>{const r=welchTest(a,b);return [r.t,r.df,r.p,r.CI95_low,r.CI95_high]}));
+ const matrix=[[1,2],[2,1],[3,5],[4,3],[6,8]];
+ check('NumPy PCA variance reference',[92.62213265014073,7.377867349859278],()=>computePCA(matrix).components.map(c=>c.variance));
+ check('SciPy average-linkage reference',[.632566518352339,.888679238955648,1.4745511106565043,2.657106274670945],()=>averageLinkage(standardizedMatrix(matrix)).merges.map(m=>m.height));
+ check('Independent Kaplan–Meier RMST reference',[.2,31],()=>{const r=mealInitiationSurvival([10,20,30,40,100].map((duration,i)=>({duration,event:i<4})),60);return [r.survival,r.rmst]});
+ for(const peak of [3.5,12,23])check('Analytic cosinor reference (peak '+peak+' h)',[35,24,peak,1],()=>{const r=beamCosFit(Array.from({length:24},(_,h)=>35+12*Math.cos((h-peak)*Math.PI/12)));return [r.mesor,r.range,r.peak,r.r2]});
+ }finally{Object.assign(slice,snap.slice);Object.assign(qc,snap.qc);logs.splice(0,logs.length,...snap.logs)}
+ return out;
+}
+function validationSummaryGraphics(output,results,bench){
+ const panel=document.createElement('section');panel.style.cssText='padding:12px 0;display:grid;gap:8px';
+ const passed=results.filter(r=>r.Status==='PASS').length,failed=results.length-passed;
+ const headline=document.createElement('h3');headline.textContent=(failed?'Validation needs attention':'All checks passed')+' · '+passed+' / '+results.length;headline.style.margin='0';panel.append(headline);
+ const bar=document.createElement('div');bar.setAttribute('role','img');bar.setAttribute('aria-label',passed+' passed, '+failed+' failed');bar.style.cssText='display:flex;height:14px;border-radius:7px;overflow:hidden;background:rgba(128,128,128,.2)';
+ for(const [n,color] of [[passed,'#38ad86'],[failed,'#e35e5e']])if(n){const segment=document.createElement('span');segment.style.cssText='background:'+color+';flex:'+n;bar.append(segment)}panel.append(bar);
+ const info=document.createElement('small');info.textContent='Synthetic inputs only. Independent reference examples are a subset of the full GitHub Actions suite. Timings are device-specific and exclude interface rendering.';panel.append(info);
+ if(bench.length){const title=document.createElement('strong');title.textContent='Performance · 60 events per simulated recording';panel.append(title);
+ for(const [key,label] of [['parseMs','Parsing'],['sliceMs','Filtering'],['pcaMs','PCA'],['clusterMs','Clustering']]){
+  const heading=document.createElement('small');heading.textContent=label;panel.append(heading);
+  const max=Math.max(1,...bench.map(r=>r[key]??0));
+  for(const r of bench){const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:80px 1fr 75px;align-items:center;gap:8px;font-size:12px';
+   const name=document.createElement('span');name.textContent=r.n+' mice';const track=document.createElement('div');track.style.cssText='height:10px;background:rgba(128,128,128,.15);border-radius:4px;overflow:hidden';const value=document.createElement('span');value.textContent=r[key]===null?'Not run':r[key].toFixed(1)+' ms';if(r[key]!==null){const fill=document.createElement('div');fill.style.cssText='height:100%;background:#9583ce;width:'+(100*r[key]/max)+'%';track.append(fill)}row.append(name,track,value);panel.append(row)}
+ }
+ }
+ output.prepend(panel);
+}
 let validationRun=0;
 async function showValidation(){
  const run=++validationRun,dialog=$('validationDialog'),summary=$('validationSummary'),output=$('validationResults'),download=$('validationDownload');
@@ -312,8 +368,10 @@ async function showValidation(){
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  await delay(60);
  if(run!==validationRun||!dialog.open)return;
- const results=runScientificValidation();
+ const results=[...runScientificValidation(),...validationIndependentReferences()];
+ let bench=[];try{bench=validationScaleBenchmarks();for(const r of bench)results.push({Test:'Scale benchmark: '+r.n+' recordings',Status:r.correct?'PASS':'FAIL',Expected:'20 pellets, 40 pokes per recording; correct PCA score count',Actual:JSON.stringify(r)})}catch(e){results.push({Test:'Scale benchmarks',Status:'FAIL',Expected:'Successful computation',Actual:String(e)})}
  const categories=[{"name":"Parsing & recording metrics","tests":["Timestamp parser","Invalid calendar date rejected","Generic PR pokes resolve binary side and counter fallback","CSV parser and pellet/poke totals","Folder import retains nested CSVs only","Folder import preserves relative path","Recording duration (actual retained timestamps)","Daily pellet normalization","Timing filters retrieval outliers","Timing filters invalid poke durations","Probability percent and fraction equivalent","Fractional probability pair normalized","Probability side inferred correctly","Poke rate includes distinct event types"]},{"name":"Data selection & alignment","tests":["First two trials","Free feeding ignores trial limits","Trial selection depends on recording, not selected protocol","PR1 block selection retains completed run and reset","PR1 block selection omits incomplete beginning","Bandit block selection retains full twenty-pellet block","Incomplete block controls can both be disabled","Last two trials","Combined limits reject insufficient retained trials","Combined limits allow incomplete when requested","Circadian start alignment","Circadian end alignment","End-aligned 24h interval","Short recordings default to no synchronization","Multiday recordings default to clock synchronization","Mixed durations protect short recordings","Empty analysis identifies alignment problem","Empty analysis identifies trial window problem","Explicit synchronization preserved"]},{"name":"Quality control","tests":["RTC detects backward timestamps","RTC detects invalid timestamps","RTC issues do not automatically exclude recordings","RTC warning remains available without automatic exclusion","QC switch ignores segment boundary","QC switch ignores startup","Non-bandit session has zero minimum switches","Bandit session uses configured switch threshold","Unknown session has zero minimum switches"]},{"name":"Metadata matching & numeric fields","tests":["Mouse ID fallback removes device prefix when subject remains","Mouse ID fallback preserves explicit ID","Mouse ID fallback does not merge ambiguous filenames","Shortcut rejects FED event table","Shortcut accepts filename key","Naive prioritized in default group order","Group drag moves category without changing membership","Metadata exact path wins","Metadata rejects substring ID","Metadata accepts delimited ID","Metadata flags duplicate basename","Metadata numeric exponent","Metadata blank is missing","Metadata nonnumeric rejected"]},{"name":"Bandit behavior","tests":["Pre-reversal accuracy","Win-stay and lose-shift","No rich-side accuracy undefined","Win-stay accepts ten-minute interval","Win-stay rejects interval over ten minutes","Lose-shift retains two-minute limit","Empirical reward rate known synthetic","Reward not carried across restart","Delayed pellet not attributed to old choice","Bandit schedules distinguished","Bandit mixed schedule flagged","Pre-reversal accuracy excludes final choice"]},{"name":"PR1 demand & breakpoints","tests":["PR session aliases route to PR1","PR session aliases do not match unrelated tasks","PR1 excludes unfinished final run","PR1 completed breakpoint median","PR1 completed run count","PR1 no completed blocks","PR1 no completed breakpoint","PR1 multiple completed blocks","PR1 segment transition is not a completed block","PR1 fit requires three prices","PR1 fit recovers synthetic midpoint","PR1 excludes partial initial run","PR1 excludes unfinished earlier segment"]},{"name":"Circadian analysis","tests":["Meal spanning hourly boundary","Circadian accuracy pooled by trials","Circadian zero-event observed hour","Circadian excessive span guarded"]},{"name":"Daily analysis","tests":["Daily clock alignment includes partial final day","Daily clock alignment preserves three-day labels","Daily first 24 hours keeps complete day without boundary events","Daily gaps crossing the start are retained after clipping","Daily genuinely partial day is included"]},{"name":"Meal analysis & grazing","tests":["Meal detection and grazing","Meal no pellets undefined fraction","Meal cutoff separates events","Meal segment boundary separates events","Same-second distinct pellets retained"]},{"name":"Statistics","tests":["Correlation perfect positive","Correlation perfect negative slope","Correlation constant metric rejected","Correlation insufficient observations","Correlation reference p-value","Welch reference equal sample variance","One-way ANOVA reference F"]},{"name":"Principal component analysis","tests":["PCA variance explained","PCA orthogonal scores","PCA wide matrix supported","PCA constant metric rejected","PCA collinear components rejected"]},{"name":"Session files & PDF export","tests":["VIZ session recording round-trip","VIZ invalid format rejected","VIZ version matches displayed release","Vector PDF converter loaded"]}];
+ categories.unshift({name:'Independent numerical references',tests:results.filter(r=>r.Tolerance!==undefined).map(r=>r.Test)},{name:'Performance benchmarks',tests:results.filter(r=>r.Test.startsWith('Scale benchmark')).map(r=>r.Test)});
  const listed=new Set(categories.flatMap(c=>c.tests));const unlisted=results.filter(r=>!listed.has(r.Test));if(unlisted.length)categories.push({name:'Additional validation tests',tests:unlisted.map(r=>r.Test)});
  const lookup=new Map(results.map(r=>[r.Test,r])),ordered=[],entries=[];
  for(const category of categories){
@@ -322,14 +380,15 @@ async function showValidation(){
   const section=document.createElement('section');section.className='validation-category';section.hidden=true;
   const heading=document.createElement('h3');heading.className='validation-category-heading';heading.textContent=category.name;
   const count=document.createElement('span');count.className='validation-category-count';count.textContent='0 / '+matches.length+' passed';heading.appendChild(count);section.appendChild(heading);
-  const content=document.createElement('div');content.innerHTML=table(matches);section.appendChild(content);output.appendChild(section);
+  const meter=document.createElement('progress');meter.max=matches.length;meter.value=0;meter.setAttribute('aria-label',category.name+' passed');meter.style.cssText='width:100%;height:8px;accent-color:#38ad86';section.appendChild(meter);
+  const details=document.createElement('details');const toggle=document.createElement('summary');toggle.textContent='Test details';details.append(toggle);const content=document.createElement('div');content.innerHTML=table(matches);details.appendChild(content);section.appendChild(details);output.appendChild(section);
   const rows=Array.from(content.querySelectorAll('tbody tr'));rows.forEach(tr=>tr.hidden=true);
-  const group={section,count,passed:0,failed:0,total:matches.length};
+  const group={section,count,meter,details,passed:0,failed:0,total:matches.length};
   matches.forEach((result,i)=>{ordered.push({Category:category.name,...result});entries.push({result,tr:rows[i],group})});
  }
  let passed=0,failed=0;
  for(let i=0;i<entries.length;i++){
-  await delay(30);
+  if(i%12===0)await delay(16);
   if(run!==validationRun||!dialog.open)return;
   const {result,tr,group}=entries[i],pass=result.Status==='PASS';
   group.section.hidden=false;
@@ -337,13 +396,15 @@ async function showValidation(){
   if(tr){tr.hidden=false;tr.classList.add(pass?'validation-pass':'validation-fail');
    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&tr.animate)tr.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:100,easing:'ease-out'});
   }
+  group.meter.value=group.passed;if(group.failed)group.details.open=true;
   group.count.textContent=group.passed+' / '+group.total+' passed'+(group.failed?' · '+group.failed+' failed':'');
   group.count.classList.toggle('validation-category-fail',group.failed>0);
   group.count.classList.toggle('validation-category-pass',group.passed===group.total);
   summary.textContent=(i+1)+' of '+entries.length+' completed · '+passed+' passed · '+failed+' failed';
  }
  summary.textContent=passed+' of '+results.length+' tests passed · '+version;
- download.onclick=()=>save('FEDViz_validation',ordered.map(r=>({Version:version,...r})));
+ validationSummaryGraphics(output,results,bench);
+ const date=new Date().toISOString();download.onclick=()=>save('FEDViz_validation',ordered.map(r=>({Version:version,Date:date,Browser:navigator.userAgent,...r})));
  download.disabled=false;
 }
 $('validationDialog').addEventListener('close',()=>{validationRun++});
