@@ -3,7 +3,7 @@ const fr1Hour=3600000,fr1Tolerance=1e-10;
 function fr1Observation(f){
  const rows=f.rows.filter(r=>finite(r.t));if(!rows.length)return null;
  const first=finite(f.observedStart)?f.observedStart:rows.reduce((m,r)=>Math.min(m,r.t),Infinity);
- const end=finite(f.alignedEnd)&&!modeTrials()?f.alignedEnd:rows.reduce((m,r)=>Math.max(m,r.t),-Infinity);
+ const end=finite(f.alignedEnd)?f.alignedEnd:rows.reduce((m,r)=>Math.max(m,r.t),-Infinity);
  const anchor=finite(f.clockAnchor)?f.clockAnchor:first;
  return {observedFrom:(first-anchor)/fr1Hour,observedTo:(end-anchor)/fr1Hour,pellets:rows.filter(r=>r.e==='Pellet').map(r=>(r.t-anchor)/fr1Hour).sort((a,b)=>a-b)};
 }

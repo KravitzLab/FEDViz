@@ -34,7 +34,7 @@ function reversalMetrics(rows){
   const firstCorrect=after.indexOf(1);if(firstCorrect>=0)perseveration.push(firstCorrect);
   for(let k=4;k<after.length;k++)if(after.slice(k-4,k+1).reduce((s,v)=>s+v,0)>=4){criterion.push(k+1);break}
  }
- return {Bandit_reversals:total.n,Bandit_reversals_eligible:eligible.n,PostReversalAccuracy5:mean(post),Reversal_cost:mean(cost),Perseveration_choices:mean(perseveration),Perseveration_observed:perseveration.length,Trials_to_criterion:mean(criterion),Criterion_reversals:criterion.length,PostReversal_n:post.length};
+ return {Bandit_reversals:total.n,Bandit_reversals_eligible:eligible.n,PostReversalAccuracy5:mean(post),Reversal_cost:mean(cost),Perseveration_choices:mean(perseveration),Perseveration_observed:perseveration.length,Trials_to_criterion:mean(criterion),Criterion_reversals:criterion.length,Reversal_criterion_attainment_pct:total.n?100*criterion.length/total.n:NaN,Reversal_new_side_attainment_pct:total.n?100*perseveration.length/total.n:NaN,PostReversal_n:post.length};
 }
 
  // Five-lag signed rewarded/unrewarded choice model. Ridge penalty prevents separation.
