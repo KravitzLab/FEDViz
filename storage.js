@@ -143,6 +143,7 @@ async function rememberDataset(sessionName='',sessionBytes=null,origin=null,{app
  updateDatasetButtons();if($('recentSessionList'))void refreshRecentSessions();
 }
 function rememberMetadata(){
+ if(page===2)keyDownloadFeedback();
  scheduleProjectAutosave();
  if(!currentDatasetId||!files.length||demoMode)return;
  const state=metadataSnapshot(currentDatasetId);

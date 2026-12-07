@@ -94,6 +94,19 @@ try{
 
  await check('Extended independent numerical references',async()=>{const {page,context}=await fresh();try{await checkExtendedReference(page)}finally{await context.close()}});
  await check('Scale and session round trip benchmarks',async()=>{const {page,context}=await fresh();try{await checkScaleAndRecovery(page)}finally{await context.close()}});
+ await check('Key download is prominent and reflects metadata edits',async()=>{
+  const {page,context}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
+   await tab(page,'Key');
+   const button=page.getByRole('button',{name:'Download Key (CSV)'});
+   assert.ok(await button.isVisible());assert.ok(await page.locator('#keySidebarOptions #exportKey').count()===1);
+   const group=page.locator('#keyTable input[data-field="Group"]').first();await group.fill('Download feedback test');await group.press('Tab');
+   await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
+   const promise=page.waitForEvent('download');await button.click();const download=await promise;assert.equal(download.suggestedFilename(),'FEDViz_key.csv');
+   await page.locator('#keyDownloadStatus').filter({hasText:'Key download started'}).waitFor();
+  }finally{await context.close()}
+ });
  await check('Bandit demo: visible tabs and learning consistency',async()=>{
   const {page,context,errors}=await fresh();
   try{
