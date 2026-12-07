@@ -213,6 +213,14 @@ function runScientificValidation(){
   test('Absolute satiety four categories',[3,3,3,3],()=>{const pairs=[2,3,4,5].flatMap(size=>Array.from({length:3},()=>({size,gap:10})));return mealSatietyFit(pairs).counts});
   test('Absolute satiety requires at least two supported bins',true,()=>Number.isNaN(mealSatietyFit([{size:2,gap:10}]).index));
   test('Meal initiation fixed one-minute gap',[60,1,89],()=>[mealInitiationGap,mealInitiationCohort([]).edges[0],mealInitiationSurvival(Array.from({length:5},()=>({duration:100,event:false})),90).rmst]);
+  test('An observed terminal meal remains an event regardless of a later nonmeal row',[5,0,58,5,0,58,0],()=>{
+   const terminal=(latePoke,secondMeal=true)=>{
+    const rows=Array.from({length:5},(_,concat)=>[[0,'Startup'],[3.5,'PelletTaken'],[4,'PelletTaken'],[63,'PelletTaken'],[63.5,secondMeal?'PelletTaken':'Left'],[latePoke,'Right']].map(([m,e])=>row(m/60,e,{concat}))).flat();
+    const intervals=mealInitiationIntervals(rec(rows)),metrics=mealInitiationMetrics(intervals);
+    return [intervals.filter(o=>o.event).length,metrics.Meal_init_meal_free_60_pct,metrics.Meal_init_rmst_90_min];
+   };
+   return [...terminal(63.75),...terminal(66),terminal(63.75,false)[0]];
+  });
   test('Meal cutoff separates events',[0,2],()=>{const m=mealData(rec([row(0,'Pellet'),row(60/3600,'Pellet')])).metrics;return [m.Meal_count,m.Meal_pellets_outside]});
   test('Meal segment boundary separates events',0,()=>mealData(rec([row(0,'Pellet',{concat:'a'}),row(1/3600,'Pellet',{concat:'b'})])).metrics.Meal_count);
   test('VIZ version matches displayed release',true,()=>sessionSnapshot().appVersion===document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''));

@@ -356,6 +356,15 @@ try{
    await page.locator('#discLimit').selectOption('all');
    const card=page.locator('.discovery-card[data-metric="FR1 · Total_pokes"]');
    await card.locator('.discovery-p').filter({hasText:'significant'}).waitFor();
+   const before=await card.locator('.discovery-p').textContent();
+   await page.locator('#discGroupField').selectOption('Genotype');
+   await page.waitForFunction(()=>{const plot=document.querySelector('.discovery-card[data-metric="FR1 · Total_pokes"] .js-plotly-plot');return plot?.data?.filter(x=>x.mode==='markers').map(x=>x.name+':'+x.x.length).sort().join(',')==='Het:6,WT:6'});
+   assert.equal(await card.locator('.discovery-p').textContent(),before);
+   assert.match(await page.locator('#discGroupLegend').textContent(),/Het.*WT/);
+   assert.doesNotMatch(await page.locator('#discGroupLegend').textContent(),/Conflicting/);
+   await page.locator('#discScope').selectOption('across');
+   await page.waitForFunction(()=>{const plot=document.querySelector('.discovery-card[data-metric="FREE_FEED · Total_pellets"] .js-plotly-plot');return plot?.data?.some(x=>x.name==='Conflicting labels'&&x.x.length===12)});
+   await page.locator('#discScope').selectOption('within');
    await page.locator('#discAdjustField').selectOption('Genotype');
    await card.locator('.discovery-p').filter({hasText:'Adjusted p = 1.000'}).waitFor();
    const csv=await page.evaluate(()=>{const old=save;try{let rows;save=(_,r)=>{rows=r};$('discExport').click();return rows.find(r=>r.Metric_X==='FR1 · Total_pokes')}finally{save=old}});
