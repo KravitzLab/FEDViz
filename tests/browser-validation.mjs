@@ -933,6 +933,25 @@ try{
   }finally{await context.close()}
  });
 
+ await check('All metrics checkbox stays in its own row and toggles the metric list',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();
+   await page.waitForFunction(()=>files.length===40&&!datasetBusy);
+   await tab(page,'PCA');
+   const all=page.getByRole('checkbox',{name:'Select or clear all metrics',exact:true});
+   const withinRow=await all.evaluate(input=>{
+    const {x,y,width,height}=input.getBoundingClientRect(),row=input.parentElement.getBoundingClientRect();
+    return x>=row.left&&x+width<=row.right&&y>=row.top&&y+height<=row.bottom;
+   });
+   assert.ok(withinRow,'All metrics checkbox is outside the visible row');
+   await all.check();
+   assert.equal(await page.locator('#analysisFilters [data-met]:not(:checked)').count(),0);
+   await all.uncheck();
+   assert.equal(await page.locator('#analysisFilters [data-met]:checked').count(),0);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Multivariate plot archives export labeled UMAP and clustering plots',async()=>{
   const {page,context,errors}=await fresh();
   try{
