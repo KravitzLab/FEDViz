@@ -359,9 +359,19 @@ function validationIndependentReferences(){
 function validationSummaryGraphics(output,results,bench){
  const panel=document.createElement('section');panel.style.cssText='padding:12px 0;display:grid;gap:8px';
  const passed=results.filter(r=>r.Status==='PASS').length,failed=results.length-passed;
- const headline=document.createElement('h3');headline.textContent=(failed?'Validation needs attention':'All checks passed')+' · '+passed+' / '+results.length;headline.style.margin='0';panel.append(headline);
- const bar=document.createElement('div');bar.setAttribute('role','img');bar.setAttribute('aria-label',passed+' passed, '+failed+' failed');bar.style.cssText='display:flex;height:14px;border-radius:7px;overflow:hidden;background:rgba(128,128,128,.2)';
- for(const [n,color] of [[passed,'#38ad86'],[failed,'#e35e5e']])if(n){const segment=document.createElement('span');segment.style.cssText='background:'+color+';flex:'+n;bar.append(segment)}panel.append(bar);
+ const percent=results.length?100*passed/results.length:0,displayPercent=failed?Math.min(99.9,Math.round(percent*10)/10):percent;
+ const hero=document.createElement('div');hero.style.cssText='display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:4px 0 12px';
+ const ring=document.createElement('div');ring.style.cssText='position:relative;width:96px;height:96px;flex:0 0 96px;display:grid;place-items:center';ring.setAttribute('role','img');ring.setAttribute('aria-label',passed+' of '+results.length+' checks passed');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+ const circle=(stroke)=>{const c=document.createElementNS(ns,'circle');for(const [k,val] of Object.entries({cx:50,cy:50,r:44,fill:'none',stroke,'stroke-width':8}))c.setAttribute(k,val);return c};
+ svg.append(circle(failed?'#e35e5e':'rgba(128,128,128,.22)'));const arc=circle('#38ad86');arc.setAttribute('pathLength','100');arc.setAttribute('stroke-dasharray',percent+' 100');arc.setAttribute('transform','rotate(-90 50 50)');svg.append(arc);ring.append(svg);
+ const center=document.createElement('div');center.style.cssText='position:relative;text-align:center;line-height:1.15';const number=document.createElement('strong');number.style.fontSize='23px';number.textContent=displayPercent+'%';const sub=document.createElement('div');sub.style.fontSize='11px';sub.textContent='passed';center.append(number,sub);ring.append(center);hero.append(ring);
+ const copy=document.createElement('div');copy.style.cssText='display:grid;gap:5px;flex:1;min-width:160px';const headline=document.createElement('h3');headline.textContent=failed?'Validation needs attention':'All tests passed';headline.style.cssText='margin:0;font-size:20px;color:'+(failed?'#e35e5e':'#38ad86');copy.append(headline);
+ const release=document.createElement('strong');release.textContent='FEDViz '+document.querySelector('.app-version').textContent;copy.append(release);
+ const count=document.createElement('div');count.textContent=passed+'/'+results.length+' checks passed in this browser';copy.append(count);
+ const numerical=results.filter(r=>r.Tolerance!==undefined),mismatches=numerical.filter(r=>r.Status!=='PASS').length;
+ if(numerical.length){const note=document.createElement('div');note.textContent=mismatches?mismatches+' independent numerical reference check'+(mismatches===1?'':'s')+' failed':'Zero failed independent numerical reference checks';note.style.fontSize='13px';copy.append(note)}
+ hero.append(copy);panel.append(hero);
  const info=document.createElement('small');info.textContent='Synthetic inputs only. Independent reference examples are a subset of the full GitHub Actions suite. Timings are device-specific and exclude interface rendering.';panel.append(info);
  if(bench.length){const title=document.createElement('strong');title.textContent='Performance · 60 events per simulated recording';panel.append(title);
  for(const [key,label] of [['parseMs','Parsing'],['sliceMs','Filtering'],['pcaMs','PCA'],['clusterMs','Clustering']]){
