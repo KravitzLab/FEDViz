@@ -26,7 +26,8 @@ function crossTaskCollect(){
   applyProtocolSettings(p,true);qc.excludeRTC=original.qc.excludeRTC;
   invalidateMetadataMetrics();resetColorLookup();qc.switches=selectedSwitchMinimum();
   const fs=selectedFiles();if(autoGroup)gx=defaultGroup(fs);if(autoSex)gh=new Set(fs.map(f=>String(f.meta.Sex||'').trim().toLowerCase()).filter(Boolean)).size>1?'Sex':'';
-  if(!p){Object.assign(slice,{syncMode:'None',syncManual:true,mode:'All data'});}else applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
+  // Use the same automatic clock alignment as the task tabs, even before a task is visited.
+  applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
   const values=correlationMetricRows(retained);
   const keys=new Set(crossTaskMetricNames());
   tasks.push({task,total:task==='BEAM'?beamSourceGroups(fs).length:fs.length,records:values.map(({f,v})=>({id:crossMouseID(f),inferred:!!crossMouseID(f)&&!crossMouseID(f,false),group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))}))});

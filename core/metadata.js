@@ -1,21 +1,51 @@
 // FEDViz — core/metadata.js
 function normalizedKeyPath(v){return String(v||'').trim().replace(/\\/g,'/').replace(/^\.\//,'').replace(/\.csv$/i,'').toLowerCase()}
+// ZIP imports prepend the archive path to the full member path. Only remove
+// that container prefix; arbitrary directory suffixes are not interchangeable.
+function archiveRelativeKeyPath(path){
+ const boundary=path.indexOf('.zip/');
+ return boundary<0?'':path.slice(boundary+5);
+}
 function keyMatches(f,entries,recordings){
- const path=normalizedKeyPath(f.name),base=stem(f.name);
- let hits=entries.filter(k=>k.filename&&normalizedKeyPath(k.filename)===path);
- if(hits.length){if(!path.includes('/')&&recordings.filter(other=>stem(other.name)===base).length>1)return null;return hits}
- hits=entries.filter(k=>k.filename&&stem(k.filename)===base);
+ const path=normalizedKeyPath(f.name),base=path.split('/').pop();
+ const named=entries.filter(k=>k.filename).map(k=>({k,path:normalizedKeyPath(k.filename)}));
+ const at=path=>named.filter(o=>o.path===path).map(o=>o.k);
+ const recordingPath=r=>normalizedKeyPath(r.name);
+ // A direct recording path takes precedence over an archive-relative alias.
+ // A full internal path shared by multiple archives needs a qualified Key.
+ function archiveHits(path,project=recordingPath,repeatedPath=false){
+  const relative=archiveRelativeKeyPath(path);
+  if(!relative.includes('/'))return [];
+  const hits=at(relative);
+  if(!hits.length)return [];
+  const others=recordings.filter(r=>r!==f).map(project);
+  if(others.includes(relative))return [];
+  return others.some(p=>(!repeatedPath||p!==path)&&archiveRelativeKeyPath(p)===relative)?null:hits;
+ }
+ let hits=at(path);
  if(hits.length){
-  if(recordings.filter(other=>stem(other.name)===base).length>1)return null;
+  if(path.includes('/')?recordings.filter(r=>recordingPath(r)===path).length>1:recordings.filter(r=>stem(r.name)===base).length>1)return null;
+  return hits;
+ }
+ hits=archiveHits(path);
+ if(hits===null||hits.length)return hits;
+ // Fall back to a basename only when the Key deliberately has no directory.
+ hits=at(base);
+ if(hits.length){
+  if(recordings.filter(r=>stem(r.name)===base).length>1)return null;
   return hits;
  }
  // BEAM daily exports append YYYYMMDDHH to a stable recording name.
- // Only a unique, explicit key filename may associate daily files with a mouse.
+ // Preserve a stable basename Key, but if it specifies a directory, keep it.
  if(isBeam(f)){
-  const dailyBase=v=>stem(v).replace(/_20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])$/,'');
-  const stable=dailyBase(f.name);
-  if(stable!==base){
-   hits=entries.filter(k=>k.filename&&stem(k.filename)===stable);
+  const dailyPath=r=>recordingPath(r).replace(/_20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])$/,'');
+  const stable=dailyPath(f);
+  if(stable!==path){
+   hits=at(stable);
+   if(hits.length)return hits;
+   hits=archiveHits(stable,dailyPath,true);
+   if(hits===null||hits.length)return hits;
+   hits=at(stable.split('/').pop());
    if(hits.length)return hits;
   }
  }

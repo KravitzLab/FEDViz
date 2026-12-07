@@ -435,6 +435,90 @@ try{
    }finally{await context.close()}
   }
  });
+ await check('Discovery uses task defaults before the task is visited',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const session=await page.evaluate(()=>{
+    const t=Date.UTC(2025,0,1,18),hour=3600000;
+    files=Array.from({length:8},(_,i)=>['FR1','Free'].map(task=>{
+     const events=[[t-hour,'Startup']];
+     if(task==='Free')for(let k=0;k<=i;k++)events.push([t-hour+1000*(k+1),'Pellet']);
+     for(let k=0;k<(task==='Free'?2:i+3);k++)events.push([t+hour+(k+1)*1000,'Pellet']);
+     events.push([t+4*hour+1000,'Left'],[t+29*hour,'Status']);
+     const header='DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count';
+     const data=[header,...events.map(([stamp,event],i)=>[new Date(stamp).toISOString().slice(0,19),event,task,i,i].join(','))].join('\n');
+     const f=parse(task+i+'.csv',data);f.meta={...f.meta,Group:'G',Mouse_ID:'M'+i};return f;
+    })).flat();
+    selectedProtocol='FR1';Object.assign(qc,qcDefaults);
+    Object.assign(slice,sliceDefaults,{syncMode:'ClockTime',syncMinute:1080,syncManual:false,mode:'All data'});
+    const out=JSON.stringify(sessionSnapshot());files=[];return out;
+   });
+   await page.locator('#vizInput').setInputFiles({name:'discovery-defaults.json',mimeType:'application/json',buffer:Buffer.from(session)});
+   await page.waitForFunction(()=>lastDatasetSessionName==='discovery-defaults.json'&&!datasetBusy);
+   if(!await page.evaluate(()=>betaTestingEnabled)){await page.locator('#appSettings > summary').click();await page.locator('#betaTesting').click();await page.locator('#appSettings > summary').click();}
+   const inspect=()=>page.evaluate(()=>{
+    const d=crossTaskCollect(),m='FREE_FEED · Total_pellets';
+    return {totals:d.rows.map(r=>r.v[m]),saved:savedProtocolSettings('FREE_FEED')?.slice?.syncMode??null,pair:anchorCorrelations(d,'FR1 · Total_pellets',5,'across').find(p=>p.b===m)?.fit.r2??null};
+   });
+   const task=async name=>{await page.locator('#protocolTicks button').filter({hasText:name}).click();await page.waitForFunction(name=>selectedProtocol===name,name);};
+   await tab(page,'Cross-task');
+   assert.deepEqual(await inspect(),{totals:Array(8).fill(2),saved:null,pair:null});
+   await tab(page,'Data Selection');await task('FREE_FEED');await task('FR1');
+   await tab(page,'Cross-task');assert.deepEqual(await inspect(),{totals:Array(8).fill(2),saved:'ClockTime',pair:null});
+   await tab(page,'Data Selection');await task('FREE_FEED');await page.locator('#sliceSync').uncheck();await task('FR1');
+   await tab(page,'Cross-task');const manual=await inspect();
+   assert.deepEqual(manual.totals,[3,4,5,6,7,8,9,10]);assert.equal(manual.saved,'None');assert.ok(manual.pair>.999);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('ZIP Key matching never substitutes an unrelated explicit path',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const zip=await page.evaluate(async()=>{
+    const z=new JSZip();z.file('HFD/M1.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:00,Startup,FR1,0,0\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1\n2025-01-01 18:05:00,Status,FR1,1,1');
+    return Array.from(await z.generateAsync({type:'uint8array'}));
+   });
+   await page.locator('#fileInput').setInputFiles({name:'partial-study.zip',mimeType:'application/zip',buffer:Buffer.from(zip)});
+   await page.waitForFunction(()=>files.length===1&&!datasetBusy&&!importInProgress());
+   const importKey=async(name,body)=>{
+    const csv='Filename,Mouse_ID,Group,Exclude\n'+body;
+    await page.locator('#keyInput').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(csv)});
+    await page.waitForFunction(n=>keyMsg===n,name);
+    return page.evaluate(()=>{const f=files[0];return [f.name,f.status,f.meta.Group,f.meta.Mouse_ID,excludedFile(f)]});
+   };
+   const path='partial-study.zip/HFD/M1.csv';
+   const wrong=await importKey('wrong-path.csv','Chow/M1.csv,Chow-99,Chow,1\n');
+   assert.deepEqual(wrong.slice(0,3),[path,'Unmatched','']);assert.notEqual(wrong[3],'Chow-99');assert.equal(wrong[4],false);
+   assert.deepEqual(await importKey('relative-path.csv','Chow/M1.csv,Chow-99,Chow,1\nHFD/M1.csv,HFD-01,HFD,0\n'),[path,'Matched','HFD','HFD-01',false]);
+   assert.deepEqual(await importKey('qualified-path.csv','HFD/M1.csv,HFD-01,HFD,1\npartial-study.zip/HFD/M1.csv,HFD-02,HFD,0\n'),[path,'Matched','HFD','HFD-02',false]);
+   assert.deepEqual(await importKey('basename.csv','M1.csv,Generic-01,Control,0\n'),[path,'Matched','Control','Generic-01',false]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Daily Analysis keeps boundary pellets on the same day and suppresses unsupported rates',async()=>{
+  for(const extraStatus of [false,true]){
+   const {page,context,errors}=await fresh();
+   try{
+    const csv=await page.evaluate(extraStatus=>{
+     const t=Date.UTC(2025,0,1,18),h=3600000,rows=[[t,'Startup'],[t+h,'Pellet'],...Array.from({length:7},(_,i)=>[t+(i+1)*3*h,'Status']),[t+25*h,'Pellet'],...Array.from({length:7},(_,i)=>[t+(i+9)*3*h,'Status']),[t+48*h,'Pellet'],...(extraStatus?[[t+48*h+1000,'Status']]:[])];
+     let count=0;
+     return ['DateTime,Event,Session_Type,Pellet_Count',...rows.map(([stamp,event])=>[new Date(stamp).toISOString().slice(0,19),event,'Free',count+=+(event==='Pellet')].join(','))].join('\n');
+    },extraStatus);
+    await page.locator('#fileInput').setInputFiles({name:'daily-boundary.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+    await page.waitForFunction(()=>files.length===1&&!importInProgress());
+    if(!await page.evaluate(()=>betaTestingEnabled)){await page.locator('#appSettings > summary').click();await page.locator('#betaTesting').click();await page.locator('#appSettings > summary').click();}
+    await tab(page,'Daily Analysis');
+    await page.getByText(/less than 1 hour of coverage/).waitFor();
+    const pending=page.waitForEvent('download');await page.locator('#metricsCSV').evaluate(b=>b.click());
+    const raw=await readFile(await (await pending).path(),'utf8');
+    const rows=await page.evaluate(csv=>Papa.parse(csv,{header:true,skipEmptyLines:true}).data,raw);
+    assert.deepEqual(rows.map(r=>[Number(r.Day),Number(r.Total_pellets)]),[[1,1],[2,1],[3,1]]);
+    assert.equal(Number(rows[2].Observed_hours),extraStatus?1/3600:0);
+    assert.equal(rows[2].Pellets_per_hour,'');assert.match(rows[2].Rate_status,/less than 1 hour/);
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ });
  await check('FR1 keeps the clock anchor and saved dates restore exact cutoffs',async()=>{
   for(const mode of ['ClockTime','DateTime','DateTimeEnd']){
    const {page,context,errors}=await fresh();
