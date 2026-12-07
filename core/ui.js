@@ -58,8 +58,6 @@ function quickGroupUI(){
  $('groupByFolder').title=folders.size<2?'Requires at least two distinct parent folders':'Use the immediate parent folder of each CSV as its Group';
  const names=new Set(scoped.map(f=>f.name));for(const name of quickGroupSelection)if(!names.has(name))quickGroupSelection.delete(name);
  const filter=$('groupFilter').value.trim().toLowerCase(),visible=scoped.filter(f=>f.name.toLowerCase().includes(filter));
- const selected=visible.filter(f=>quickGroupSelection.has(f.name)).length;
- $('groupSelectAll').checked=visible.length>0&&selected===visible.length;$('groupSelectAll').indeterminate=selected>0&&selected<visible.length;$('groupSelectAll').disabled=!visible.length;
  $('groupSelectionCount').textContent=quickGroupSelection.size+' selected';
  $('assignGroup').disabled=!quickGroupSelection.size||!$('groupName').value.trim();
  $('keyTable').querySelectorAll('[data-group-select]').forEach(el=>{const f=files[Number(el.dataset.groupSelect)];const selected=quickGroupSelection.has(f.name);el.setAttribute('aria-pressed',String(selected));el.closest('tr').classList.toggle('group-selected-row',selected);el.closest('tr').hidden=!f.name.toLowerCase().includes(filter)});

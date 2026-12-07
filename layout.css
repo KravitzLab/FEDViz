@@ -638,3 +638,6 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 
 /* Compact quick grouping without a redundant heading. */
 .quick-group-fields{margin-top:0;max-width:none;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}.quick-group-assign{flex-wrap:wrap}.quick-group-assign input{flex:1 1 120px;width:auto}.quick-group-assign button{flex:0 0 auto}@media(max-width:650px){.quick-group-fields{grid-template-columns:1fr}}
+
+/* Compact automatic filename selection. */
+.quick-group-fields{grid-template-columns:minmax(0,1fr) minmax(0,2.5fr);align-items:start}.quick-group-step+.quick-group-step{padding-left:12px}@media(max-width:650px){.quick-group-fields{grid-template-columns:1fr}.quick-group-step+.quick-group-step{padding-left:0}}
