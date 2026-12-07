@@ -97,14 +97,16 @@ function reconcileAppendedKey(f,previousRecordings,recordings){
 function keyRow(r){let out={},canonical={exclude:'Exclude',id:'id',group:'Group',filename:'filename',file:'filename',mouseid:'Mouse_ID',sessiontype:'Session_type',sex:'Sex',genotype:'Genotype',strain:'Strain',weight5friday:'Weight5_Friday',weightbaseline:'Weight_Baseline',weightfinal:'Weight_Final',weightgain:'Weight_gain',weightgainpct:'Weight_gain_pct'};for(let [k,v] of Object.entries(r)){let n=norm(k);if(n&&v!=null&&String(v).trim())out[canonical[n]||k.replace(/\$/g,'').trim()]=String(v).trim()}return out}
 
 // Prefer explicit identifiers. Strip only recognizable recording dates, task labels and FED device prefixes when a subject label remains.
-function inferredMouseID(filename){
+function plausibleInferredMouseID(filename){
  const base=String(filename||'').split(/[\\/]/).pop().replace(/\.csv$/i,'');
  let id=base.replace(/(^|[_ -])(?:20\d{2}[-_]\d{2}[-_]\d{2}|20\d{6}|\d{6})(?=$|[_ -])/g,'$1').replace(/(^|[_ -])(?:FR1|PR1|PRexp|PR|ProgRev|Bandit\d*|FREE_FEED)(?=$|[_ -])/gi,'$1').replace(/[_ -]+$/,'').replace(/[_ -]{2,}/g,'_');
  const subject=id.replace(/^FED\d+[_ -]+/i,'');
  // A device number, date or run number alone is not a reliable animal identifier.
- if(subject&&/[a-z]/i.test(subject)&&/\d/.test(subject)&&!/^(?:WT|HET|KO|CTRL|HFD|CHOW|M|F)$/i.test(subject))return subject;
- return base;
+ if(subject&&/[a-z]/i.test(subject)&&/\d/.test(subject)&&!/^(?:FED|BEAM)[_ -]*\d+(?:[_ -]+\d+)*$/i.test(subject)&&!/^(?:WT|HET|KO|CTRL|HFD|CHOW|M|F)$/i.test(subject))return subject;
+ return '';
 }
+// Keep a filename label for display; it is not necessarily a usable subject ID.
+function inferredMouseID(filename){return plausibleInferredMouseID(filename)||String(filename||'').split(/[\\/]/).pop().replace(/\.csv$/i,'');}
 function fillMissingMouseIDs(recordings){
  for(const f of recordings){
   if(String(f.meta.Mouse_ID||'').trim()&&f.meta.Mouse_ID!==f.generatedMouseID)continue;
@@ -125,6 +127,6 @@ function resolveMouseIdentity(f,{allowInferred=false}={}){
  const mouse=String(f.meta?.Mouse_ID||'').trim(),id=String(f.meta?.id||'').trim();
  if(mouse&&mouse!==f.generatedMouseID)return {id:mouse,provenance:'explicit'};
  if(id)return {id,provenance:'explicit'};
- if(mouse&&allowInferred)return {id:mouse,provenance:'inferred'};
+ if(mouse&&allowInferred){const subject=plausibleInferredMouseID(f.name);if(subject&&mouse===subject)return {id:mouse,provenance:'inferred'}}
  return {id:'',provenance:mouse?'inferred':'missing'};
 }

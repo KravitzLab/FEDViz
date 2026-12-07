@@ -21,6 +21,16 @@ function correlationFit(x,y){
  const {r,slope,intercept}=fit,r2=r*r,p=r2>=1?0:jStat.beta.cdf(1-r2,(n-2)/2,.5);
  return {r2,p,slope,intercept};
 }
+// Retain only scalar fit summaries in the matrix; reconstruct a single pair on demand.
+function correlationPairSummary(rows,a,b,sets,separate){
+ const valid=rows.filter(r=>finite(r.v[a])&&finite(r.v[b]));
+ const fits=sets.map(s=>{const v=separate?valid.filter(r=>r.g===s.name):valid;return {name:s.name,fit:correlationFit(v.map(r=>r.v[a]),v.map(r=>r.v[b])),n:v.length}});
+ return {a,b,fits};
+}
+function correlationPairDetail(rows,p,separate){
+ const valid=rows.filter(r=>finite(r.v[p.a])&&finite(r.v[p.b]));
+ return {...p,valid,fits:p.fits.map(o=>({...o,x:(separate?valid.filter(r=>r.g===o.name):valid).map(r=>r.v[p.a])}))};
+}
 let correlationMode='pooled',correlationSelectedPair=null;
 function correlationMatrix(fs,preserveSelection=false){
  if(!preserveSelection)correlationSelectedPair=null;
@@ -29,14 +39,14 @@ function correlationMatrix(fs,preserveSelection=false){
  const body=$('body'),retainedPreview=body.querySelector('#corrPreview');if(retainedPreview)retainedPreview.remove();body.innerHTML='<p class="stats-compact-note"><strong>What is a correlation?</strong> Correlation measures whether two metrics tend to change together. Positive values mean both tend to increase together; negative values mean one tends to decrease as the other increases. Values near zero indicate little linear relationship. Pooled combines all groups; Separate groups calculates relationships within each group. Correlations do not establish causation. Tests assume independent recordings, and p-values are not corrected for multiple comparisons.'+(new Set(fs.map(f=>String(f.meta.Mouse_ID||f.meta.id||'').trim()).filter(Boolean)).size<fs.filter(f=>String(f.meta.Mouse_ID||f.meta.id||'').trim()).length?' Repeated Mouse_IDs detected.':'')+'</p><div class="actions"><label><input type="radio" name="corrMode" value="pooled" '+(correlationMode==='pooled'?'checked':'')+'> Pooled</label> <label><input type="radio" name="corrMode" value="separate" '+(correlationMode==='separate'?'checked':'')+'> Separate groups</label></div><div id="corrContent"></div>';
  body.querySelectorAll('[name="corrMode"]').forEach(el=>el.onchange=()=>{correlationMode=el.value;body.querySelectorAll('.js-plotly-plot').forEach(el=>{if(el.id!=='corrDetail')Plotly.purge(el)});correlationMatrix(fs,true)});
  const content=$('corrContent');if(ms.length<2){if(retainedPreview?.querySelector('#corrDetail')?._fullLayout)Plotly.purge(retainedPreview.querySelector('#corrDetail'));content.textContent='Select at least two metrics.';return}
- const separate=correlationMode==='separate',sets=separate?groups.map(g=>({name:g,rows:rows.filter(r=>r.g===g)})):[{name:'Pooled',rows}],pairs=new Map(),tests=[];
+ const separate=correlationMode==='separate',sets=separate?groups.map(g=>({name:g,rows:rows.filter(r=>r.g===g)})):[{name:'Pooled',rows}],pairs=new Map();
  for(let i=1;i<ms.length;i++)for(let j=0;j<i;j++){
-  const a=ms[j],b=ms[i],valid=rows.filter(r=>finite(r.v[a])&&finite(r.v[b])),fits=sets.map(s=>{const v=separate?valid.filter(r=>r.g===s.name):valid,x=v.map(r=>r.v[a]),y=v.map(r=>r.v[b]),fit=correlationFit(x,y),o={name:s.name,fit,n:v.length,x,y};tests.push(o);return o});pairs.set(i+','+j,{a,b,valid,fits});
+  pairs.set(i+','+j,correlationPairSummary(rows,ms[j],ms[i],sets,separate));
  }
  const fmt=p=>!finite(p)?'NA':p<.001?'<0.001':p.toFixed(3);
  const signed=o=>o.fit?Math.sign(o.fit.slope)*Math.sqrt(o.fit.r2):null;
  function preview(id,p,large=false){
-  const {a,b,valid,fits}=p,traces=[];
+  const {a,b,valid,fits}=correlationPairDetail(rows,p,separate),traces=[];
   for(const g of groups)for(const [k,h] of hues.entries()){const v=valid.filter(r=>r.g===g&&r.h===h);if(v.length)traces.push(scatterMarkerTrace({x:v.map(r=>r.v[a]),y:v.map(r=>r.v[b]),ids:v.map(r=>r.f.name),idKey:'fedRecording',name:esc(g+(gh?' | '+h:'')),marker:{color:color(g),symbol:['circle','x','diamond','square'][k%4],size:7,opacity:.6},showlegend:large}))}
   for(const o of fits){if(!o.fit)continue;traces.push(scatterFitTrace(o.x,o.fit,{color:separate?color(o.name):'#454545',width:2},{name:esc(o.name)+' fit'}))}
   if(large){
