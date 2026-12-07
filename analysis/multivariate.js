@@ -11,8 +11,11 @@ function multivariateRows(fs){
  const rows=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh),v}));
  return fullCohortPCASelection(rows,requested,false);
 }
+function setMultivariatePlotDownloads(ready){
+ $('pngZip').disabled=$('pdf').disabled=!ready;
+}
 function multivariateView(fs){
- if(multivariateMethod==='pca')pcaView(fs);else renderMultivariateAlternative(fs);
+ if(multivariateMethod==='pca'){pcaView(fs);setMultivariatePlotDownloads(!!$('pcaScores'))}else renderMultivariateAlternative(fs);
  $('clusteringControls')?.remove();const controls=document.createElement('div');controls.id='clusteringControls';controls.className='multivariate-controls';
  controls.innerHTML='<label for="multivariateMethod">Analysis method</label><select id="multivariateMethod"><option value="pca">PCA</option><option value="umap">UMAP</option><option value="cluster">Hierarchical clustering</option></select>';
  if(multivariateMethod==='umap')controls.insertAdjacentHTML('beforeend','<label for="umapNeighbors">Neighbors '+clusterHelp('How many nearby recordings UMAP considers when building the map. Smaller values focus on small neighborhoods; larger values focus on broader patterns.')+' <output id="umapNeighborsValue">'+Math.max(2,Math.min(umapNeighbors,fs.length-1))+'</output></label><input type="range" id="umapNeighbors" min="2" max="'+Math.max(2,Math.min(100,fs.length-1))+'" value="'+Math.max(2,Math.min(umapNeighbors,fs.length-1))+'"><div class="umap-seed-row"><span>Seed: '+umapSeed+' '+clusterHelp('UMAP uses randomness to arrange the points. The same seed and settings reproduce the same map. Regenerate tries a different layout using the same data. Patterns that change greatly across layouts should be interpreted cautiously.')+'</span><button type="button" id="umapRegenerate">Regenerate</button></div>');
@@ -23,6 +26,7 @@ function multivariateView(fs){
 }
 async function renderMultivariateAlternative(fs,plotsOnly=false){
  cancelClustering();
+ setMultivariatePlotDownloads(false);
  const {keys,rows,omitted}=multivariateRows(fs),isUMAP=multivariateMethod==='umap',method=isUMAP?'UMAP':'Hierarchical clustering';
  $('metricsCSV').style.display='none';$('summary').textContent=countLabel(keys.length,'metric')+' included'+(rows.length!==fs.length?' · '+countLabel(rows.length,beamOnly(fs)?'mouse':'recording',beamOnly(fs)?'mice':'recordings'):'');
  const note=omitted.length?'<details class="pca-warning"><summary>'+omitted.length+' selected metrics omitted to retain all observations</summary><ul>'+omitted.map(o=>'<li>'+esc(axisLabel(o.metric))+': '+esc(o.reason)+'</li>').join('')+'</ul></details>':'';
@@ -66,6 +70,7 @@ async function renderMultivariateAlternative(fs,plotsOnly=false){
   const leafRecording=node=>node.size===1?rows[node.id].id:'';
   bind('clusterTreeCSV',()=>save('FEDViz_cluster_tree',tree.merges.map(m=>({Cluster:m.id,Left:m.left.id,Right:m.right.id,Distance:m.height,Size:m.size,Left_recording:leafRecording(m.left),Right_recording:leafRecording(m.right)}))));
  }
+ setMultivariatePlotDownloads(!!body.querySelector('.js-plotly-plot'));
  if(!reuse){collectSpecialDownloads();reportAnalyzedRecordings(fs)}
 }
 

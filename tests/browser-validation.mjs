@@ -962,6 +962,36 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Multivariate plot downloads are disabled without plots or during UMAP recalculation',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();
+   await page.waitForFunction(()=>files.length===40&&!datasetBusy);
+   await tab(page,'PCA');
+   const method=page.locator('#multivariateMethod');
+   const all=page.getByRole('checkbox',{name:'Select or clear all metrics',exact:true});
+   const bothDisabled=()=>page.evaluate(()=>$('pngZip').disabled&&$('pdf').disabled);
+   await all.check();
+   await all.uncheck();
+   assert.equal(await page.locator('#body .js-plotly-plot').count(),0);
+   assert.ok(await bothDisabled(),'PCA does not offer a ZIP with no plots');
+   for(const name of ['umap','cluster']){
+    await method.selectOption(name);
+    await page.getByRole('heading',{name:'Not enough eligible data'}).waitFor();
+    assert.ok(await bothDisabled(),name+' does not offer a ZIP with no plots');
+   }
+   await method.selectOption('umap');
+   await page.getByRole('button',{name:'Defaults',exact:true}).click();
+   await page.waitForFunction(()=>$('umapEmbedding')?.data?.length&&!$('pngZip').disabled&&!$('pdf').disabled);
+   const recalculating=await page.locator('#umapRegenerate').evaluate(b=>{
+    b.click();
+    return $('pngZip').disabled&&$('pdf').disabled&&$('umapCSV').disabled;
+   });
+   assert.ok(recalculating,'Do not download the old plot during recalculation');
+   await page.waitForFunction(()=>$('umapEmbedding')?.data?.length&&!$('pngZip').disabled&&!$('pdf').disabled&&!$('umapCSV').disabled);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Multivariate plot archives export labeled UMAP and clustering plots',async()=>{
   const {page,context,errors}=await fresh();
   try{
