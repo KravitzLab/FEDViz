@@ -60,6 +60,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8000/ > /dev/null
           python3 tests/scientific-reference.py
+          python3 -m venv /tmp/fedviz-reference
+          /tmp/fedviz-reference/bin/pip install numpy==2.2.6 scipy==1.15.3
+          /tmp/fedviz-reference/bin/python tests/extended-reference.py
           node tests/browser-validation.mjs
           if [ "${{ github.head_ref }}" = "refactor/css-theme-source" ]; then
             FEDVIZ_CSS_BASELINE=c3ac32d28260218383b543dcca586694dedb40e2 node tests/css-equivalence.mjs

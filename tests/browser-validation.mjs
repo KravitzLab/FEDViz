@@ -1,5 +1,6 @@
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
+import {checkExtendedReference,checkScaleAndRecovery} from './extended-reference.mjs';
 import {checkCircadianMedians,checkCircadianPRRuns} from './circadian-estimators.mjs';
 import {checkBeamOriginalStart} from './beam-original-start.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -91,6 +92,8 @@ try{
   }finally{await context.close()}
  });
 
+ await check('Extended independent numerical references',async()=>{const {page,context}=await fresh();try{await checkExtendedReference(page)}finally{await context.close()}});
+ await check('Scale and session round trip benchmarks',async()=>{const {page,context}=await fresh();try{await checkScaleAndRecovery(page)}finally{await context.close()}});
  await check('Bandit demo: visible tabs and learning consistency',async()=>{
   const {page,context,errors}=await fresh();
   try{
