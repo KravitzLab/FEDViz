@@ -8,12 +8,13 @@ function dailyBounds(first,last){
 }
 function dailyGaps(rows){
  const cached=dailyGapCache.get(rows);if(cached)return cached;
- const gaps=[];let prev=null;
+ const ranges=[];let prev=null;
  for(const r of rows){
   if(!finite(r.t))continue;
-  if(prev&&(r.t<prev.t||r.concat!==prev.concat||r.e==='Startup'||r.t-prev.t>8*3600000))gaps.push([Math.min(prev.t,r.t),Math.max(prev.t,r.t)]);
+  if(prev&&r.t>prev.t&&(r.concat!==prev.concat||r.e==='Startup'||r.t-prev.t>dynamicsGap))ranges.push([prev.t,r.t]);
   prev=r;
  }
+ const gaps=[];for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0])){const last=gaps.at(-1);if(last&&a<=last[1])last[1]=Math.max(last[1],b);else gaps.push([a,b])}
  dailyGapCache.set(rows,gaps);return gaps;
 }
 function dailyRecords(f){
@@ -38,10 +39,11 @@ function dailyRecords(f){
  }
  const records=[];
  for(const [i,b] of bounds.entries()){
-  // Do not turn a long unobserved gap, restart or empty day into a zero-activity day.
-  if(!bins[i].length||gaps.some(([a,z])=>a<b.end&&z>b.start||a===z&&a>=b.start&&a<b.end))continue;
+  // Retain observed events; subtract suspected missing time, not entire days.
+  if(!bins[i].length)continue;
+   const missing=gaps.reduce((s,[a,z])=>s+Math.max(0,Math.min(z,b.end)-Math.max(a,b.start)),0)/3600000,observed=Math.max(0,b.hours-missing);
   const r={...f,rows:bins[i],profile:null,observedStart:b.start,alignedStart:b.start,alignedEnd:b.end,dailyDay:b.day,dailyStart:b.start,dailyEnd:b.end};
-  calc(r);r.m.Recording_hours=b.hours;r.dailyHours=b.hours;records.push(r);
+  sliceSourceRows.set(r,source);r.observedDurationHours=observed;r.dailyHours=observed;r.dailyMissingHours=missing;calc(r);records.push(r);
  }
  dailyCache.set(f.rows,{source,signature,records});return records;
 }
@@ -69,21 +71,22 @@ let dailyRawOverride=null,dailyRawDayCount=null;
 function dailySEM(values){if(values.length<2)return null;const m=mean(values);return Math.sqrt(values.reduce((s,v)=>s+(v-m)**2,0)/(values.length-1)/values.length)}
 function dailyAnalysis(fs){
  const records=dailyDataset(fs),days=uniq(records.map(r=>r.dailyDay)).sort((a,b)=>a-b),short=records.filter(r=>!dailyRateAvailable(r)).length;
- const shortNotice=short?'<p class="daily-insufficient" role="status">'+short+' partial recording-day'+(short===1?' has':'s have')+' less than 1 hour of coverage. Counts are kept in the CSV, but rates are not calculated.</p>':'';
+ const gapNotice=records.some(r=>r.dailyMissingHours>0)?'<p class="stats-compact-note">Days with recording interruptions retain observed events; suspected missing time is subtracted from duration. Rates require at least 1 observed hour.</p>':'';
+  const shortNotice=short?'<p class="daily-insufficient" role="status">'+short+' partial recording-day'+(short===1?' has':'s have')+' less than 1 hour of coverage. Counts are kept in the CSV, but rates are not calculated.</p>':'';
  if(dailyRawDayCount!==days.length){dailyRawDayCount=days.length;dailyRawOverride=null}
  const dailyShowRaw=dailyRawOverride??(days.length<5);
  if(days.length<2){
   $('summary').textContent=records.length+' recording-days';
   $('metricsCSV').disabled=!records.length;
   $('pngZip').disabled=$('pdf').disabled=true;
-  $('body').innerHTML='<p class="daily-insufficient" role="status">Daily Analysis requires at least 2 daily windows (6 pm–6 pm). Only '+days.length+' daily '+(days.length===1?'window is':'windows are')+' available in the current selection.</p>'+shortNotice;
+  $('body').innerHTML='<p class="daily-insufficient" role="status">Daily Analysis requires at least 2 daily windows (6 pm–6 pm). Only '+days.length+' daily '+(days.length===1?'window is':'windows are')+' available in the current selection.</p>' +shortNotice+gapNotice;
   return;
  }
  const available=new Set(dailyMetricNames(records)),metrics=['Recording_hours',...picked.filter(m=>available.has(m))],groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh),buckets=dailyBuckets(records,metrics,gx,gh),groupColors=new Map(groups.map(g=>[g,color(g)]));
  $('summary').textContent=records.length+' recording-days · '+new Set(records.map(r=>r.name)).size+' of '+fs.length+' recordings';
  $('metricsCSV').disabled=!records.length;
  $('pngZip').disabled=$('pdf').disabled=!records.length||!metrics.length;
- $('body').innerHTML=shortNotice+'<div class="actions" style="margin-bottom:8px"><label><input type="checkbox" id="dailyShowRaw" '+(dailyShowRaw?'checked':'')+'> Show individual recordings</label></div>'+(!records.length?'<p>No eligible days in the current selection.</p>':!metrics.length?'<p>Select a daily metric to plot.</p>':'<div class="dashboard-grid daily-metrics">'+metrics.map((m,i)=>'<div class="mini-card">'+plotDiv('dailyMetric'+i)+'</div>').join('')+'</div>');
+ $('body').innerHTML=shortNotice+gapNotice+'<div class="actions" style="margin-bottom:8px"><label><input type="checkbox" id="dailyShowRaw" '+(dailyShowRaw?'checked':'')+'> Show individual recordings</label></div>'+(!records.length?'<p>No eligible days in the current selection.</p>':!metrics.length?'<p>Select a daily metric to plot.</p>':'<div class="dashboard-grid daily-metrics">'+metrics.map((m,i)=>'<div class="mini-card">'+plotDiv('dailyMetric'+i)+'</div>').join('')+'</div>');
  $('dailyShowRaw').onchange=e=>{dailyRawOverride=e.target.checked;dashboard()};
  const tickStep=Math.max(1,Math.ceil(days.length/12)),ticks=days.filter((_,i)=>i%tickStep===0||i===days.length-1);
  for(const [i,m] of metrics.entries()){
@@ -107,4 +110,4 @@ function dailyAnalysis(fs){
   plot('dailyMetric'+i,data,'Day',axisLabel(m),{height:330,barmode:'overlay',margin:{l:60,r:12,t:45,b:70},annotations,legend:{orientation:'h',y:1.04,yanchor:'bottom'},xaxis:{title:'Day',tickmode:'array',tickvals:ticks,ticktext:ticks.map(d=>String(d)),tickangle:0,ticklabelposition:'outside',ticklen:20,tickcolor:'rgba(0,0,0,0)',ticks:'outside',showgrid:false},yaxis:{title:axisLabel(m),showgrid:false,rangemode:'tozero',...(m==='Recording_hours'?{range:[0,25],tickmode:'array',tickvals:[0,12,24]}:m.includes('Accuracy')?{range:[0,1]}:{})},shapes:m==='Recording_hours'?[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:24,y1:24,line:{color:'#4ea3ff',width:2,dash:'dash'}}]:m.includes('Accuracy')?[chanceLine]:[]},{daily:true,showRaw:dailyShowRaw,groups,colors:groups.map(color),label:axisLabel(m),rows,secondary:gh?'secondary_group':null});
  }
 }
-function dailyExport(){const records=dailyDataset(analyzed());save('FEDViz_daily_metrics_'+plotDownloadStamp(),records.map(r=>({...summary(r),...dailyValues(r),filename:r.name,Day:r.dailyDay,Observed_hours:r.dailyHours,Rate_status:dailyRateAvailable(r)?'Available':'Not calculated: less than 1 hour of coverage',Day_start:new Date(r.dailyStart).toISOString().slice(0,19),Day_end:new Date(r.dailyEnd).toISOString().slice(0,19)})))}
+function dailyExport(){const records=dailyDataset(analyzed());save('FEDViz_daily_metrics_'+plotDownloadStamp(),records.map(r=>({...summary(r),...dailyValues(r),filename:r.name,Day:r.dailyDay,Observed_hours:r.dailyHours,Suspected_missing_hours:r.dailyMissingHours,Rate_status:dailyRateAvailable(r)?'Available':'Not calculated: less than 1 hour of coverage',Day_start:new Date(r.dailyStart).toISOString().slice(0,19),Day_end:new Date(r.dailyEnd).toISOString().slice(0,19)})))}

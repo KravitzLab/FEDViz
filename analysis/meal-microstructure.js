@@ -10,8 +10,8 @@ function mealSatietyFit(pairs){
  return {values,counts,index};
 }
 function microstructureRecord(f){
- const seg=dynamicsSegments(f.rows),meals=[],pairs=[],within=[],satiationMeals=[];if(secondsOK(f))for(const rows of seg){
-  const data=mealData({...f,rows}),runs=data.meals||[];meals.push(...runs);
+ const eventSource=mealEventSource(f),seg=dynamicsSegments(f.rows),meals=[],pairs=[],within=[],satiationMeals=[];if(secondsOK(f))for(const rows of seg){
+  const data=mealData({...f,rows},mealGap,mealMinimum,eventSource),runs=data.meals||[];meals.push(...runs);
   // Require observation of both meal boundaries within the same valid segment.
   for(const a of runs)if(a[0]-rows[0].t>=mealGap*1000&&rows.at(-1).t-a.at(-1)>=mealGap*1000)satiationMeals.push(a.length);
   for(const a of runs)for(let j=1;j<a.length;j++){const dt=(a[j]-a[j-1])/1000;if(dt>0)within.push({position:j,dt})}

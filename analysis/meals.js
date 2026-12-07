@@ -2,21 +2,35 @@
 let mealGap=60,mealMinimum=2,mealBin=10,mealMax=1000;
 const mealKeys=['Meal_count','Meal_mean_size','Meal_mean_duration_s','Meal_pellets_within','Meal_pellets_outside','Meal_pct_within','Meal_pct_outside','Meal_mean_IPI_s','Meal_median_IPI_s'];
 function secondsOK(f){return f.secondsOK===true}
-function mealData(f,gapSeconds=mealGap,minimumPellets=mealMinimum){
+// Resolve event semantics on original acquisition segments, not the filtered window.
+const mealEventSourceCache=new WeakMap();
+function mealEventSource(f){
+ const source=sliceSourceRows.get(f)??f.rows;
+ if(!mealEventSourceCache.has(source)){
+  const byRow=new WeakMap();
+  for(const segment of dynamicsSegments(source)){
+   const event=segment.some(r=>r.e==='PelletTaken')?'PelletTaken':'Pellet';
+   for(const r of segment)byRow.set(r,event);
+  }
+  mealEventSourceCache.set(source,byRow);
+ }
+ return mealEventSourceCache.get(source);
+}
+function mealData(f,gapSeconds=mealGap,minimumPellets=mealMinimum,eventSource=mealEventSource(f)){
  const metrics=Object.fromEntries(mealKeys.map(k=>[k,NaN]));
  if(!secondsOK(f))return {metrics,ipi:[],eligible:false};
- const rows=f.rows;const takenSegments=new Set(rows.filter(r=>r.e==='PelletTaken').map(r=>r.concat));
+ const rows=f.rows;
  let runs=[],run=[],ipi=[],intervals=[],prev=null,prevSegment=null,prevPelletCounter=NaN;
  const finish=()=>{if(run.length)runs.push(run);run=[]};
- for(const r of rows){if(r.e==='Startup'){finish();prev=null;prevPelletCounter=NaN}if(r.e!==(takenSegments.has(r.concat)?'PelletTaken':'Pellet'))continue;if(!finite(r.t)){finish();prev=null;continue}const dt=prev===null?NaN:(r.t-prev)/1000;const same=prevSegment===r.concat;
+ for(const segment of dynamicsSegments(rows)){finish();prev=null;prevSegment=null;prevPelletCounter=NaN;for(const r of segment){if(r.e!==eventSource.get(r))continue;if(!finite(r.t)){finish();prev=null;continue}const dt=prev===null?NaN:(r.t-prev)/1000;const same=prevSegment===r.concat;
  if(!finite(dt)||dt<0||!same){finish()}else{if(dt===0&&!(finite(r.pc)&&finite(prevPelletCounter)&&r.pc>prevPelletCounter))continue;if(dt>0){ipi.push(dt);intervals.push({t:r.t,dt})}if(dt>=gapSeconds)finish()}
- run.push(r.t);prev=r.t;prevSegment=r.concat;prevPelletCounter=r.pc;}
+ run.push(r.t);prev=r.t;prevSegment=r.concat;prevPelletCounter=r.pc;}}
  finish();const meals=runs.filter(r=>r.length>=Math.max(2,minimumPellets)),n=runs.reduce((s,r)=>s+r.length,0),inside=meals.reduce((s,r)=>s+r.length,0);
  Object.assign(metrics,{Meal_count:meals.length,Meal_mean_size:mean(meals.map(r=>r.length)),Meal_mean_duration_s:mean(meals.map(r=>(r.at(-1)-r[0])/1000)),Meal_pellets_within:inside,Meal_pellets_outside:n-inside,Meal_pct_within:n?100*inside/n:NaN,Meal_pct_outside:n?100*(n-inside)/n:NaN,Meal_mean_IPI_s:mean(ipi),Meal_median_IPI_s:median(ipi)});
  return {metrics,ipi,eligible:true,runs,meals,intervals};
 }
 const mealCache=new WeakMap();
-function cachedMealData(f){let c=mealCache.get(f.rows),key=mealGap+'|'+mealMinimum+'|'+secondsOK(f);if(!c||c.key!==key){c={key,data:mealData(f)};mealCache.set(f.rows,c)}return c.data}
+function cachedMealData(f){let c=mealCache.get(f.rows),key=mealGap+'|'+mealMinimum+'|'+secondsOK(f),source=sliceSourceRows.get(f)??f.rows;if(!c||c.key!==key||c.source!==source){c={key,source,data:mealData(f)};mealCache.set(f.rows,c)}return c.data}
 function mealMetrics(f){return cachedMealData(f).metrics}
 function mealAnalysis(fs,live=false){
  const good=fs.filter(secondsOK),bad=fs.filter(f=>!secondsOK(f)),metrics=picked.filter(m=>mealKeys.includes(m)),first=metrics[0];
@@ -54,10 +68,10 @@ const mealInitiationOutcomeKeys=['Meal_init_early_pct','Meal_init_meal_free_60_p
 const mealInitiationExportKeys=[...mealInitiationOutcomeKeys,'Meal_init_intervals','Meal_init_risk_80'];
 function mealInitiationIntervals(f){
  if(!secondsOK(f))return [];
- const out=[],gap=mealInitiationGap*1000;
+ const out=[],gap=mealInitiationGap*1000,eventSource=mealEventSource(f);
  for(const rows of dynamicsSegments(f.rows)){
   if(!rows.length)continue;
-  const meals=mealData({...f,rows},mealInitiationGap,mealInitiationMinimum).meals||[],start=rows[0].t,censor=rows.at(-1).t-gap;
+  const meals=mealData({...f,rows},mealInitiationGap,mealInitiationMinimum,eventSource).meals||[],start=rows[0].t,censor=rows.at(-1).t-gap;
   for(let i=0;i<meals.length;i++){
    const a=meals[i],last=a.at(-1),next=meals[i+1]?.[0],riskStart=last+gap;
    if(a[0]-start<gap)continue;

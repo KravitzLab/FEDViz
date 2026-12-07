@@ -144,7 +144,7 @@ function runScientificValidation(){
   test('Daily clock alignment preserves three-day labels',[[1,4],[2,5],[3,6],[4,0]],()=>daysOf(three));
   Object.assign(slice,{mode:'Time',timeEdge:'First',timeN:24});
   test('Daily first 24 hours keeps complete day without boundary events',[[1,5]],()=>daysOf(dailyFixture));
-  test('Daily gaps crossing the start are retained after clipping',[],()=>daysOf(dailyRec([row(-7,'Status'),...[2,6,12,18,23].map(h=>row(h,'Pellet')),row(24+dt,'Status')])));
+  test('Daily gaps crossing the start are retained after clipping',[[1,5]],()=>daysOf(dailyRec([row(-7,'Status'),...[2,6,12,18,23].map(h=>row(h,'Pellet')),row(24+dt,'Status')])));
   test('Daily genuinely partial day is included',[[1,4]],()=>daysOf(dailyRec(dailyFixture.rows.filter(r=>r.t<T+23*H))));
   Object.assign(slice,sliceDefaults,{syncMode:'None'});
   test('RTC detects backward timestamps',true,()=>rtcIssues(rec([row(2),row(1)])).length>0);
@@ -173,6 +173,11 @@ function runScientificValidation(){
   test('Post reversal accuracy and perseveration',true,()=>{const a=[...Array.from({length:11},(_,i)=>row(i/3600)),...Array.from({length:10},(_,i)=>row((11+i)/3600,i<2?'Left':'Right',{rich:'Right'}))],m=reversalMetrics(a);return m.Bandit_reversals===1&&m.PostReversalAccuracy5===.6&&m.Perseveration_choices===2&&m.Trials_to_criterion===6});
   test('Win-stay and lose-shift',[1,1],()=>{const b=behavior([row(0),row(1/3600,'Pellet'),row(2/3600),row(3/3600,'Right')]);return [b['Win-stay'],b['Lose-shift']]});
   test('Meal detection and grazing',[1,2,1],()=>{const m=mealData(rec([row(0,'Pellet'),row(10/3600,'Pellet'),row(120/3600,'Pellet')])).metrics;return [m.Meal_count,m.Meal_pellets_within,m.Meal_pellets_outside]});
+  test('Meal intervals never bridge suspected recording gaps',true,()=>{const f=rec([row(0,'Pellet'),row(10/3600,'Pellet'),row(12,'Pellet'),row(12+10/3600,'Pellet')]),m=mealData(f);return m.metrics.Meal_count===2&&m.ipi.length===2&&m.ipi.every(x=>Math.abs(x-10)<1e-6)});
+  test('Filtered meal event source does not fall back to pellet delivery',true,()=>{const f=rec([row(0,'Pellet'),row(10/3600,'Pellet'),row(20/3600,'PelletTaken')]),g={...f,rows:f.rows.slice(0,2)};sliceSourceRows.set(g,f.rows);return mealData(g).metrics.Meal_pellets_within===0&&mealData(g).metrics.Meal_pellets_outside===0});
+  test('Circadian phase requires nine distinct hours of coverage',true,()=>{const f=rec([row(0)]),clock=Array.from({length:24},()=>({exposure:0,sums:{},weights:{}})),p={f,clock};for(let i=0;i<8;i++)clock[(circLightsOff+12+i)%24]={exposure:2,sums:{Total_pellets:2},weights:{Total_pellets:2}};if(finite(circPhaseValue(p,'Total_pellets',0)))return false;clock[(circLightsOff+20)%24]={exposure:1,sums:{Total_pellets:1},weights:{Total_pellets:1}};return circPhaseValue(p,'Total_pellets',0)===12});
+  test('Daily restart keeps events and subtracts missing duration',true,()=>{const f=rec([row(0,'Status'),row(1,'Pellet'),row(1.5,'Startup'),row(2,'Pellet'),row(3,'Status')]),a=dailyRecords(f);return a.length===1&&a[0].m.Total_pellets===2&&a[0].dailyHours===2.5&&a[0].m.Recording_hours===2.5&&Math.abs(a[0].m.Daily_Pellets-19.2)<1e-8});
+
   test('Meal spanning hourly boundary',[1,1,1],()=>{const c=circProfile(rec([row(0,'Startup'),row(3590/3600,'Pellet'),row(3610/3600,'Pellet'),row(2,'Status')]),['Meal_count','Meal_pellets_within']);return [circValue(c[18],'Meal_count'),circValue(c[18],'Meal_pellets_within'),circValue(c[19],'Meal_pellets_within')]});
   test('Circadian accuracy pooled by trials',51/101,()=>{const rows=[row(0),...Array.from({length:100},(_,i)=>row(24+(i+1)/3600,i<50?'Left':'Right')),row(25,'Status')];return circValue(circProfile(rec(rows),['Accuracy'])[18],'Accuracy')});
   test('Circadian zero-event observed hour',0,()=>circValue(circProfile(rec([row(0,'Startup'),row(2,'Status')]),['Total_pellets'])[19],'Total_pellets'));

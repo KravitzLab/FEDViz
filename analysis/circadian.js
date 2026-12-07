@@ -100,6 +100,7 @@ function circadian(fs){
   const full=profiles.filter(({clock})=>clock.reduce((sum,b)=>sum+b.exposure,0)>=24-1e-9).length,short=profiles.length-full,invalid=fs.length-profiles.length;
   $('summary').innerHTML=(short?'<span class="circadian-duration-warning">Warning: '+short+' of '+fs.length+' files contain less than 24 hours of data.</span>':full+' of '+fs.length+' files contain at least 24 hours of data.')+(invalid?' <span class="circadian-duration-warning">'+invalid+' files omitted from circadian analysis: unusable timestamps or span exceeds 366 days.</span>':'');
   if(hasGaps){const gapControl=document.createElement('label');gapControl.style.cssText='display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;color:var(--ink)';gapControl.innerHTML='<input type="checkbox" id="excludeCircGaps" '+(excludeCircadianGaps?'checked':'')+'> Omit suspected recording gaps (>8 h) from exposure';$('summary').append(gapControl);$('excludeCircGaps').onchange=e=>{excludeCircadianGaps=e.target.checked;savePreferences();circadian(fs)}}
+  $('summary').append(document.createTextNode(' Day/night estimates require at least 9 hours of coverage across distinct clock hours per phase.'));
   $('body').style.setProperty('--circ-gap-spacing',hasGaps?'12px':'0px');
   $('body').querySelector('.circadian-row').style.marginTop='var(--circ-gap-spacing)';
   $('circCSV').onclick=()=>save('FED3_Circadian_hourly',profiles.flatMap(({f,clock})=>Array.from({length:24},(_,zt)=>{const h=(zt+circLightsOff+12)%24,b=clock[h];return {filename:f.name,...f.meta,ZT:zt,Clock_hour:h,Observed_hours:b.exposure,...Object.fromEntries(metrics.map(m=>[m==='Total_pokes'?'Pokes_per_hour':m==='Total_pellets'?'Pellets_per_hour':m+(circCountMetrics.has(m)?'_per_hour':''),circValue(b,m)]))}})));
@@ -119,10 +120,24 @@ function circadian(fs){
  }
  drawCircadian();
 }
+// FED requires nine hours of coverage capped at one per clock hour.
+// BEAM retains its existing nine eligible hourly-bin rule.
+const circPhaseMinimumHours=9;
+function circPhaseValue(o,metric,p){
+ let sum=0,weight=0,coverage=0;const samples=[];
+ for(let i=0;i<12;i++){
+  const b=o.clock[(circLightsOff+12+p*12+i)%24];
+  sum+=b.sums[metric]||0;weight+=b.weights[metric]||0;
+  coverage+=Math.min(1,Math.max(0,b.exposure||0));
+  for(const v of b.samples?.[metric]||[])samples.push(v);
+ }
+ if(isBeam(o.f)?weight<circPhaseMinimumHours:coverage<circPhaseMinimumHours-1e-9)return NaN;
+ return circMedianMetrics.has(metric)?median(samples):weight>0?sum/weight*(circCountMetrics.has(metric)?12:1):NaN;
+}
 function circPhasePlot(id,profiles,metric,label){
  $(id).dataset.helpMetric=metric;$(id).dataset.helpContext='circPhase';
  const groups=uniqueGroups(profiles.map(o=>o.f),gx),hues=uniqueGroups(profiles.map(o=>o.f),gh),data=[],ticks=[],labels=[];
- const phase=(o,p)=>{let sum=0,weight=0;const samples=[];for(let i=0;i<12;i++){const b=o.clock[(circLightsOff+12+p*12+i)%24];sum+=b.sums[metric]||0;weight+=b.weights[metric]||0;for(const v of b.samples?.[metric]||[])samples.push(v)}return circMedianMetrics.has(metric)?median(samples):weight>=(isBeam(o.f)?9:1e-12)?sum/weight*(circCountMetrics.has(metric)?12:1):NaN};
+ const phase=(o,p)=>circPhaseValue(o,metric,p);
  for(let gi=0;gi<groups.length;gi++)for(let p=0;p<2;p++){const g=groups[gi],x=gi*3+p,ps=profiles.filter(o=>group(o.f,gx)===g);ticks.push(x);const vals=ps.map(o=>phase(o,p)).filter(finite);labels.push((p?'Night':'Day')+'<br><span style="font-size:10px">n='+vals.length+'</span>');data.push({type:'bar',x:[x],y:[mean(vals)],marker:{color:color(g)},opacity:.45,showlegend:false,hovertemplate:(p?'Night':'Day')+' '+esc(g)+': %{y:.2f}<extra></extra>'});}
  for(let gi=0;gi<groups.length;gi++){const ps=profiles.filter(o=>group(o.f,gx)===groups[gi]);for(let j=0;j<ps.length;j++){const o=ps[j],a=phase(o,0),b=phase(o,1),dx=((j*.61803399)%1-.5)*.25;if(!finite(a)&&!finite(b))continue;const symbol=['circle','x','diamond','square'][Math.max(0,hues.indexOf(group(o.f,gh)))%4];data.push({type:'scatter',mode:'lines+markers',x:[gi*3+dx,gi*3+1+dx],y:[finite(a)?a:null,finite(b)?b:null],name:esc(o.f.name),customdata:[{fedRecording:o.f.name},{fedRecording:o.f.name}],showlegend:false,line:{color:color(groups[gi]),width:0.5},marker:{color:color(groups[gi]),size:8,opacity:.5,symbol,line:{color:'#233448',width:1}},opacity:.65});}}
  // For BEAM environmental measurements, zoom to the observed paired values.
