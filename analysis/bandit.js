@@ -1,7 +1,7 @@
 // FEDViz — analysis/bandit.js
 const banditTrialCache=new WeakMap();
 function trials(rows){const cached=banditTrialCache.get(rows);if(cached)return cached;const out=[];let current=null,previous=null,segment=0;for(const r of rows){
- if(previous&&(r.concat!==previous.concat||r.e==='Startup'||(finite(r.t)&&finite(previous.t)&&r.t<previous.t))){current=null;segment++}
+ if(recordingSequenceBoundary(previous,r)){current=null;segment++}
  if(r.e==='Poke'){if(current&&!current.reward)current.rewardUnknown=true;current=null;segment++;}
  else if(choice(r)){current={...r,concat:segment,reward:false};out.push(current)}
  else if(current&&r.e==='Pellet'&&finite(r.t)&&finite(current.t)&&r.t>=current.t&&r.t-current.t<=120000)current.reward=true;

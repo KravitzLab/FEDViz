@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+
+export async function checkBanditRestarts(page){
+ const result=await page.evaluate(async()=>{
+  Object.assign(slice,sliceDefaults,{syncMode:'None'});
+  const source=(kind,label='Bandit80')=>{
+   const epoch=Date.UTC(2025,0,1,12),csv=['DateTime,Event,Session_Type,Prob_left,Prob_right,Left_Poke_Count,Right_Poke_Count,Pellet_Count,Block_Pellet_Count'];
+   let lc=0,rc=0,pc=0,bpc=0;
+   const row=(ms,event,switched,block=bpc)=>csv.push([new Date(epoch+ms).toISOString().slice(0,19),event,label,switched?20:80,switched?80:20,lc,rc,pc,block].join(','));
+   for(let i=0;i<48;i++){
+    const switched=i>=24,at=i*60000+(switched&&kind!=='shortRestart'?114*60000:0);
+    if(i===24){
+     if(['restart','shortRestart','startup'].includes(kind))lc=rc=pc=bpc=0;
+     if(kind==='block')bpc=0;
+     if(kind==='pellet')pc=0;
+     if(kind==='startup')row(at-1000,'Startup',switched);
+     if(kind==='glitch'){
+      const counters=[lc,rc,pc,bpc];lc=rc=pc=bpc=0;
+      row(at-1000,'Status',false);
+      [lc,rc,pc,bpc]=counters;
+     }
+    }
+    const left=i%2===0;left?lc++:rc++;
+    row(at,left?'Left':'Right',switched);
+    if(i%3!==0){pc++;bpc++;row(at+1000,'Pellet',switched)}
+   }
+   return parse(kind+'.csv',csv.join('\n'));
+  };
+  const summarize=f=>({
+   inferred:f.rows.filter(r=>inferredCounterRestarts.has(r)).length,
+   switches:profile(f).switches,
+   reversals:reversalMetrics(f.rows).Bandit_reversals,
+   eligible:reversalMetrics(f.rows).Bandit_reversals_eligible,
+   windows:extendedReversals(f.rows).length,
+   rlResets:rlTrialData(f.rows).data.flatMap((trial,i)=>trial.reset?[i]:[]),
+   retainedCompleteBlocks:recordingBlocks(f.rows,false).filter(b=>b.complete).length,
+   choices:f.rows.filter(choice).length,
+   pellets:f.m.Total_pellets
+  });
+  const values=Object.fromEntries(['pause','block','pellet','glitch','startup','restart','shortRestart'].map(kind=>[kind,summarize(source(kind))]));
+  const parsed=source('restart'),i=parsed.rows.findIndex(r=>inferredCounterRestarts.has(r));
+  const serialized=JSON.parse(JSON.stringify({name:parsed.name,rows:parsed.rows,baseMeta:parsed.baseMeta,sessionType:parsed.sessionType,secondsOK:parsed.secondsOK}));
+  const decoded=decodeSessionRecording(serialized,{names:new Set(),meta:new Map()});
+  const window=parsed.rows.slice(i-4,i+1);
+  const legacy=source('restart','20');
+  Object.assign(slice,{mode:'Trials',trialEdge:'First',trialN:25});
+  const result={values,restored:summarize(decoded),markIsRealChoice:choice(parsed.rows[i]),markersWereNotSerialized:!Object.hasOwn(serialized.rows[i],'inferredRestart'),shortWindowRL:rlTrialData(window).data.at(-1)?.reset===true,qcWindow:profile(qcSlice(parsed)).switches,choiceStartsWindow:!recordingSequenceBoundary(null,parsed.rows[i]),legacy:{supportsSwitchMinimum:supportsSwitchMinimum(legacy),switches:profile(qcSlice(legacy)).switches},investigation:investigationWarnings(parsed).find(([kind])=>kind==='Counter resets')?.[1]};
+  files=[parsed];selectedProtocol=recordingProtocol(parsed);await rememberDataset();
+  return result;
+ });
+ const {values}=result;
+ for(const name of ['pause','block','pellet','glitch']){
+  const row=values[name];
+  assert.equal(row.inferred,0,name);
+  assert.equal(row.switches,1,name);
+  assert.equal(row.reversals,1,name);
+  assert.equal(row.eligible,1,name);
+  assert.equal(row.windows,1,name);
+  assert.deepEqual(row.rlResets,[0],name);
+ }
+ for(const name of ['startup','restart','shortRestart']){
+  const row=values[name];
+  assert.equal(row.inferred,name==='startup'?0:1,name);
+  assert.equal(row.switches,0,name);
+  assert.equal(row.reversals,0,name);
+  assert.equal(row.eligible,0,name);
+  assert.equal(row.windows,0,name);
+  assert.deepEqual(row.rlResets,[0,24],name);
+  assert.equal(row.retainedCompleteBlocks,0,name);
+  assert.equal(row.choices,48,name);
+  assert.equal(row.pellets,32,name);
+ }
+ assert.deepEqual(result.restored,values.restart);
+ assert.equal(result.markIsRealChoice,true);
+ assert.equal(result.markersWereNotSerialized,true);
+ assert.equal(result.shortWindowRL,true);
+ assert.equal(result.qcWindow,0);
+ assert.equal(result.choiceStartsWindow,true);
+ assert.deepEqual(result.legacy,{supportsSwitchMinimum:true,switches:0});
+ assert.match(result.investigation,/1 probable restart; switch and choice history split here/);
+ await page.reload();
+ await page.locator('#loadLastDataset').click();
+ await page.waitForFunction(()=>files.length===1&&!datasetBusy);
+ const cached=await page.evaluate(()=>({switches:profile(files[0]).switches,inferred:files[0].rows.filter(r=>inferredCounterRestarts.has(r)).length}));
+ assert.deepEqual(cached,{switches:0,inferred:1});
+}

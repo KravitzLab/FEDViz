@@ -1,4 +1,10 @@
 // FEDViz — core/metadata.js
+// Excel can keep stale rows on hidden or very hidden archive sheets.
+function workbookKeyRows(buffer){
+ const workbook=XLSX.read(buffer);
+ const hidden=new Set((workbook.Workbook?.Sheets||[]).filter(sheet=>sheet.Hidden>0).map(sheet=>sheet.name));
+ return workbook.SheetNames.filter(name=>!hidden.has(name)).flatMap(name=>XLSX.utils.sheet_to_json(workbook.Sheets[name],{raw:false}));
+}
 function normalizedKeyPath(v){return String(v||'').trim().replace(/\\/g,'/').replace(/^\.\//,'').replace(/\.csv$/i,'').toLowerCase()}
 // ZIP imports prepend the archive path to the full member path. Only remove
 // that container prefix; arbitrary directory suffixes are not interchangeable.
@@ -121,6 +127,17 @@ function fillMissingMouseIDs(recordings){
   const guess=inferredMouseID(f.name);
   f.meta.Mouse_ID=guess;f.generatedMouseID=guess;
  }
+}
+
+// The reusable Key records editable metadata across every loaded task.
+// Keep deliberate exclusion decisions, but not failures from active QC filters.
+function archivalKeyRow(f){
+ const {filename:ignoredFilename,match_status:ignoredStatus,Exclude='',...meta}=f.meta;
+ const exclude=overrides.has(f.name)?(overrides.get(f.name)?'Yes':'No'):Exclude;
+ const row={filename:f.name,Session_type:'',Group:'',Exclude:exclude,Mouse_ID:'',...meta};
+ // Do not turn a display-only fallback into a verified subject ID on reimport.
+ if(row.Mouse_ID===f.generatedMouseID)row.Mouse_ID='';
+ return row;
 }
 
 // One identity policy; callers explicitly choose whether inferred identities are acceptable.

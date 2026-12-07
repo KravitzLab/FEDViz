@@ -58,7 +58,7 @@ async function load(list,continuingDrop=false){
      for(const item of csv)jobs.push({file,name:recordingUploadPath(file)+'/'+item.name,read:()=>item.async('string')});
     }else if(/\.csv$/i.test(file.name))jobs.push({file,name:recordingUploadPath(file),read:()=>file.text()});
     else if(continuingDrop&&/\.xlsx?$/i.test(file.name)){
-     const w=XLSX.read(await file.arrayBuffer()),rows=shortcutKeyRows(w.SheetNames.flatMap(n=>XLSX.utils.sheet_to_json(w.Sheets[n],{raw:false})));
+     const rows=shortcutKeyRows(workbookKeyRows(await file.arrayBuffer()));
      if(!rows.length)throw Error('Not a valid metadata Key');
      keyCandidates.push({name:recordingUploadPath(file),rows});
     }else throw Error('Unsupported recording file; choose a FED CSV or ZIP');

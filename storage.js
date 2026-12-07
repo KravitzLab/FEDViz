@@ -163,7 +163,7 @@ async function loadLastDataset(){
   if(!data||!state||data.id!==state.id||!Array.isArray(data.recordings)||!data.recordings.length)throw Error('No saved dataset');
   const byName=new Map(state.meta.map(m=>[m.name,m]));
   const restored=[];let lastPaint=0;
-  for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m)};calc(f);restored.push(f)}
+  for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m)};if(!isBeam(f))markCounterRestarts(f.rows);calc(f);restored.push(f)}
   // Pooling confirmation applies only to the currently loaded dataset.
   const rememberedDiscovery=state.discovery??discoveryPreferenceSnapshot();
   approvedMixed.clear();resetCrossTaskDatasetState();restoreDiscoveryPreferences(rememberedDiscovery);
@@ -244,6 +244,7 @@ function decodeSessionRecording(r,{names,meta}){
   if(!o||typeof o.e!=='string')throw Error('Invalid event row.');
   const row={...o};for(const k of sessionNumericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
  });
+ if(r.sessionType!=='BEAM')markCounterRestarts(rows);
  const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m),sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);return f;
 }
 function decodeVizSession(d){const ctx=sessionDecodeContext(d);return d.recordings.map(r=>decodeSessionRecording(r,ctx))}

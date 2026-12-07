@@ -10,7 +10,7 @@ function profile(f){
  let first=NaN,last=NaN,trials=0,stamped=0,switches=0,previous='',unknown=0,previousRow=null;
  for(const r of f.rows){
    if(finite(r.t)){first=finite(first)?Math.min(first,r.t):r.t;last=finite(last)?Math.max(last,r.t):r.t}
-   if(previousRow&&(r.concat!==previousRow.concat||r.e==='Startup'||(finite(r.t)&&finite(previousRow.t)&&r.t<previousRow.t)))previous='';previousRow=r;
+   if(recordingSequenceBoundary(previousRow,r))previous='';previousRow=r;
    if(!choice(r))continue;
    trials++;if(finite(r.t))stamped++;
    const side=r.rich;
@@ -80,12 +80,13 @@ const investigationCache=new WeakMap();
 function investigationWarnings(f){const selected=qcSlice(f),old=investigationCache.get(f);if(old&&old.rows===selected.rows)return old.warnings;const warnings=computeInvestigationWarnings(f);investigationCache.set(f,{rows:selected.rows,warnings});return warnings}
 function computeInvestigationWarnings(f){
  const rtc=rtcIssues(f),original=f.rows;f=qcSlice(f);
- const rowNumbers=new Map(original.map((r,i)=>[r,i+2]));const locations={invalid:[],backward:[],gap:[],reset:[],jam:[],prob:[]};let previousRow;
+ const rowNumbers=new Map(original.map((r,i)=>[r,i+2]));const locations={invalid:[],backward:[],gap:[],reset:[],restart:[],jam:[],prob:[]};let previousRow;
  const out=[],last={},counts={lc:0,rc:0,pc:0};
  let prev=NaN,gaps=0,maxGap=0,jams=0,maxMotor=0,valid=0,subminute=0,backward=0;
  for(const r of f.rows){
   if(finite(r.t)){valid++;if(r.t%60000!==0)subminute++;if(finite(prev)&&r.t<prev){backward++;locations.backward.push(rowNumbers.get(previousRow),rowNumbers.get(r))}if(finite(prev)&&r.t-prev>28800000){gaps++;maxGap=Math.max(maxGap,r.t-prev);locations.gap.push(rowNumbers.get(previousRow),rowNumbers.get(r))}prev=r.t;previousRow=r}else locations.invalid.push(rowNumbers.get(r));
   if(choice(r)&&r.probConflict)locations.prob.push(rowNumbers.get(r));
+  if(inferredCounterRestarts.has(r))locations.restart.push(rowNumbers.get(r));
   for(const k of ['lc','rc','pc'])if(finite(r[k])){if(finite(last[k])&&r[k]<last[k]){counts[k]++;locations.reset.push(rowNumbers.get(r))}last[k]=r[k]}
   if(finite(r.mt)&&r.mt>50){jams++;maxMotor=Math.max(maxMotor,r.mt);locations.jam.push(rowNumbers.get(r))}
  }
@@ -94,8 +95,11 @@ function computeInvestigationWarnings(f){
  if(gaps)out.push(['Recording gaps',gaps+' >8 h; longest '+(maxGap/3600000).toFixed(1)+' h',locations.gap]);
  
  if(valid<f.rows.length)out.push(['Invalid timestamps',(f.rows.length-valid)+' unreadable timestamps',locations.invalid]);if(backward)out.push(['Invalid timestamps',backward+' backward timestamps',locations.backward]);
- const resets=[['lc','Left'],['rc','Right'],['pc','Pellet']].filter(([k])=>counts[k]).map(([k,n])=>n+' '+counts[k]);
- if(resets.length)out.push(['Counter resets',resets.join(', '),locations.reset]);
+ const resets=[['lc','Left'],['rc','Right'],['pc','Pellet']].filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label);
+ if(resets.length||locations.restart.length){
+  const restartNote=locations.restart.length?locations.restart.length+' probable restart'+(locations.restart.length===1?'':'s')+'; switch and choice history split here':'';
+  out.push(['Counter resets',[resets.join(', '),restartNote].filter(Boolean).join(' · '),[...new Set([...locations.reset,...locations.restart])]]);
+ }
  if(jams)out.push(['Potential pellet jam',jams+' events >50; max '+maxMotor,locations.jam]);
  if(isBandit(f)){const m=reversalMetrics(f.rows),b=behavior(f.rows);if(m.Bandit_reversals>0&&m.Bandit_reversals_eligible/m.Bandit_reversals<.5)out.push(['Limited reversal coverage',m.Bandit_reversals_eligible+' of '+m.Bandit_reversals+' switches have matched pre/post windows']);if(!finite(b['Win-stay'])||!finite(b['Lose-shift']))out.push(['Limited strategy data','Win-stay or lose-shift undefined']);}
  return out;

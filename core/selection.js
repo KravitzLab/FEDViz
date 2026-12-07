@@ -48,7 +48,7 @@ function recordingBlocks(rows,pr){
  const finish=(end,complete,marker=-1)=>{if(end>=start)blocks.push({start,end,initial,complete,marker})};
  for(let i=0;i<rows.length;i++){
   const r=rows[i],b=r.bpc,side=['Left','Right'].includes(r.rich)?r.rich:'';
-  const restart=prev&&(r.concat!==prev.concat||r.e==='Startup'||(finite(r.t)&&finite(prev.t)&&r.t<prev.t));
+  const restart=pr?explicitRecordingBoundary(prev,r):recordingSequenceBoundary(prev,r);
   if(!prev||restart){if(prev)finish(i-1,false);start=i;initial=finite(b)&&b===0;counter=null;rich='';pendingReset=false}
   const reset=!restart&&counter!==null&&finite(b)&&b===0&&counter>0;
   const reversal=!pr&&!restart&&rich&&side&&side!==rich;

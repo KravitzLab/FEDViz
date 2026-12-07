@@ -12,6 +12,40 @@ function probabilitySide(pl,pr){
  if(finite(pl)&&!finite(pr)&&pl>=0&&pl<=100&&pl!==50)return pl>50?'Left':'Right';return '';
 }
 function isPRSession(label){return /^(PRexp|PR1|PR|ProgRev)$/i.test(String(label??'').trim())}
+// Attribute choices and rewards only within an observed device run.
+function explicitRecordingBoundary(previous,row){
+ return !!previous&&(row.concat!==previous.concat||row.e==='Startup'||(finite(row.t)&&finite(previous.t)&&row.t<previous.t));
+}
+const inferredCounterRestarts=new WeakSet();
+function recordingSequenceBoundary(previous,row){
+ return !!previous&&(explicitRecordingBoundary(previous,row)||inferredCounterRestarts.has(row));
+}
+// Mark source rows once, before any filter can remove their neighbors. A
+// probable restart needs low values on all three cumulative counters, at
+// least two substantial decreases, and a nearby row confirming low counts
+// resume. Pauses, normal block-counter resets and isolated bad rows do not
+// qualify. This is derived again when older saved sessions are restored.
+const cumulativeFEDCounters=['lc','rc','pc'];
+function markCounterRestarts(rows){
+ for(let i=1;i<rows.length-1;i++){
+  const previous=rows[i-1],row=rows[i];
+  if(previous.e==='Startup'||!finite(previous.t)||!finite(row.t)||row.lc<0||row.lc>2||row.rc<0||row.rc>2||row.pc<0||row.pc>2||explicitRecordingBoundary(previous,row))continue;
+  let drops=0,comparable=true;
+  for(const k of cumulativeFEDCounters){
+   const before=previous[k],after=row[k];
+   if(!Number.isInteger(before)||!Number.isInteger(after)||before<after){comparable=false;break}
+   if(before-after>=8)drops++;
+  }
+  if(!comparable||drops<2)continue;
+  for(let j=i+1;j<=Math.min(i+4,rows.length-1);j++){
+   const follow=rows[j];
+   if(!finite(follow.t)||explicitRecordingBoundary(rows[j-1],follow))break;
+   if(!cumulativeFEDCounters.every(k=>Number.isInteger(follow[k])&&follow[k]>=row[k]&&follow[k]<=row[k]+3))break;
+   if(cumulativeFEDCounters.some(k=>follow[k]>row[k])){inferredCounterRestarts.add(row);break}
+  }
+ }
+}
+
 // Generic Poke events in processed PR recordings retain side in binary columns or counters.
 function resolvePokeSide(row,raw,previous){
  if(row.e!=='Poke')return row.e;
@@ -23,7 +57,7 @@ function resolvePokeSide(row,raw,previous){
  }
  return 'Poke';
 }
-function parse(name,raw){let p=Papa.parse(raw.trim(),{header:true,skipEmptyLines:'greedy',transformHeader:norm}),headers=p.meta.fields;if(headers?.includes('activitypercent')&&(headers.includes('datetime')||headers.includes('timestamp')))return beamParse(name,p);if(!headers?.includes('event')||!p.data.length)throw Error('Not a FED recording: missing Event column or data');const hasTime=headers.some(h=>['mmddyyyyhhmmss','datetime','timestamp','date'].includes(h)),hasFed=headers.some(h=>['pelletcount','leftpokecount','rightpokecount','leftcount','rightcount','blockpelletcount','highprobpoke','activepoke','probright','probleft','motorturns','retrievaltime','sessiontype','devicenumber'].includes(h));if(!hasTime||!hasFed)throw Error('Not a FED recording: expected timestamp and FED-specific columns');if(p.errors.some(e=>e.code!=='UndetectableDelimiter'))throw Error(p.errors[0].message);if(!headers.includes('probright')&&headers.includes('devicenumber')&&p.data.some(r=>finite(num(r.sessiontype)))){for(let r of p.data){r.probright=r.devicenumber;r.probleft=r.sessiontype}}const units=recordingProbabilityUnits(p.data);if(units==='ambiguous')logs.push(name+' · ambiguous single-column probability units; numeric side inference omitted when ambiguous');let session='',rows=p.data.map(d=>{session||=d.sessiontype||d.session||'';let pr=num(d.probright),pl=num(d.probleft),rich=(d.highprobpoke||((/^FR1$/i.test(String(d.sessiontype||d.session||'').trim())||isPRSession(d.sessiontype||d.session))?d.activepoke:'')||'').trim();[pl,pr]=normalizeRecordingProbabilities(pl,pr,units);const inferred=probabilitySide(pl,pr),probConflict=['Right','Left'].includes(rich)&&inferred&&rich!==inferred;return {probConflict:!!probConflict,concat:d.concat??d.concatnumber??null,e:d.event.trim(),t:time(d.mmddyyyyhhmmss||d.datetime||d.timestamp||d.date),pr,pl,rich:['Left','Right'].includes(rich)?rich:inferred,lc:num(d.leftpokecount??d.leftcount),rc:num(d.rightpokecount??d.rightcount),pc:num(d.pelletcount),bpc:num(d.blockpelletcount),fr:num(d.fr),rt:num(d.retrievaltime),pt:num(d.poketime),mt:num(d.motorturns)}});for(let i=0;i<rows.length;i++)rows[i].e=resolvePokeSide(rows[i],p.data[i],rows[i-1]);const unresolved=rows.filter(r=>r.e==='Poke').length;if(unresolved)logs.push(name+' · '+unresolved+' poke events have unknown side; included in total pokes only');if(!/free/i.test(session)&&!rows.some(choice))logs.push(name+' · no Left or Right choices');let meta={Session_type:session||'Unknown',Group:'',Exclude:''};let f={name,rows,sessionType:session,secondsOK:rows.some(r=>finite(r.t)&&r.t%60000!==0)&&!rows.some(r=>!finite(r.t)),meta,baseMeta:{...meta},status:'No key'};if(!rows.some(r=>finite(r.t)))logs.push(name+' · no readable timestamps');if(!headers.includes('probright')&&rows.some(r=>r.rich))logs.push(name+' · reversals inferred from High_prob_poke');if(!rows.filter(choice).every(r=>finite(r.pc)&&finite(r.lc)&&finite(r.rc)))logs.push(name+' · missing counters; totals use event counts');calc(f);return f}
+function parse(name,raw){let p=Papa.parse(raw.trim(),{header:true,skipEmptyLines:'greedy',transformHeader:norm}),headers=p.meta.fields;if(headers?.includes('activitypercent')&&(headers.includes('datetime')||headers.includes('timestamp')))return beamParse(name,p);if(!headers?.includes('event')||!p.data.length)throw Error('Not a FED recording: missing Event column or data');const hasTime=headers.some(h=>['mmddyyyyhhmmss','datetime','timestamp','date'].includes(h)),hasFed=headers.some(h=>['pelletcount','leftpokecount','rightpokecount','leftcount','rightcount','blockpelletcount','highprobpoke','activepoke','probright','probleft','motorturns','retrievaltime','sessiontype','devicenumber'].includes(h));if(!hasTime||!hasFed)throw Error('Not a FED recording: expected timestamp and FED-specific columns');if(p.errors.some(e=>e.code!=='UndetectableDelimiter'))throw Error(p.errors[0].message);if(!headers.includes('probright')&&headers.includes('devicenumber')&&p.data.some(r=>finite(num(r.sessiontype)))){for(let r of p.data){r.probright=r.devicenumber;r.probleft=r.sessiontype}}const units=recordingProbabilityUnits(p.data);if(units==='ambiguous')logs.push(name+' · ambiguous single-column probability units; numeric side inference omitted when ambiguous');let session='',rows=p.data.map(d=>{session||=d.sessiontype||d.session||'';let pr=num(d.probright),pl=num(d.probleft),rich=(d.highprobpoke||((/^FR1$/i.test(String(d.sessiontype||d.session||'').trim())||isPRSession(d.sessiontype||d.session))?d.activepoke:'')||'').trim();[pl,pr]=normalizeRecordingProbabilities(pl,pr,units);const inferred=probabilitySide(pl,pr),probConflict=['Right','Left'].includes(rich)&&inferred&&rich!==inferred;return {probConflict:!!probConflict,concat:d.concat??d.concatnumber??null,e:d.event.trim(),t:time(d.mmddyyyyhhmmss||d.datetime||d.timestamp||d.date),pr,pl,rich:['Left','Right'].includes(rich)?rich:inferred,lc:num(d.leftpokecount??d.leftcount),rc:num(d.rightpokecount??d.rightcount),pc:num(d.pelletcount),bpc:num(d.blockpelletcount),fr:num(d.fr),rt:num(d.retrievaltime),pt:num(d.poketime),mt:num(d.motorturns)}});for(let i=0;i<rows.length;i++)rows[i].e=resolvePokeSide(rows[i],p.data[i],rows[i-1]);markCounterRestarts(rows);const unresolved=rows.filter(r=>r.e==='Poke').length;if(unresolved)logs.push(name+' · '+unresolved+' poke events have unknown side; included in total pokes only');if(!/free/i.test(session)&&!rows.some(choice))logs.push(name+' · no Left or Right choices');let meta={Session_type:session||'Unknown',Group:'',Exclude:''};let f={name,rows,sessionType:session,secondsOK:rows.some(r=>finite(r.t)&&r.t%60000!==0)&&!rows.some(r=>!finite(r.t)),meta,baseMeta:{...meta},status:'No key'};if(!rows.some(r=>finite(r.t)))logs.push(name+' · no readable timestamps');if(!headers.includes('probright')&&rows.some(r=>r.rich))logs.push(name+' · reversals inferred from High_prob_poke');if(!rows.filter(choice).every(r=>finite(r.pc)&&finite(r.lc)&&finite(r.rc)))logs.push(name+' · missing counters; totals use event counts');calc(f);return f}
 
 // BEAM observations are not FED events. Preserve original numeric units.
 function isBeam(f){return f.sessionType==='BEAM'}

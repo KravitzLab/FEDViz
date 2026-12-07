@@ -2,6 +2,8 @@ import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
 import {checkExtendedReference,checkScaleAndRecovery} from './extended-reference.mjs';
 import {checkCircadianMedians,checkCircadianPRRuns,checkCircadianIdlePokes} from './circadian-estimators.mjs';
+import {checkBanditRestarts} from './bandit-restarts.mjs';
+import {checkWorkbookKeyVisibility} from './workbook-key-visibility.mjs';
 import {checkBeamOriginalStart} from './beam-original-start.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
@@ -129,6 +131,62 @@ try{
    const promise=page.waitForEvent('download');await button.click();const download=await promise;assert.equal(download.suggestedFilename(),'FEDViz_key.csv');
    await page.locator('#keyDownloadStatus').filter({hasText:'Key download started'}).waitFor();
   }finally{await context.close()}
+ });
+ await check('Key download round-trips all tasks without turning QC filters into Key exclusions',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const recording=(name,task,minute)=>{
+    const body=['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count',
+     '2025-01-01 08:'+minute+':01,Left,'+task+',1,0',
+     '2025-01-01 08:'+minute+':02,Pellet,'+task+',1,1',
+     '2025-01-01 22:'+minute+':01,Left,'+task+',2,1',
+     '2025-01-01 22:'+minute+':02,Pellet,'+task+',2,2'];
+    return {name,mimeType:'text/csv',buffer:Buffer.from(body.join('\n'))};
+   };
+   await page.locator('#fileInput').setInputFiles([recording('FED001.csv','Bandit80','00'),recording('FED002.csv','FR1','01'),recording('FED003.csv','FR1','02')]);
+   await page.waitForFunction(()=>files.length===3&&!importInProgress());
+   await tab(page,'Key');
+   const load=async(name,buffer)=>{
+    await page.locator('#keyInput').setInputFiles({name,mimeType:'text/csv',buffer});
+    await page.waitForFunction(n=>keyMsg===n,name);
+   };
+   await load('master.csv',Buffer.from('filename,Mouse_ID,Group,DOB\nFED001.csv,001,Control,2024-01-01\nFED002.csv,002,HFD,2024-01-02\nFED003.csv,,HFD,2024-01-03\n'));
+   const choose=async n=>{
+    await page.locator('#protocolTicks button').filter({hasText:n}).click();
+    await page.waitForFunction(n=>selectedProtocol.startsWith(n),n);
+   };
+   await choose('FR1');
+   await page.getByRole('checkbox',{name:'Exclude FED003.csv'}).check();
+   await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
+   await choose('Bandit');
+   await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
+   assert.equal(await page.locator('#keyTable tbody tr').count(),1);
+   await page.evaluate(()=>{qc.trials=3});
+   const getCSV=async selector=>{
+    const promise=page.waitForEvent('download');await page.locator(selector).click();
+    const bytes=await readFile(await (await promise).path());
+    return {bytes,rows:await page.evaluate(raw=>Papa.parse(raw,{header:true,skipEmptyLines:true}).data,bytes.toString())};
+   };
+   const archive=await getCSV('#exportKey');
+   assert.deepEqual(archive.rows.map(r=>[r.filename,r.Mouse_ID,r.Group,r.DOB,r.Exclude]),[
+    ['FED001.csv','001','Control','2024-01-01',''],['FED002.csv','002','HFD','2024-01-02',''],['FED003.csv','','HFD','2024-01-03','1']
+   ]);
+   await tab(page,'Quality Control');
+   const qcKey=await getCSV('#exportUpdatedKey');
+   assert.deepEqual(qcKey.rows.map(r=>r.Exclude),['Yes','Yes','Yes']);
+   await tab(page,'Key');
+   await load('roundtrip.csv',archive.bytes);
+   await page.evaluate(()=>{qc.trials=0;banditSwitchMin=0});
+   assert.deepEqual(await page.evaluate(()=>files.map(f=>[f.status,f.meta.Mouse_ID,f.meta.Group,f.meta.DOB,excludedFile(f),resolveMouseIdentity(f).provenance])),[
+    ['Matched','001','Control','2024-01-01',false,'explicit'],['Matched','002','HFD','2024-01-02',false,'explicit'],['Matched','FED003','HFD','2024-01-03',true,'inferred']
+   ]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Excel Keys ignore hidden and very hidden worksheets in both import paths',()=>checkWorkbookKeyVisibility({fresh,tab}));
+ await check('Probable FED restarts split Bandit sequences without inventing reversals',async()=>{
+  const {page,context,errors}=await fresh();
+  try{await checkBanditRestarts(page);assert.deepEqual(errors,[])}finally{await context.close()}
  });
  await check('Bandit demo: visible tabs and learning consistency',async()=>{
   const {page,context,errors}=await fresh();
