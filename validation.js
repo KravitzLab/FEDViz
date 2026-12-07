@@ -276,6 +276,7 @@ function runScientificValidation(){
   test('Non-bandit session has zero minimum switches',0,()=>minimumSwitches({meta:{Session_type:'FR2'}}));
   test('Bandit session uses configured switch threshold',true,()=>minimumSwitches({meta:{Session_type:'custom_BaNdIt100'}})===banditSwitchMin);
   test('Unknown session has zero minimum switches',0,()=>minimumSwitches({meta:{Session_type:'Unknown'}}));
+  test('Legacy session 20 supports minimum switches and excludes insufficient reversals',true,()=>{const old=banditSwitchMin;try{banditSwitchMin=2;const f={...rec([row(0,'Left',{rich:'Left'}),row(1,'Right',{rich:'Right'})]),meta:{Session_type:'20'},sessionType:'20'};return supportsSwitchMinimum(f)&&minimumSwitches(f)===2&&profile(f).switches===1&&failures(f).includes('Too few switches')&&recordingProtocol(f)==='20'&&!supportsSwitchMinimum({meta:{Session_type:'FR1'}})}finally{banditSwitchMin=old}});
   test('QC switch ignores startup',0,()=>profile(rec([row(0),row(1,'Startup'),row(2,'Right',{rich:'Right'})])).switches);
   test('Poke rate includes distinct event types',true,()=>{const f=rec([row(0),row(1/60,'LeftWithPellet')]);calc(f);return f.m.All_pokes===2&&Math.abs(f.m.Pokes_per_minute-1)<1e-8&&Math.abs(f.m.All_pokes_per_minute-2)<1e-8});
   test('Same-second distinct pellets retained',2,()=>mealData(rec([row(0,'Pellet',{pc:1}),row(0,'Pellet',{pc:2})])).metrics.Meal_pellets_within);
