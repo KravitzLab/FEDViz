@@ -50,6 +50,8 @@ function mealAnalysis(fs,live=false){
 
 // Experimental conditional meal-initiation probability, one curve per recording.
 const mealInitiationBin=10,mealInitiationHorizon=90,mealInitiationGap=60,mealInitiationMinimum=2;
+const mealInitiationOutcomeKeys=['Meal_init_early_pct','Meal_init_meal_free_60_pct','Meal_init_rmst_90_min','Meal_init_mean_size'];
+const mealInitiationExportKeys=[...mealInitiationOutcomeKeys,'Meal_init_intervals','Meal_init_risk_80'];
 function mealInitiationIntervals(f){
  if(!secondsOK(f))return [];
  const out=[],gap=mealInitiationGap*1000;

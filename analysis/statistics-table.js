@@ -10,7 +10,7 @@ function statsDatasets(fs){
  if(fs.every(isBeam)){const records=fs.map(f=>({f,v:beamStatsValues(f)}));add('Analysis',records,['BEAM_activity_mean','BEAM_inactivity_mean','BEAM_activity_Light','BEAM_activity_Dark','BEAM_inactivity_Light','BEAM_inactivity_Dark','BEAM_cosinor_mesor','BEAM_cosinor_range','BEAM_cosinor_R2','BEAM_temperature_C','BEAM_humidity_pct','BEAM_pressure_hPa','BEAM_lux','BEAM_battery_V']);return out;}
  add('Analysis',base,['Left_Poke','Right_Poke','Total_pellets','Total_pokes','PokesPerPellet','Accuracy','PeakAccuracy','Win-stay','Lose-shift','RetrievalTime','PokeTime','MedianBreakPoint','Demand_alpha_FR','PRExp_median_breakpoint_FR','PRExp_median_run_pellets','PRExp_alpha_FR']);
  add('Meals',base,['Meal_count','Meal_mean_size','Meal_mean_duration_s','Meal_pct_outside','Meal_median_IPI_s']);
- if(betaTestingEnabled)add('Meals',mealInitiationCohort(fs).records,['Meal_init_early_pct','Meal_init_meal_free_60_pct','Meal_init_rmst_90_min','Meal_init_mean_size']);
+ if(betaTestingEnabled)add('Meals',mealInitiationCohort(fs).records,mealInitiationOutcomeKeys);
  add('Meal microstructure',fs.filter(secondsOK).map(f=>({f,v:microstructureRecord(f).v})),['Meal_satiety_index_min_per_bin']);
  if(fs.some(isBandit)||fs.every(isFR1)||fs.every(isPR1)){const {records}=taskLearningRecords(fs);add('Learning',records,['Learning_index_pp_per_100_trials','Learning_index_pp_per_100_pokes'])} if(fs.length&&fs.every(isFR1))add('Analysis',fr1TotalRecords(fs,true).map(f=>({f,v:{FR1_common_duration_pellets:summary(f).Total_pellets}})),['FR1_common_duration_pellets']);
  return out;

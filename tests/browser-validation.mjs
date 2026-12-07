@@ -1,6 +1,6 @@
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const base = process.env.FEDVIZ_TEST_URL || 'http://127.0.0.1:8000/';
 await mkdir('test-results', {recursive:true});
@@ -556,6 +556,49 @@ try{
    for(const id of ['initEarly','initMealFree','initSize'])assert.equal(await page.locator('#body .bandit-metrics #'+id).count(),1);
    const agreement=await page.evaluate(()=>{const fs=analyzed(),cohort=mealInitiationCohort(fs),other=correlationMetricRows(fs);return cohort.edges.at(-1)===90&&cohort.records.every(o=>Object.keys(correlationExtraLabels).filter(k=>k.startsWith('Meal_init_')).every(k=>Object.is(o.v[k],other.find(r=>r.f===o.f).v[k])))});assert.ok(agreement);
    const checks=await page.evaluate(()=>{const all=(duration,event)=>Array.from({length:10},()=>({duration,event,size:3}));const a=mealInitiationMetrics(all(130,false)),b=mealInitiationMetrics(all(12,true)),c=mealInitiationMetrics(all(20,false));return [a.Meal_init_early_pct,a.Meal_init_rmst_90_min,a.Meal_init_meal_free_60_pct,b.Meal_init_rmst_90_min,b.Meal_init_meal_free_60_pct,Number.isNaN(c.Meal_init_rmst_90_min),Number.isNaN(mealInitiationSurvival(all(130,false).slice(0,4),90).rmst)]});assert.deepEqual(checks,[0,89,100,11,0,true,true]);
+  }finally{await context.close()}
+ });
+ await check('Metrics CSV exports the same Meal Initiation values used by each tab',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);
+   if(!await page.evaluate(()=>betaTestingEnabled)){await page.locator('#appSettings > summary').click();await page.locator('#betaTesting').click();await page.locator('#appSettings > summary').click();}
+   const download=async id=>{
+    const pending=page.waitForEvent('download');
+    await page.locator('#'+id).evaluate(b=>b.click());
+    const csv=await readFile(await (await pending).path(),'utf8');
+    return page.evaluate(csv=>Papa.parse(csv,{header:true,skipEmptyLines:true}).data,csv);
+   };
+   const outcomes=await page.evaluate(()=>mealInitiationOutcomeKeys.slice()),all=await page.evaluate(()=>mealInitiationExportKeys.slice());
+   await tab(page,'Meal Initiation');
+   const dedicated=await download('initMetricsCSV'),reference=new Map(dedicated.map(r=>[r.filename,r]));
+   assert.equal(reference.size,40);
+   const check=(data,keys)=>{
+    assert.equal(data.length,40);
+    for(const row of data){
+     const expected=reference.get(row.filename);assert.ok(expected,`Missing ${row.filename}`);
+     for(const key of keys)assert.equal(row[key],expected[key],`${row.filename} ${key}`);
+     assert.equal(row.Meal_init_gap_min,'1');assert.equal(row.Meal_init_minimum_pellets,'2');
+    }
+   };
+   check(await download('metricsCSV'),all);
+   await tab(page,'Stats');check(await download('statsMetricsOut'),outcomes);
+   const corrKeys=await page.evaluate(()=>Object.keys(correlationExtraLabels).filter(k=>k.startsWith('Meal_init_')));
+   for(const name of ['Correlational analyses','PCA']){await tab(page,name);check(await download('metricsCSV'),corrKeys);}
+   // Unavailable estimates must stay blank; observed zero must survive serialization.
+   const unavailable=await page.evaluate(()=>{
+    const prior=save;try{
+     let row;save=(_,rows)=>{row=rows[0]};
+     view='Stats';const f=analyzed()[0];
+     const before=mealInitiationIntervalCache.get(f.rows);
+     mealInitiationIntervalCache.set(f.rows,Array.from({length:5},()=>({duration:6,event:true,size:2})));
+     try{saveMetricsExport();return [row.Meal_init_early_pct,row.Meal_init_meal_free_60_pct]}finally{
+      if(before)mealInitiationIntervalCache.set(f.rows,before);else mealInitiationIntervalCache.delete(f.rows);
+     }
+    }finally{save=prior}
+   });
+   assert.ok(Number.isNaN(unavailable[0]));assert.equal(unavailable[1],0);
+   assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
  await check('Mobile recording inspector',async()=>{
