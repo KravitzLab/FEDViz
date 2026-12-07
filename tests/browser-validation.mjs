@@ -962,6 +962,31 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('UMAP help can close by tapping outside or using a Close button',async()=>{
+  const {page,context,errors}=await fresh(390,844);
+  try{
+   await page.locator('#loadSampleData').click();
+   await page.waitForFunction(()=>files.length===40&&!datasetBusy);
+   await tab(page,'PCA');
+   await page.locator('#multivariateMethod').selectOption('umap');
+   const help=page.locator('#clusteringControls .cluster-help').first();
+   const dialog=page.locator('#clusteringControls .cluster-help-dialog').first();
+   await help.click();
+   assert.ok(await dialog.isVisible());
+   await page.mouse.click(2,2);
+   assert.equal(await dialog.isVisible(),false,'Tapping outside must dismiss help without Escape');
+   await help.click();
+   const close=dialog.getByRole('button',{name:'Close',exact:true});
+   assert.equal(await close.count(),1,'Help needs a visible Close control');
+   await close.click();
+   assert.equal(await dialog.isVisible(),false);
+   await help.click();
+   assert.equal(await close.evaluate(el=>document.activeElement===el),true);
+   await page.keyboard.press('Enter');
+   assert.equal(await dialog.isVisible(),false,'Enter on Close dismisses help');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Multivariate plot downloads are disabled without plots or during UMAP recalculation',async()=>{
   const {page,context,errors}=await fresh();
   try{

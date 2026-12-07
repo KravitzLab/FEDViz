@@ -74,7 +74,7 @@ async function renderMultivariateAlternative(fs,plotsOnly=false){
  if(!reuse){collectSpecialDownloads();reportAnalyzedRecordings(fs)}
 }
 
-function clusterHelp(text){return '<button type="button" class="cluster-help" title="'+esc(text)+'" aria-label="'+esc(text)+'" onclick="this.nextElementSibling.showModal()">?</button><dialog class="cluster-help-dialog"><p>'+esc(text)+'</p></dialog>'}
+function clusterHelp(text){return '<button type="button" class="cluster-help" title="'+esc(text)+'" aria-label="'+esc(text)+'" onclick="this.nextElementSibling.showModal()">?</button><dialog class="cluster-help-dialog" aria-label="Analysis help"><p>'+esc(text)+'</p><form method="dialog" style="margin-top:12px;text-align:right"><button type="submit">Close</button></form></dialog>'}
 function umapMetricAssociations(z,scores,keys){return keys.map((m,j)=>({m,r1:correlationLine(z.map(r=>r[j]),scores.map(r=>r[0]))?.r,r2:correlationLine(z.map(r=>r[j]),scores.map(r=>r[1]))?.r})).filter(r=>finite(r.r1)&&finite(r.r2)).sort((a,b)=>Math.max(Math.abs(b.r1),Math.abs(b.r2))-Math.max(Math.abs(a.r1),Math.abs(a.r2)))}
 
 const clusteringCache=new Map();let activeClustering=null;
