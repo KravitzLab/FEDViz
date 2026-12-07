@@ -965,6 +965,29 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Append explains a skipped same-path recording without replacing the loaded data',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const csv=(name,minute,pellets)=>({name,mimeType:'text/csv',buffer:Buffer.from('DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 09:'+minute+':01,Left,FR1,1,0\n'+Array.from({length:pellets},(_,i)=>'2025-01-01 09:'+minute+':0'+(i+2)+',Pellet,FR1,1,'+(i+1)).join('\n')+'\n2025-01-01 10:00:01,Status,FR1,1,'+pellets)});
+   const imported=async list=>{
+    await page.locator('#fileInput').setInputFiles(list);
+    await page.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='Import complete');
+   };
+   await imported(csv('same-name.csv','00',1));
+   await page.locator('#appendFEDData').check();
+   await imported([csv('same-name.csv','20',2),csv('other.csv','30',3)]);
+   const warning=page.locator('#uploadWarning');
+   assert.match(await warning.textContent(),/same-name\.csv.*already in use.*unique filename or path/i);
+   assert.ok(await warning.isVisible());
+   assert.match(await page.locator('#fedUploadDetail').textContent(),/1 recording[s]? loaded.*1 skipped.*1 warning/);
+   const counts=()=>page.evaluate(()=>files.map(f=>[f.name,f.m.Total_pellets]));
+   assert.deepEqual(await counts(),[['same-name.csv',1],['other.csv',3]]);
+   await imported(csv('renamed.csv','20',2));
+   assert.equal(await warning.isVisible(),false);
+   assert.deepEqual(await counts(),[['same-name.csv',1],['other.csv',3],['renamed.csv',2]]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Mobile page widths',async()=>{
   for(const width of [360,390,430]){const {page,context}=await fresh(width,844);try{
    const checkWidth=async()=>{const w=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));assert.ok(w.scroll<=w.client+2,JSON.stringify(w))};

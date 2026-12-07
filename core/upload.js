@@ -46,6 +46,7 @@ async function load(list,continuingDrop=false){
  if(!continuingDrop)importCancelled=false;importingFED=true;lockImportControls(true);setImportCancellable(true);
  let pending=[],sources=[],jobs=[],keyCandidates=[],done=0,skipped=0;const previousWarnings=uploadWarnings,logStart=logs.length;uploadWarnings=[];
  const names=new Set(append?files.map(f=>f.name):[]);
+ const pathCollision='This filename or path is already in use. Use a unique filename or path to import this recording separately.';
  try{
   uploadProgress('Preparing import…',list.length+' selected files or archives');await uploadYield();checkImportCancelled();
   for(let i=0;i<list.length;i++){
@@ -67,7 +68,7 @@ async function load(list,continuingDrop=false){
   for(const job of jobs){
    uploadProgress('Importing recordings · '+done+' / '+jobs.length,job.name,done,jobs.length);await uploadYield();checkImportCancelled();
    try{
-    if(names.has(job.name))throw Error('already loaded');
+    if(names.has(job.name))throw Error(pathCollision);
     const txt=await job.read();checkImportCancelled();
     if(continuingDrop){
      const header=Papa.parse(txt,{header:true,preview:1,skipEmptyLines:'greedy'}).meta.fields||[];
@@ -79,8 +80,8 @@ async function load(list,continuingDrop=false){
      }
     }
     const f=parse(job.name,txt);f.contentFingerprint=await recordingFingerprint(txt);checkImportCancelled();
-    if(names.has(job.name))throw Error('already loaded');names.add(job.name);pending.push(f);acceptedSources.add(job.file);
-   }catch(e){if(e.name==='AbortError')throw e;skipped++;logs.push(job.name+' · '+e.message);if(e.message!=='already loaded')uploadWarnings.push(job.name+' — '+e.message)}
+    if(names.has(job.name))throw Error(pathCollision);names.add(job.name);pending.push(f);acceptedSources.add(job.file);
+   }catch(e){if(e.name==='AbortError')throw e;skipped++;logs.push(job.name+' · '+e.message);uploadWarnings.push(job.name+' — '+e.message)}
    done++;
   }
   await uploadYield();checkImportCancelled();
