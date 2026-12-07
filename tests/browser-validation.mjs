@@ -94,6 +94,18 @@ try{
 
  await check('Extended independent numerical references',async()=>{const {page,context}=await fresh();try{await checkExtendedReference(page)}finally{await context.close()}});
  await check('Scale and session round trip benchmarks',async()=>{const {page,context}=await fresh();try{await checkScaleAndRecovery(page)}finally{await context.close()}});
+ await check('Quick grouping automatically selects only current filename matches',async()=>{
+  const {page,context}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Key');
+   const search=page.locator('#groupFilter'),name=await page.evaluate(()=>selectedFiles()[0].name);
+   await search.fill(name);
+   assert.deepEqual(await page.evaluate(()=>[...quickGroupSelection]),await page.evaluate(q=>selectedFiles().filter(f=>f.name.toLowerCase().includes(q.toLowerCase())).map(f=>f.name),name));
+   await search.fill('no-matching-recordings-123456');assert.equal(await page.evaluate(()=>quickGroupSelection.size),0);
+   await search.fill(name);await search.fill('');assert.equal(await page.evaluate(()=>quickGroupSelection.size),0);
+   assert.equal(await page.locator('#assignGroup').isDisabled(),true);
+  }finally{await context.close()}
+ });
  await check('Key download is prominent and reflects metadata edits',async()=>{
   const {page,context}=await fresh();
   try{
