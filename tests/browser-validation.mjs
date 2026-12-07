@@ -246,6 +246,63 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Session folders ignore unrelated JSON and protect files from replacement or stale deletion',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.getByText('No named sessions saved yet.',{exact:true}).waitFor({state:'attached'});
+   const supported=await page.evaluate(async()=>{
+    if(!navigator.storage?.getDirectory)return false;
+    const folder=await navigator.storage.getDirectory();if(!folder.queryPermission)return false;
+    sessionFolder=folder;
+    const file=parse('folder-test.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');
+    files=[file];selectedProtocol='FR1';
+    const valid=JSON.stringify(sessionSnapshot());
+    for(const [name,body] of [['valid.json',valid],['legacy.viz',valid],['unrelated.json','{"notes":"keep me"}'],['broken.json','{"incomplete":']]){
+     await writeSessionFile(folder,name,new Blob([body]));
+    }
+    await refreshRecentSessions();updateDatasetButtons();return true;
+   });
+   if(engine==='chromium')assert.ok(supported);
+   if(!supported)return; // Firefox does not expose this folder permission API.
+   const list=page.locator('#recentSessionList');
+   const open=name=>list.locator('button[title="Open '+name+'"]');
+   assert.equal(await open('valid.json').count(),1);
+   assert.equal(await open('legacy.viz').count(),1);
+   assert.equal(await open('unrelated.json').count(),0);
+   assert.equal(await open('broken.json').count(),0);
+
+   const prompt=page.locator('dialog.app-dialog');
+   await page.locator('#saveSession').click();
+   await prompt.locator('input').fill('unrelated.json');
+   await prompt.getByRole('button',{name:'Save',exact:true}).click();
+   await page.getByText(/filename belongs to a file that is not a supported FEDViz session/).waitFor();
+   await prompt.getByRole('button',{name:'OK',exact:true}).click();
+   const read=name=>page.evaluate(async name=>(await (await sessionFolder.getFileHandle(name)).getFile()).text(),name);
+   assert.equal(await read('unrelated.json'),'{"notes":"keep me"}');
+
+   await page.locator('#saveSession').click();
+   await prompt.locator('input').fill('valid.json');
+   await prompt.getByRole('button',{name:'Save',exact:true}).click();
+   await page.getByText('Replace existing session valid.json?',{exact:true}).waitFor();
+   await prompt.getByRole('button',{name:'OK',exact:true}).click();
+   await page.waitForFunction(()=>lastDatasetSessionName==='valid.json');
+   assert.equal(JSON.parse(await read('valid.json')).format,'FEDViz-session');
+
+   // External edits while a confirmation is open must not be deleted by a stale row.
+   const row=open('valid.json').locator('../..');
+   await row.getByRole('button',{name:'Delete',exact:true}).evaluate(el=>el.click());
+   await page.getByText('Delete valid.json from the selected folder? Currently loaded data will remain open.').waitFor();
+   await page.evaluate(()=>writeSessionFile(sessionFolder,'valid.json',new Blob(['{"external":"keep me"}'])));
+   await prompt.getByRole('button',{name:'OK',exact:true}).click();
+   await page.getByText(/No file was deleted/).waitFor();
+   assert.equal(await read('valid.json'),'{"external":"keep me"}');
+
+   await open('legacy.viz').evaluate(el=>el.click());
+   await prompt.getByRole('button',{name:'Load session',exact:true}).click();
+   await page.waitForFunction(()=>lastDatasetSessionName==='legacy.viz'&&!datasetBusy);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Folder autosave detects a file changed outside the app',async()=>{
   const {page,context,errors}=await fresh();
   try{

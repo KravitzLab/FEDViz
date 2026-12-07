@@ -283,7 +283,44 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  const folderSupported=typeof window.showDirectoryPicker==='function';
  async function folderPermission(ask=false){if(!sessionFolder)return false;const options={mode:'readwrite'};return await sessionFolder.queryPermission(options)==='granted'||(ask&&await sessionFolder.requestPermission(options)==='granted')}
  async function writeSessionFile(folder,name,blob){const handle=await folder.getFileHandle(name,{create:true}),writer=await handle.createWritable();try{await writer.write(blob);await writer.close()}catch(e){try{await writer.abort()}catch{}throw e}}
- async function chooseSessionFolder(entry){try{const folder=await window.showDirectoryPicker({mode:'readwrite'});if(entry){let exists=false;try{await folder.getFileHandle(entry.name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}if(exists&&!await appConfirm('Replace '+entry.name+' in this folder?'))return;await writeSessionFile(folder,entry.name,entry.blob)}await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));sessionFolder=folder;sessionStatus('');await refreshRecentSessions()}catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}}
+ // Inspect content, not just the extension. Use the same envelope as actual session import.
+ async function folderSessionCount(file){
+  try{
+   const data=JSON.parse(await file.text());
+   sessionDecodeContext(data);
+   return data.recordings.length;
+  }catch{return null}
+ }
+ async function folderFile(folder,name){
+  try{return await (await folder.getFileHandle(name)).getFile()}
+  catch(e){if(e.name==='NotFoundError')return null;throw e}
+ }
+ async function protectFolderSession(file){
+  if(await folderSessionCount(file)===null)throw Error('That filename belongs to a file that is not a supported FEDViz session. Choose a different name.');
+  const revision=await folderSessionRevision(file);
+  if(!revision)throw Error('Could not verify the existing session. Choose a different name.');
+  return revision;
+ }
+ async function folderFileUnchanged(folder,name,revision){
+  const current=await folderFile(folder,name);
+  return revision===null?!current:!!current&&await folderSessionRevision(current)===revision;
+ }
+ async function chooseSessionFolder(entry){
+  try{
+   const folder=await window.showDirectoryPicker({mode:'readwrite'});
+   if(entry){
+    const existing=await folderFile(folder,entry.name);
+    const revision=existing?await protectFolderSession(existing):null;
+    if(existing&&!await appConfirm('Replace '+entry.name+' in this folder?'))return;
+    await withFolderSessionLock(entry.name,async()=>{
+     if(!await folderFileUnchanged(folder,entry.name,revision))throw Error('The file changed before it could be copied. No file was replaced.');
+     await writeSessionFile(folder,entry.name,entry.blob);
+    });
+   }
+   await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));
+   sessionFolder=folder;sessionStatus('');await refreshRecentSessions();
+  }catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}
+ }
  const sessionPrefix='named-session:';
  function sessionStatus(message){const el=$('recentSessionStatus');if(el)el.textContent=message}
  async function sessionCacheEntries(){
@@ -308,7 +345,19 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   const generation=++sessionListGeneration;
   try{
    const entries=(await sessionCacheEntries()).map(e=>({...e,location:'browser'}));
-   let folderReadable=false;if(sessionFolder)try{folderReadable=await folderPermission();if(folderReadable)for await(const [name,handle] of sessionFolder.entries()){if(handle.kind!=='file'||!/\.(viz|json)$/i.test(name))continue;try{const file=await handle.getFile();entries.push({name,modified:file.lastModified,size:file.size,handle,location:'folder',folder:sessionFolder})}catch{}}}catch{}
+   const folder=sessionFolder;
+   let folderReadable=false;
+   if(folder)try{
+    folderReadable=await folderPermission();
+    if(folderReadable)for await(const [name,handle] of folder.entries()){
+     if(generation!==sessionListGeneration||folder!==sessionFolder)return;
+     if(handle.kind!=='file'||!/\.(viz|json)$/i.test(name))continue;
+     try{
+      const file=await handle.getFile(),count=await folderSessionCount(file);
+      if(count!==null)entries.push({name,modified:file.lastModified,size:file.size,count,handle,location:'folder',folder});
+     }catch{}
+    }
+   }catch{}
    const access=await readSessionAccess();
    for(const e of entries){e.opened=0;for(const a of access)if(await sameSessionAccess(a,e))e.opened=Math.max(e.opened,a.opened||0)}
    const lastState=await readDatasetState().catch(()=>null);
@@ -332,13 +381,26 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
     info.append(name,detail);
     info.onclick=async()=>{try{const file=e.handle?await e.handle.getFile():e.blob,revision=e.handle?await folderSessionRevision(file):browserSessionRevision(e);if(await loadVizSession(file,block,e.name,{location:e.location,revision,...(e.folder?{folder:e.folder}:{})})){await recordSessionAccess(e);await refreshRecentSessions()}}catch(err){sessionStatus('Could not open session: '+err.message)}};
     const del=document.createElement('button');del.type='button';del.textContent='Delete';del.onclick=async()=>{
-     if(!await appConfirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
      try{
-      if(e.handle){if(sessionFolder!==e.folder||!await folderPermission(true))throw Error('Folder access unavailable');await e.folder.removeEntry(e.name)}else await datasetTransaction('readwrite',store=>store.delete(sessionPrefix+e.name));
+      let revision=null;
+      if(e.handle){
+       if(sessionFolder!==e.folder||!await folderPermission(true))throw Error('Folder access unavailable');
+       const file=await folderFile(e.folder,e.name);
+       if(!file||await folderSessionCount(file)===null){await refreshRecentSessions();return}
+       revision=await folderSessionRevision(file);
+       if(!revision)throw Error('Could not verify the session.');
+      }
+      if(!await appConfirm('Delete '+e.name+' from '+(e.handle?'the selected folder':'this browser')+'? Currently loaded data will remain open.'))return;
+      if(e.handle){
+       await withFolderSessionLock(e.name,async()=>{
+        if(sessionFolder!==e.folder||!await folderFileUnchanged(e.folder,e.name,revision))throw Error('The file changed before deletion. No file was deleted.');
+        await e.folder.removeEntry(e.name);
+       });
+      }else await datasetTransaction('readwrite',store=>store.delete(sessionPrefix+e.name));
       if(lastDatasetSessionName===e.name&&lastDatasetSessionOrigin&&await sameSessionAccess({name:lastDatasetSessionName,...lastDatasetSessionOrigin},e)){lastDatasetSessionOrigin=null;projectAutosaveConflict=false;if(currentDatasetId)rememberMetadata();projectAutosaveStatus('Session deleted · Use Save to keep a new copy.');}await recordSessionAccess(e,true);sessionStatus('Deleted '+e.name);await refreshRecentSessions();
      }catch(err){sessionStatus('Could not delete session: '+err.message)}
     };
-    const download=document.createElement('button');download.type='button';download.textContent='Download';download.onclick=async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=e.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}catch(err){sessionStatus('Could not download session: '+err.message)}};
+    const download=document.createElement('button');download.type='button';download.textContent='Download';download.onclick=async()=>{try{const blob=e.handle?await e.handle.getFile():e.blob;if(e.handle&&await folderSessionCount(blob)===null){await refreshRecentSessions();return}const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=e.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}catch(err){sessionStatus('Could not download session: '+err.message)}};
     const block=document.createElement('div');block.style.cssText='flex:1;min-width:140px;display:flex;flex-direction:column;align-items:stretch';block.append(info);if(!e.handle&&folderSupported){const link=document.createElement('button');link.type='button';link.className='session-folder-link';link.textContent='Click here to select a folder';link.onclick=()=>chooseSessionFolder(e);block.append(link)}row.append(block,download,del);list.append(row);
    }
   }catch(err){if(generation===sessionListGeneration)sessionStatus('Could not list local sessions: '+err.message)}
@@ -373,15 +435,15 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   try{
   if(origin.location==='folder'){
    const folder=origin.folder,options={mode:'readwrite'};if(!folder||!(await folder.queryPermission(options)==='granted'||await folder.requestPermission(options)==='granted'))throw Error('Folder access denied.');
-   let exists=false;try{await folder.getFileHandle(name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}
-   if(!overwrite&&exists&&!await appConfirm('Replace existing session '+name+'?'))return;
-   if(overwrite&&!exists&&!await appConfirm('Original session no longer exists. Save it again?'))return;
-   const previous=overwrite?origin.revision:null;
+   const existing=await folderFile(folder,name);
+   const expected=existing?(overwrite?origin.revision:await protectFolderSession(existing)):null;
+   if(!overwrite&&existing&&!await appConfirm('Replace existing session '+name+'?'))return;
+   if(overwrite&&!existing&&!await appConfirm('Original session no longer exists. Save it again?'))return;
    const result=await withFolderSessionLock(name,async()=>{
-    if(previous&&exists&&await folderSessionRevision(await (await folder.getFileHandle(name)).getFile())!==previous)return null;
+    if(!await folderFileUnchanged(folder,name,expected))return null;
     await writeSessionFile(folder,name,blob);return folderSessionRevision(blob);
    });
-   if(!result){showProjectAutosaveConflict();return}
+   if(!result){if(overwrite)showProjectAutosaveConflict();else appAlert('The file changed before saving. No file was replaced. Choose a different name.');return}
    origin={...origin,revision:result};
   }else{
    const entries=await sessionCacheEntries(),existing=entries.find(e=>e.name===name),exists=!!existing;
