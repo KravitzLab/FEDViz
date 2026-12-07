@@ -62,7 +62,9 @@ async function renderMultivariateAlternative(fs,plotsOnly=false){
   const heatTraces=[dendro,strip,heat];const gd=$('clusterHeatmap');gd._fedMetricInspector=point=>inspectClusterMetric(rows,point);
   Promise.resolve(plotWithCode(gd,heatTraces,heatLayout,{responsive:true})).then(()=>{if(gd.isConnected)bindClusterColorScale(gd,heatTraces,heatLayout,maxZ,z,order,cols)});
   bind('clusterCSV',()=>save('FEDViz_clustered_metrics',order.map((i,j)=>({Row:j+1,filename:rows[i].id,Mouse_ID:rows[i].mouseID,Group:rows[i].g,...Object.fromEntries(keys.map((k,l)=>[k,z[i][l]]))}))));
-  bind('clusterTreeCSV',()=>save('FEDViz_cluster_tree',tree.merges.map(m=>({Cluster:m.id,Left:m.left.id,Right:m.right.id,Distance:m.height,Size:m.size}))));
+  // Leaves use original input IDs, not dendrogram display row numbers.
+  const leafRecording=node=>node.size===1?rows[node.id].id:'';
+  bind('clusterTreeCSV',()=>save('FEDViz_cluster_tree',tree.merges.map(m=>({Cluster:m.id,Left:m.left.id,Right:m.right.id,Distance:m.height,Size:m.size,Left_recording:leafRecording(m.left),Right_recording:leafRecording(m.right)}))));
  }
  if(!reuse){collectSpecialDownloads();reportAnalyzedRecordings(fs)}
 }

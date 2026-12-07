@@ -933,6 +933,38 @@ try{
   }finally{await context.close()}
  });
 
+ await check('Clustering merge-tree CSV identifies each leaf by recording filename',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const fixture=await page.evaluate(()=>{
+    const rec=(name,pellets,pokes)=>parse(name,['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count',
+     '2025-01-01 09:00:01,Startup,FR1,0,0',
+     ...Array.from({length:pokes+pellets},(_,i)=>'2025-01-01 09:01:'+String(i).padStart(2,'0')+','+(i<pokes?'Left':'Pellet')+',FR1,'+Math.min(i+1,pokes)+','+Math.max(0,i+1-pokes)),
+     '2025-01-01 10:00:01,Status,FR1,'+pokes+','+pellets].join('\n'));
+    files=[rec('low.csv',2,3),rec('high.csv',9,10),rec('near-low.csv',3,4)];
+    selectedProtocol='FR1';metricPrefs.FR1=['Total_pellets','Total_pokes'];
+    Object.assign(qc,qcDefaults);Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});
+    const out=JSON.stringify(sessionSnapshot());files=[];return out;
+   });
+   await page.locator('#vizInput').setInputFiles({name:'tree-fixture.json',mimeType:'application/json',buffer:Buffer.from(fixture)});
+   await page.waitForFunction(()=>lastDatasetSessionName==='tree-fixture.json'&&!datasetBusy);
+   await tab(page,'PCA');
+   await page.locator('#multivariateMethod').selectOption('cluster');
+   await page.locator('#clusterTreeCSV').waitFor({state:'attached'});
+   const read=async id=>{
+    const pending=page.waitForEvent('download');await page.locator('#'+id).evaluate(b=>b.click());
+    const raw=await readFile(await (await pending).path(),'utf8');
+    return page.evaluate(raw=>Papa.parse(raw,{header:true,skipEmptyLines:true}).data,raw);
+   };
+   const rows=await read('clusterCSV'),merges=await read('clusterTreeCSV');
+   assert.equal(merges.length,2);
+   assert.notDeepEqual(rows.map(r=>r.filename),['low.csv','high.csv','near-low.csv'],'Fixture must use a different display order');
+   const children=merges.flatMap(m=>[['Left','Left_recording'],['Right','Right_recording']].map(([id,name])=>[+m[id],m[name]]));
+   assert.deepEqual(children.filter(([id])=>id<3).sort(([a],[b])=>a-b),[[0,'low.csv'],[1,'high.csv'],[2,'near-low.csv']]);
+   assert.ok(children.filter(([id])=>id>=3).every(([,name])=>name===''),'A merged node is not a recording');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Mobile page widths',async()=>{
   for(const width of [360,390,430]){const {page,context}=await fresh(width,844);try{
    const checkWidth=async()=>{const w=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));assert.ok(w.scroll<=w.client+2,JSON.stringify(w))};
