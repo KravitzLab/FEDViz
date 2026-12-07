@@ -380,6 +380,61 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Bandit recording counts exclude empty windows but retain recorded zeroes',async()=>{
+  for(const variant of ['blocks','time']){
+   const {page,context,errors}=await fresh();
+   try{
+    const buf=await page.evaluate(variant=>{
+   const file=(name,hasChoices)=>{
+    const head='DateTime,Event,Session_Type,Left_Poke_Count,Right_Poke_Count,Pellet_Count,Block_Pellet_Count,High_Prob_Poke,Prob_Left,Prob_Right';
+    const data=[[0,'Startup',0,0,0,0,'Left'],[10,'Status',0,0,0,0,'Left']];
+    if(variant==='blocks'){
+     data.push([3601,'Left',1,0,0,0,'Left'],[3602,'Pellet',1,0,1,1,'Left']);
+     if(hasChoices)data.push([7201,'Right',1,1,1,0,'Right'],[7202,'Pellet',1,1,2,1,'Right']);
+    }else{
+     const hour=hasChoices?1:5;
+     data.push([hour*3600+1,'Left',1,0,0,0,'Left'],[hour*3600+2,'Pellet',1,0,1,1,'Left']);
+    }
+    data.push([7*3600+(hasChoices?9:13),'Status',1,0,1,1,'Left']);
+    const csv=[head,...data.map(([sec,e,l,r,p,b,side])=>[new Date(Date.UTC(2025,0,1,18,0,sec)).toISOString().slice(0,19),e,'Bandit100',l,r,p,b,side,side==='Left'?100:0,side==='Right'?100:0].join(','))].join('\n');
+    const f=parse(name,csv);f.meta={...f.meta,Mouse_ID:name,Group:hasChoices?'A':'B'};return f;
+   };
+   files=[file('a.csv',true),file('b.csv',false)];selectedProtocol=recordingProtocol(files[0]);
+   Object.assign(qc,qcDefaults);banditSwitchMin=0;
+   Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,requireFull:false,mode:variant==='time'?'Time':'All data',timeEdge:variant==='time'?'First':null,timeN:4,timeMin:0,omitFinalBlock:variant==='blocks'});
+   const s=JSON.stringify(sessionSnapshot());files=[];return s;
+    },variant);
+    await page.locator('#vizInput').setInputFiles({name:variant+'.json',mimeType:'application/json',buffer:Buffer.from(buf)});
+    await page.waitForFunction(v=>lastDatasetSessionName===v+'.json'&&!datasetBusy,variant);
+    const expected=variant==='blocks'?1:2;
+    await tab(page,'Data Selection');
+    assert.equal(await page.locator('#sliceCounts').textContent(),expected+' of 2 recordings included');
+    assert.match(await page.locator('#shortCount').textContent(),variant==='blocks'?/no usable data after block omission/:/no choices.*Kept for totals/);
+    await tab(page,'Analysis');
+    assert.match(await page.locator('#cohortStrip').textContent(),new RegExp(expected+' / 2 recordings'));
+    if(variant==='time'){
+     assert.match(await page.locator('#cohortStrip').textContent(),/1 with no choices/);
+     const plotted=await page.evaluate(()=>{
+      const find=k=>document.querySelector('#body [data-help-metric="'+k+'"]')?.data?.filter(t=>t.mode==='markers').flatMap(t=>t.y);
+      return {pellets:find('Total_pellets'),accuracy:find('Accuracy')};
+     });
+     assert.ok(plotted.pellets?.includes(0),'Recorded zero is plotted');
+     assert.equal(plotted.accuracy?.length,1,'Zero-choice recording cannot contribute accuracy');
+    }
+    const csv=async id=>{
+     const pending=page.waitForEvent('download');await page.locator('#'+id).evaluate(b=>b.click());
+     const raw=await readFile(await (await pending).path(),'utf8');
+     return page.evaluate(raw=>Papa.parse(raw,{header:true,skipEmptyLines:true}).data.map(r=>[r.filename,r.Total_pellets,r.Accuracy]),raw);
+    };
+    const fromAnalysis=await csv('metricsCSV');
+    assert.equal(fromAnalysis.length,expected);
+    if(variant==='time')assert.deepEqual(fromAnalysis.find(r=>r[0]==='b.csv'),['b.csv','0','']);
+    await tab(page,'Stats');assert.deepEqual(await csv('statsMetricsOut'),fromAnalysis);
+    if(variant==='time')assert.deepEqual(await page.evaluate(()=>{qc.trials=1;return analyzed().map(f=>f.name)}),['a.csv']);
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ });
  await check('FR1 keeps the clock anchor and saved dates restore exact cutoffs',async()=>{
   for(const mode of ['ClockTime','DateTime','DateTimeEnd']){
    const {page,context,errors}=await fresh();

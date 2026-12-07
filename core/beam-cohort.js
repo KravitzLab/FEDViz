@@ -57,4 +57,8 @@ function beamSelectedCohort(){return beamMouseCohort(selectedFiles().filter(beam
 
 function beamAnalysisNote(){const a=beamSelectedCohort();return a.sourceCount+' eligible source files → '+a.recordings.length+' mice. Files are combined by explicit Mouse_ID before filtering.'+(a.warnings.length?' '+a.warnings.join(' · '):'')}
 
-function analyzed(){return active().filter(f=>meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>profile(f).trials>0||((isBeam(f)||isFreeFeed(f)||isFR1(f)||isPR1(f)||view==='Meal analysis'||view==='Circadian'||view==='Daily Analysis'||view==='Behavioral Variability'||view==='Stats')&&f.rows.length>0))}
+// A nonempty timed window can contain valid inactivity. Choice-only metrics
+// determine their own eligibility; they must not remove the recording's totals.
+function hasRetainedRecording(f,p=profile(f)){return f.rows.length>0&&(finite(p.first)||p.trials>0)}
+function banditWithoutChoices(f,p=profile(f)){return isBandit(f)&&p.trials===0}
+function analyzed(){return active().filter(f=>meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>hasRetainedRecording(f))}

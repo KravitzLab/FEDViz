@@ -132,7 +132,7 @@ function slicer(){
   <div class="selection-layout selection-flow selection-modern">
 
 <div class="selection-filter-main">
-<div class="selection-retained-overview"><div class="selection-preview selection-result selection-main-summary" role="status"><div><div class="selection-summary-heading"><strong id="sliceCounts"></strong><button type="button" id="selectionReset">Reset all filters</button></div><span id="sliceAverage"></span></div><progress id="sliceRetention" max="1" value="0" aria-label="Fraction of recordings retained"></progress></div><div class="selection-duration-preview"><div id="selectionDurationHistogram" title="Selected recording windows before partial-block omission"></div></div></div>
+<div class="selection-retained-overview"><div class="selection-preview selection-result selection-main-summary" role="status"><div><div class="selection-summary-heading"><strong id="sliceCounts"></strong><button type="button" id="selectionReset">Reset all filters</button></div><span id="sliceAverage"></span></div><progress id="sliceRetention" max="1" value="0" aria-label="Fraction of recordings retained"></progress></div><div class="selection-duration-preview"><div id="selectionDurationHistogram" title="Analyzed recording windows after filtering and block omission"></div></div></div>
 
    <section class="selection-card selection-raw-preview"><div class="selection-plot-legend"><strong>Recording preview</strong><span><i style="background:#9ca3af"></i>Removed data</span></div><div id="selectionRawPlot"></div><small id="selectionRawRetention"></small><small id="selectionNightLabel" hidden style="margin-top:5px"></small></section>
    </div>
@@ -179,23 +179,30 @@ function slicer(){
   if(modeTrials()&&slice.trialN===null)slice.trialN=trialMax;if(modeTime()&&slice.timeN===null)slice.timeN=hourMax;
   updateLimitRange('time','hoursRange');updateLimitRange('trial','trialsRange');
   const windowEligible=fs.filter(f=>meetsWindow(f)),eligible=windowEligible.filter(f=>!excludedFile(f));
-  const retained=eligible.map(f=>{
+  const candidatesAfterQC=eligible.map(f=>{
    const selected=sliceFile(f,false),p=profile(selected);
    const minutes=finite(selected.observedStart)&&finite(selected.alignedEnd)?(selected.alignedEnd-selected.observedStart)/60000:p.minutes;
-   const window=preBlockWindow(f);
-   return {f,...p,minutes,windowMinutes:window.minutes,windowTrials:window.trials,hasData:p.trials>0||((isBeam(f)||isFreeFeed(f)||isFR1(f)||isPR1(f))&&selected.rows.length>0)};
+   return {f,...p,minutes,hasData:hasRetainedRecording(selected,p)};
   });
-  const emptyAfterTrim=retained.filter(p=>!p.hasData&&rawSliceRows(p.f).length>0&&blockTrimEnabled(p.f)).length;
+  const retained=candidatesAfterQC.filter(p=>p.hasData);
+  const empty=candidatesAfterQC.filter(p=>!p.hasData);
+  const emptyAfterTrim=empty.filter(p=>rawSliceRows(p.f).length>0&&blockTrimEnabled(p.f));
+  const emptyWindow=empty.filter(p=>!emptyAfterTrim.includes(p));
+  const noChoices=retained.filter(p=>banditWithoutChoices(p.f,p)).length;
   $('sliceCounts').textContent=retained.length+' of '+fs.length+(beam?' mice included':' recordings included');$('sliceRetention').value=fs.length?retained.length/fs.length:0;
-  const durations=retained.filter(p=>p.hasData).map(p=>p.minutes).filter(finite);
-  const averageMinutes=mean(retained.map(p=>p.windowMinutes).filter(finite));
+  const durations=retained.map(p=>p.minutes).filter(finite);
+  const averageMinutes=mean(durations);
   const duration=finite(averageMinutes)?(averageMinutes<60?averageMinutes.toFixed(1)+' min':(averageMinutes/60).toFixed(1)+' h'):'';
   $('sliceAverage').textContent=retained.length
-   ? (beam?'Average per mouse: ':'Average per recording: ')+((freeFeedOnly()||beamOnly())?duration:Math.round(mean(retained.map(p=>p.windowTrials)))+' trials'+(duration?' · '+duration:''))
+   ? (beam?'Average per mouse: ':'Average per recording: ')+((freeFeedOnly()||beamOnly())?duration:Math.round(mean(retained.map(p=>p.trials)))+' trials'+(duration?' · '+duration:''))
    : '';
   if($('blockTrimNote')){const eligibleBlocks=fs.filter(f=>isBandit(f)||isPR1(f)),changed=eligibleBlocks.filter(f=>sliceRows(f).length<rawSliceRows(f).length).length,missing=eligibleBlocks.filter(f=>!f.rows.some(r=>finite(r.bpc))).length;$('blockTrimNote').textContent=(!slice.omitInitialBlock&&!slice.omitFinalBlock?'':changed+' recordings trimmed after hours/trials eligibility was checked.')+(missing?' '+missing+' recordings lack block counters and are left unchanged.':'')+(eligibleBlocks.some(isPR1)?' PR1 demand fits require completed runs.':'')}
   if(beam&&retained.length){const coverage=retained.map(o=>beamCoverage(sliceRows(o.f)));$('sliceAverage').textContent+=' · '+mean(coverage.map(c=>c.observed)).toFixed(1)+' h estimated observed';}
-  const notes=[];if(emptyAfterTrim)notes.push(emptyAfterTrim+' included recording(s) have no usable data after block omission');const qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[(slice.timeMin??0)+'–'+slice.timeN+' hours']:[]),...(modeTrials()?[(slice.trialMin??0)+'–'+slice.trialN+' trials']:[])];
+  const notes=[],trimNote=emptyAfterTrim.length+' '+(emptyAfterTrim.length===1?'recording excluded':'recordings excluded')+': no usable data after block omission',emptyNote=emptyWindow.length+' '+(emptyWindow.length===1?'recording excluded':'recordings excluded')+': no usable data in the selected window';
+  if(emptyAfterTrim.length)notes.push(trimNote);
+  if(emptyWindow.length)notes.push(emptyNote);
+  if(noChoices)notes.push(noChoices+' '+(noChoices===1?'recording has':'recordings have')+' no choices in this window. Kept for totals, not choice accuracy.');
+  const qcExcluded=windowEligible.length-eligible.length;if(qcExcluded)notes.push(qcExcluded+' '+(qcExcluded===1?'recording excluded':'recordings excluded')+' by Quality Control');if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)notes.push((selectedFiles().length-candidates.length)+' files excluded for possible RTC issues');const limits=[...(modeTime()?[(slice.timeMin??0)+'–'+slice.timeN+' hours']:[]),...(modeTrials()?[(slice.trialMin??0)+'–'+slice.trialN+' trials']:[])];
   let shortCount=0,noStart=0,otherWindow=0;
   const excludedNames={short:[],alignment:[],window:[]};
   for(const f of fs){
@@ -212,7 +219,7 @@ function slicer(){
   if(aligned){const lost=fs.map(f=>{const p=profile(f),b=alignedBounds(f);return Math.max(0,((b.start-p.first)+(p.last-b.end))/3600000)}).filter(finite);if(lost.some(v=>v>=1))notes.push('Clock alignment removes '+mean(lost).toFixed(1)+' h per recording on average (before other filters).');}
   if(beam){const cohort=beamSelectedCohort();const low=retained.filter(o=>{const c=beamCoverage(sliceRows(o.f));return c.elapsed>0&&c.observed/c.elapsed<.75}).length;if(low)notes.push(low+' included mice have less than 75% estimated sampling coverage.');if(cohort.issues.length)notes.push(cohort.issues.length+' BEAM merge issue(s) — review Quality Control or Load Key.');}
   const noteEl=$('shortCount');noteEl.replaceChildren();
-  const nameLists=new Map();
+  const nameLists=new Map([[trimNote,emptyAfterTrim.map(p=>p.f.name)],[emptyNote,emptyWindow.map(p=>p.f.name)]]);
   if(shortCount)nameLists.set(notes.find(n=>n.includes('less usable data than requested')),excludedNames.short);
   if(noStart)nameLists.set(notes.find(n=>n.includes('not span the selected alignment time')),excludedNames.alignment);
   if(otherWindow)nameLists.set(notes.find(n=>n.includes('not meet the full-window requirements')),excludedNames.window);
@@ -220,7 +227,7 @@ function slicer(){
   if(!beam&&qc.excludeRTC&&candidates.length<selectedFiles().length)nameLists.set(notes.find(n=>n.includes('excluded for possible RTC issues')),selectedFiles().filter(f=>!candidates.includes(f)).map(f=>f.name));
   notes.forEach((note,i)=>{if(i)noteEl.append(document.createTextNode(' · '));const span=document.createElement('span');span.textContent=note;const names=nameLists.get(note);if(names?.length){span.className='filter-exclusion-trigger';span.tabIndex=0;span.setAttribute('aria-label',note+': '+names.join(', '));const popup=document.createElement('span');popup.className='filter-exclusion-popup';popup.setAttribute('role','tooltip');const heading=document.createElement('strong');heading.textContent='Excluded recordings';popup.append(heading);for(const filename of names){const line=document.createElement('span');line.textContent=filename;popup.append(line)}span.append(popup);span.addEventListener('click',()=>{span.focus();span.classList.toggle('show-exclusions')});span.addEventListener('blur',()=>span.classList.remove('show-exclusions'));span.addEventListener('keydown',e=>{if(e.key==='Escape'){span.classList.remove('show-exclusions');span.blur()}});}noteEl.append(span)});
   selectionRawPreview(fs,retained.map(p=>p.f));
-  const hist=$('selectionDurationHistogram'),showTrials=!hoursOnly&&(windowUnit==='trial'),lengths=retained.map(p=>showTrials?p.windowTrials:p.windowMinutes/60).filter(v=>finite(v)&&v>=0);
+  const hist=$('selectionDurationHistogram'),showTrials=!hoursOnly&&(windowUnit==='trial'),lengths=retained.map(p=>showTrials?p.trials:p.minutes/60).filter(v=>finite(v)&&v>=0);
   if(lengths.length){
    const min=Math.min(...lengths),max=Math.max(...lengths),half=showTrials?5:.5,lo=Math.max(0,Math.min(min,(min+max)/2-half)),hi=Math.max(max,lo+2*half),nBins=10,w=(hi-lo)/nBins,counts=Array(nBins).fill(0),centers=counts.map((_,i)=>lo+(i+.5)*w);
    for(const val of lengths)counts[Math.max(0,Math.min(nBins-1,Math.floor((val-lo)/w)))]++;
