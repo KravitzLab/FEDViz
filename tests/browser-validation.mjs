@@ -915,11 +915,11 @@ try{
    try{await test(page);assert.deepEqual(errors,[])}finally{await context.close()}
   });
  }
- await check('Import mode is a clear, keyboard-operable switch on desktop and mobile',async()=>{
+ await check('The compact import switch works inside the drop zone on desktop and mobile',async()=>{
   for(const [width,height] of [[360,780],[1440,1000]]){
    const {page,context,errors}=await fresh(width,height);
    try{
-    const mode=page.getByRole('radiogroup',{name:'Import mode'}),replace=mode.getByRole('radio',{name:'Replace files'}),append=mode.getByRole('radio',{name:'Add files'});
+    const mode=page.locator('#fedDropZone').getByRole('radiogroup',{name:'Import mode'}),replace=mode.getByRole('radio',{name:'Replace files'}),append=mode.getByRole('radio',{name:'Add files'});
     assert.ok(await replace.isChecked());
     const layout=await mode.evaluate(el=>{
      const rect=q=>el.querySelector(q).getBoundingClientRect();
@@ -927,13 +927,11 @@ try{
      return {centered:a.y===b.y&&t.top>=a.top&&t.bottom<=a.bottom&&t.left<a.right&&t.right>b.left,tappable:a.height>=44&&b.height>=44,fits:m.left>=0&&m.right<=document.documentElement.clientWidth};
     });
     assert.deepEqual(layout,{centered:true,tappable:true,fits:true});
-    assert.ok(await mode.getByText('Replace the current dataset.',{exact:true}).isVisible());
+    assert.equal((await mode.innerText()).trim().replace(/\s+/g,' '),'Replace files Add files');
     await mode.locator('label[for="appendFEDData"]').click();
     assert.ok(await append.isChecked());
-    assert.ok(await mode.getByText('Keep current files and add more.',{exact:true}).isVisible());
     await append.press('ArrowLeft');
     assert.ok(await replace.isChecked());
-    assert.ok(await mode.getByText('Replace the current dataset.',{exact:true}).isVisible());
     await replace.press('ArrowRight');
     assert.ok(await append.isChecked());
     if(width===360){
@@ -942,7 +940,13 @@ try{
       await page.locator('#fileInput').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(csv)});
       await page.waitForFunction(([name,count])=>!importInProgress()&&files.length===count&&files.some(f=>f.name===name),[name,count]);
      };
-     await addFile('one.csv',1);await addFile('two.csv',2);
+     await addFile('one.csv',1);
+     await mode.locator('label[for="appendFEDData"]').evaluate(el=>{
+      const dataTransfer=new DataTransfer();
+      dataTransfer.items.add(new File(['DateTime,Event,Session_Type,Active_Poke\n2025-01-01 10:01:02,Left,FR1,Left'],'two.csv',{type:'text/csv'}));
+      el.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+     });
+     await page.waitForFunction(()=>!importInProgress()&&files.length===2&&files.some(f=>f.name==='two.csv'));
      await mode.locator('label[for="replaceFEDData"]').click();
      await addFile('replacement.csv',1);
     }
