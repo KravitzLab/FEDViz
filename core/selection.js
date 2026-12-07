@@ -85,22 +85,36 @@ function trimIncompleteBlocks(f,rows,omitInitial=slice.omitInitialBlock,omitFina
  if(omitFinal){const b=blocks.slice().reverse().find(b=>b.complete&&b.end<=last&&b.marker<=last);if(!b)return [];hi=isPR1(f)?b.marker:b.end}
  return lo<=hi?rows.filter(r=>{const i=indices.get(r);return i>=lo&&i<=hi}):[];
 }
-function computeRawSliceRows(f){
- if(slice.mode==='All data'&&!syncActive())return f.rows;
- const rows=alignedRows(f),{start,end}=alignedBounds(f),trialCount=rows.filter(choice).length,trialN=slice.trialN??trialCount,minutes=(slice.timeN??Infinity)*60;
- let n=0;
- return rows.filter(r=>{
-   if(choice(r))n++;
-   if(modeTrials(f)&&trialN<trialCount&&(slice.trialEdge==='First'?n>trialN:n<=trialCount-trialN))return false;
-   if(!modeTime())return true;
-   const elapsed=(slice.timeEdge==='First'?r.t-start:end-r.t)/60000;
-   return finite(elapsed)&&elapsed>=0&&elapsed<=minutes;
- });
+// One window definition for row selection, eligibility and exposure.
+// Trial windows retain complete choice-led intervals: first N includes the
+// initial observation period; last N starts at the first selected choice.
+// Row order distinguishes events sharing the timestamp of an excluded choice.
+function computeRawSliceWindow(f){
+ const p=profile(f),{start,end}=alignedBounds(f),rows=alignedRows(f);
+ let first=Math.max(p.first,start),last=Math.min(p.last,end);
+ if(slice.mode==='All data'&&!syncActive())return {rows,first,last};
+ let from=0,to=rows.length;
+ if(modeTrials(f)){
+  const ix=[];rows.forEach((r,i)=>{if(choice(r))ix.push(i)});
+  const n=Math.max(0,Math.floor(slice.trialN??ix.length));
+  if(n<ix.length){
+   if(slice.trialEdge==='First'){to=ix[n];last=Math.min(last,rows[to].t)}
+   else{from=n?ix[ix.length-n]:rows.length;first=n?Math.max(first,rows[from].t):last}
+  }
+ }
+ if(modeTime()){
+  const span=(slice.timeN??Infinity)*3600000;
+  if(slice.timeEdge==='First')last=Math.min(last,start+span);
+  else first=Math.max(first,end-span);
+ }
+ const selected=rows.slice(from,to).filter(r=>finite(r.t)?r.t>=first&&r.t<=last:!modeTime()&&!syncActive());
+ return {rows:selected,first,last};
 }
+function computeRawSliceRows(f){return computeRawSliceWindow(f).rows}
 const selectionCache=new WeakMap(),sliceSourceRows=new WeakMap();
 const perfCounts={selectionHits:0,selectionMisses:0,metricHits:0,metricMisses:0,metricMs:0,qcPlots:0,reversalHits:0,reversalMisses:0};
 function selectionSignature(f){return JSON.stringify([slice.mode,slice.trialN,slice.trialEdge,slice.timeN,slice.timeEdge,slice.syncMode,slice.syncMinute,slice.syncDay,slice.omitInitialBlock,slice.omitFinalBlock,effectiveSession(f)])}
-function selectionEntry(f){const key=selectionSignature(f),old=selectionCache.get(f);if(old&&old.key===key&&old.source===f.rows){perfCounts.selectionHits++;return old}perfCounts.selectionMisses++;const raw=computeRawSliceRows(f),rows=trimIncompleteBlocks(f,raw),entry={key,source:f.rows,raw,rows};selectionCache.set(f,entry);return entry}
+function selectionEntry(f){const key=selectionSignature(f),old=selectionCache.get(f);if(old&&old.key===key&&old.source===f.rows){perfCounts.selectionHits++;return old}perfCounts.selectionMisses++;const window=computeRawSliceWindow(f),raw=window.rows,rows=trimIncompleteBlocks(f,raw),entry={key,source:f.rows,raw,rows,window};selectionCache.set(f,entry);return entry}
 function rawSliceRows(f){return selectionEntry(f).raw}
 function sliceRows(f){return selectionEntry(f).rows}
 const qcSliceCache=new WeakMap();
@@ -112,18 +126,10 @@ function qcSlice(f){
  qcSliceCache.set(f,{key,source:f.rows,value});return value;
 }
 function sliceFile(f,calculate=true){
- const rows=sliceRows(f),p=profile(f),{start,end}=alignedBounds(f);
+ const rows=sliceRows(f),{start,end}=alignedBounds(f);
  if(slice.mode==='All data'&&!syncActive()&&!blockTrimEnabled(f))return f;
  const entry=selectionEntry(f);let out=entry.preview;if(!out){out={...f,rows,profile:null,secondsOK:f.secondsOK&&rows.every(r=>finite(r.t))};
- let first=Math.max(p.first,start),last=Math.min(p.last,end);
- if(modeTime()){if(slice.timeEdge==='First')last=Math.min(last,start+slice.timeN*3600000);else first=Math.max(first,end-slice.timeN*3600000)}
- if(modeTrials(f)){
-  const choices=alignedRows(f).filter(choice);
-  if(choices.length>slice.trialN){
-   if(slice.trialEdge==='Last')first=Math.max(first,choices[choices.length-slice.trialN].t);
-   else last=Math.min(last,choices[slice.trialN].t);
-  }
- }
+ let {first,last}=entry.window;
  if(blockTrimEnabled(f)){const raw=rawSliceRows(f);if(rows[0]!==raw[0])first=rows[0]?.t??NaN;if(rows.at(-1)!==raw.at(-1))last=rows.at(-1)?.t??NaN;}
  out.alignedStart=first;out.observedStart=first;out.alignedEnd=last;
  out.clockAnchor=syncActive()?(legacyDateEnd(f)?end:start):null;
@@ -132,17 +138,8 @@ function sliceFile(f,calculate=true){
 // Eligibility uses the selected time/trial window before incomplete-block trimming.
 // Metric exposure and retained rows still reflect the actual trimmed analysis.
 function preBlockWindow(f){
- const p=profile(f),{start,end}=alignedBounds(f);
- let first=Math.max(p.first,start),last=Math.min(p.last,end);
- if(modeTime()){if(slice.timeEdge==='First')last=Math.min(last,start+slice.timeN*3600000);else first=Math.max(first,end-slice.timeN*3600000)}
- if(modeTrials(f)){
-  const choices=alignedRows(f).filter(choice);
-  if(choices.length>slice.trialN){
-   if(slice.trialEdge==='Last')first=Math.max(first,choices[choices.length-slice.trialN].t);
-   else last=Math.min(last,choices[slice.trialN].t);
-  }
- }
- return {minutes:(last-first)/60000,trials:rawSliceRows(f).filter(choice).length};
+ const {window,raw}=selectionEntry(f);
+ return {minutes:(window.last-window.first)/60000,trials:raw.filter(choice).length};
 }
 function meetsWindow(f,checkLength=false){
  const p=profile(f),{start,end}=alignedBounds(f);

@@ -108,6 +108,9 @@ function runScientificValidation(){
   Object.assign(slice,{mode:'Both',trialEdge:'First',trialN:4,timeEdge:'First',timeN:48});
   test('Combined limits reject insufficient retained trials',false,()=>meetsWindow(f));
   slice.requireFull=false;test('Combined limits allow incomplete when requested',true,()=>meetsWindow(f));slice.requireFull=true;
+  test('Trial window preserves event order at tied cutoff and excludes out-of-window timestamps',true,()=>{const old={...slice};try{Object.assign(slice,{mode:'Trials',trialEdge:'First',trialN:2,syncMode:'None',omitInitialBlock:false,omitFinalBlock:false});const f=rec([row(0,'Startup'),row(1),row(2),row(3,'Pellet'),row(3),row(3,'Pellet'),row(4,'Status')]);const w=computeRawSliceWindow(f);return w.rows.length===4&&w.rows.filter(choice).length===2&&w.last===T+3*H&&preBlockWindow(f).minutes===180&&sliceFile(f,false).alignedEnd===w.last}finally{Object.assign(slice,old)}});
+  test('Combined last trials and first hours share exposure boundaries',true,()=>{const old={...slice};try{Object.assign(slice,{mode:'Both',trialEdge:'Last',trialN:2,timeEdge:'First',timeN:4,syncMode:'None',omitInitialBlock:false,omitFinalBlock:false});const f=rec([row(0,'Startup'),row(1),row(2),row(3),row(4,'Pellet'),row(5),row(6,'Status')]);const w=computeRawSliceWindow(f);return w.first===T+3*H&&w.last===T+4*H&&w.rows.length===2&&preBlockWindow(f).minutes===60&&sliceFile(f,false).alignedEnd===w.last}finally{Object.assign(slice,old)}});
+  test('BEAM range sweep retains nested and touching overlaps only',3,()=>[...beamOverlappingSeries([[0,10],[2,3],[3,4],[11,12]].map(a=>({rows:a.map(t=>({t}))})))].length);
   Object.assign(slice,{mode:'Time',trialEdge:null,timeEdge:'First',timeN:24,syncMode:'ClockTime',syncMinute:1080});
   const aligned=rec([row(1),row(25),row(49),row(70,'Status')]);
   test('Circadian start alignment',0,()=> (alignedBounds(aligned).start-T)/H);

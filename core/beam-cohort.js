@@ -3,6 +3,17 @@
 const beamMergeCache=new WeakMap();
 function beamExplicitID(f){return resolveMouseIdentity(f).id}
 function beamSourceEligible(f){return !(overrides.get(f.name)??keyExcludes(f))&&!(key.length&&f.status==='Ambiguous')&&(!qc.excludeRTC||!rtcIssues(f).length)}
+// Sweep sorted ranges; only compare genuinely overlapping source pairs.
+// Keep the original series order for duplicate-sample provenance.
+function* beamOverlappingSeries(series){
+ const ordered=series.slice().sort((a,b)=>a.rows[0].t-b.rows[0].t);
+ let active=[];
+ for(const {rows} of ordered){
+  active=active.filter(a=>a.at(-1).t>=rows[0].t);
+  for(const a of active)yield [rows,a];
+  active.push(rows);
+ }
+}
 function beamMouseCohort(sources,primary=gx,secondary=gh){
  const by=new Map(),warnings=[],recordings=[],issues=[];let missing=0;
  for(const g of beamSourceGroups(sources)){if(!g.id){for(const f of g.sources){missing++;issues.push({reason:'Missing mouse ID',detail:'Assign an explicit Mouse_ID in Load Key before analysis',sources:[f.name]})}continue}by.set(g.id,g.sources)}
@@ -19,10 +30,10 @@ function beamMouseCohort(sources,primary=gx,secondary=gh){
    const series=parts.map(f=>({f,rows:f.rows.filter(r=>finite(r.t)).slice().sort((a,b)=>a.t-b.t)})).filter(o=>o.rows.length);
    const seen=new Map(),rows=[],payload=r=>JSON.stringify(['activity','inactivity','battery','temperature','humidity','pressure','lux','reboot'].map(k=>finite(r[k])?r[k]:null));let conflict=false,duplicates=0;
    // Overlapping source ranges must agree at every observed timestamp in the overlap.
-   for(let i=0;i<series.length&&!conflict;i++)for(let j=0;j<i&&!conflict;j++){
-    const a=series[i].rows,b=series[j].rows,lo=Math.max(a[0].t,b[0].t),hi=Math.min(a.at(-1).t,b.at(-1).t);if(lo>hi)continue;
+   for(const [a,b] of beamOverlappingSeries(series)){
+    const lo=Math.max(a[0].t,b[0].t),hi=Math.min(a.at(-1).t,b.at(-1).t);
     const aa=new Map(a.filter(r=>r.t>=lo&&r.t<=hi).map(r=>[r.t,payload(r)])),bb=new Map(b.filter(r=>r.t>=lo&&r.t<=hi).map(r=>[r.t,payload(r)]));
-    if(aa.size!==bb.size||[...aa].some(([t,x])=>bb.get(t)!==x))conflict=true;
+    if(aa.size!==bb.size||[...aa].some(([t,x])=>bb.get(t)!==x)){conflict=true;break}
    }
    for(const {f,rows:rs} of series)for(const r of rs){const x=payload(r);if(seen.has(r.t)){if(seen.get(r.t)!==x)conflict=true;else duplicates++;continue}seen.set(r.t,x);rows.push({...r,concat:f.name})}
    if(conflict)result.warning=id+': conflicting or nonmatching overlapping timestamps; mouse omitted';
