@@ -933,6 +933,31 @@ try{
   }finally{await context.close()}
  });
 
+ await check('Multivariate plot archives export labeled UMAP and clustering plots',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();
+   await page.waitForFunction(()=>files.length===40&&!datasetBusy);
+   await tab(page,'PCA');
+   const archive=async (method,plot,button,formats)=>{
+    await page.locator('#multivariateMethod').selectOption(method);
+    await page.waitForFunction(id=>$(id)?.data?.length,plot);
+    await page.locator('#analysisDownloads > summary').click();
+    const [download]=await Promise.all([
+     page.waitForEvent('download',{timeout:15000}).catch(()=>null),page.locator('#'+button).click()
+    ]);
+    assert.ok(download,await page.locator('#summary').innerText());
+    const bytes=await readFile(await download.path());
+    const entries=await page.evaluate(async bytes=>Object.keys((await JSZip.loadAsync(Uint8Array.from(bytes))).files),Array.from(bytes));
+    assert.equal(entries.length,formats.length+1);
+    assert.ok(entries.includes('Analysis_settings.json'));
+    for(const pattern of formats)assert.ok(entries.some(name=>pattern.test(name)),JSON.stringify(entries));
+   };
+   await archive('umap','umapAssociations','pngZip',[/^UMAP Coordinates_1_.*\.png$/,/^UMAP Metric Associations_2_.*\.png$/]);
+   await archive('cluster','clusterHeatmap','pdf',[/^Hierarchical Clustering_1_.*\.pdf$/]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Clustering merge-tree CSV identifies each leaf by recording filename',async()=>{
   const {page,context,errors}=await fresh();
   try{
