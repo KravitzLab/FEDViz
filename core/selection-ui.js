@@ -35,7 +35,7 @@ function showEmptyAnalysis(){
 // Visualize exact retained rows; gray traces retain the original recorded values.
 function selectionRawPreview(fs,eligible){
  const el=$('selectionRawPlot');if(!el)return;
- const beam=beamOnly(fs),endAligned=!syncActive()&&((modeTime()&&slice.timeEdge==='Last')||(!modeTime()&&modeTrials()&&slice.trialEdge==='Last'));
+ const beam=beamOnly(fs),endAligned=fs.length&&fs.every(legacyDateEnd)||!syncActive()&&((modeTime()&&slice.timeEdge==='Last')||(!modeTime()&&modeTrials()&&slice.trialEdge==='Last'));
  const traces=[],allowed=new Set(eligible),hour=3600000;
  let xmin=Infinity,xmax=-Infinity;
  for(const [fileIndex,f] of fs.entries()){
@@ -119,9 +119,9 @@ function slicer(){
  const trialMax=Math.max(300,10*Math.ceil((slice.trialN??300)/10),10*Math.ceil(nt/10)),hourMax=Math.max(36,4*Math.ceil((slice.timeN??36)/4),4*Math.ceil(hours/4));
  if(modeTime()&&!finite(slice.timeMin))slice.timeMin=slice.requireFull?slice.timeN:0;
  if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=slice.requireFull?slice.trialN:0;
- if(modeTime()||modeTrials())slice.requireFull=false;
+ if(slice.syncMode!=='DateTime'&&(modeTime()||modeTrials()))slice.requireFull=false;
  const firsts=all.map(p=>p.first).filter(finite),shortAlignment=shortAlignmentSummary(beam?candidates:selectedFiles());
- const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Data before the selected time on the first recording day will be removed.';
+ const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. '+(slice.syncMode==='DateTime'?'The saved date and time limit which data are included.':'Data before the selected time on the first recording day will be removed.');
  const hoursOnly=freeFeedOnly()||beamOnly();
  let windowUnit=hoursOnly?'time':slice.trialEdge&&!slice.timeEdge?'trial':'time';
  let windowEdge=slice[windowUnit+'Edge']||slice.timeEdge||slice.trialEdge||'';
@@ -169,7 +169,7 @@ function slicer(){
   $('selectionClock').hidden=!aligned;
   $('sliceSync').checked=aligned;
   $('syncMinute').disabled=!aligned||!firsts.length;
-  $('syncMinuteValue').textContent=clockLabel(slice.syncMinute);$('syncDirection').textContent='Start time';
+  $('syncMinuteValue').textContent=(slice.syncMode==='DateTime'?dateLabel(slice.syncDay)+' ':'')+clockLabel(slice.syncMinute);$('syncDirection').textContent=fs.length&&fs.every(legacyDateEnd)?'End time':'Start time';
   $('trialsRange').hidden=!modeTrials();$('trialMin').disabled=$('trialN').disabled=!modeTrials();
   $('windowUnits').hidden=hoursOnly||!windowEdge;
   $('legacyWindowNote').hidden=slice.mode!=='Both';
@@ -199,9 +199,9 @@ function slicer(){
   let shortCount=0,noStart=0,otherWindow=0;
   const excludedNames={short:[],alignment:[],window:[]};
   for(const f of fs){
-   const p=profile(f),{start,end}=alignedBounds(f),anchor=start;
+   const p=profile(f),{start,end}=alignedBounds(f),anchor=legacyDateEnd(f)?end:start;
    // Check the actual alignment point independently of window length and block trimming.
-   if(aligned&&(!finite(anchor)||!finite(p.first)||!finite(p.last)||anchor>p.last)){noStart++;excludedNames.alignment.push(f.name);continue}
+   if(aligned&&(!finite(anchor)||!finite(p.first)||!finite(p.last)||(legacyDateEnd(f)?anchor<p.first:anchor>p.last))){noStart++;excludedNames.alignment.push(f.name);continue}
    if(meetsWindow(f,true))continue;
    if(limits.length){shortCount++;excludedNames.short.push(f.name)}
    else{otherWindow++;excludedNames.window.push(f.name)}
@@ -236,7 +236,7 @@ function slicer(){
  function applyWindow(){slice.timeEdge=windowEdge&&windowUnit==='time'?windowEdge:null;slice.trialEdge=windowEdge&&windowUnit==='trial'?windowEdge:null;slice.mode=!windowEdge?'All data':windowUnit==='time'?'Time':'Trials';if(windowUnit==='time'&&slice.timeN==null)slice.timeN=36;if(modeTime()){if(!finite(slice.timeMin))slice.timeMin=0;if(!modeTrials())slice.requireFull=false;}if(windowUnit==='trial'&&slice.trialN==null)slice.trialN=300;if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=0;slice.requireFull=false;savePreferences();refresh()}
  document.querySelectorAll('[name=windowEdge]').forEach(el=>el.onchange=()=>{windowEdge=el.value;applyWindow()});
  document.querySelectorAll('[name=windowUnit]').forEach(el=>el.onchange=()=>{windowUnit=el.value;applyWindow()});
- $('sliceSync').onchange=e=>{if(e.target.checked&&shortAlignment.many&&!(beam&&slice.mode==='All data')&&!confirm(alignmentWarning+'\n\nAlign anyway?')){e.target.checked=false;return}slice.syncManual=true;slice.syncMode=e.target.checked?'ClockTime':'None';if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;savePreferences();refresh()};
+ $('sliceSync').onchange=e=>{if(e.target.checked&&shortAlignment.many&&!(beam&&slice.mode==='All data')&&!confirm(shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Data before the selected time on the first recording day will be removed.\n\nAlign anyway?')){e.target.checked=false;return}slice.syncManual=true;slice.syncMode=e.target.checked?'ClockTime':'None';if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;savePreferences();refresh()};
  $('syncMinute').oninput=e=>{slice.syncManual=true;slice.syncMinute=+e.target.value;$('syncMinuteValue').textContent=clockLabel(slice.syncMinute)};
  $('syncMinute').onchange=refresh;
  for(const k of ['omitInitialBlock','omitFinalBlock'])if($(k))$(k).onchange=()=>{slice[k]=$(k).checked;savePreferences();refresh()};

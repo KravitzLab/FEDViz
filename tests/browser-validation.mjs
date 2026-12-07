@@ -380,6 +380,52 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('FR1 keeps the clock anchor and saved dates restore exact cutoffs',async()=>{
+  for(const mode of ['ClockTime','DateTime','DateTimeEnd']){
+   const {page,context,errors}=await fresh();
+   try{
+    const session=await page.evaluate(mode=>{
+     const make=(group,hour)=>{
+      const data=['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count',`2025-01-01 ${hour}:00:00,Startup,FR1,0,0`,...(group==='Early'?['2025-01-01 19:00:00,Pellet,FR1,1,1']:[]),'2025-01-01 21:00:00,Pellet,FR1,2,2','2025-01-01 21:05:05,Left,FR1,3,2','2025-01-02 21:00:00,Pellet,FR1,4,3','2025-01-02 23:00:00,Left,FR1,5,3'];
+      const f=parse(group+'.csv',data.join('\n'));f.meta={...f.meta,Mouse_ID:group,Group:group};return f;
+     };
+     files=[make('Early',17),make('Late',20)];selectedProtocol='FR1';
+     Object.assign(qc,qcDefaults,{trials:0,hours:0,switches:0});
+     Object.assign(slice,sliceDefaults,{syncMode:mode==='ClockTime'?mode:'DateTime',syncMinute:1080,syncDay:mode==='ClockTime'?null:Date.UTC(2025,0,2)/86400000,syncManual:true,requireFull:mode==='DateTimeEnd',mode:mode==='DateTimeEnd'?'Time':'All data',timeEdge:mode==='DateTimeEnd'?'Last':null,timeN:24,timeMin:0});
+     const out=JSON.stringify(sessionSnapshot());files=[];return out;
+    },mode);
+    await page.locator('#vizInput').setInputFiles({name:mode+'.json',mimeType:'application/json',buffer:Buffer.from(session)});
+    await page.waitForFunction(mode=>lastDatasetSessionName===mode+'.json'&&!datasetBusy,mode);
+    await tab(page,'Analysis');
+    const snapshot=()=>page.evaluate(()=>({
+     starts:$('fr1Pellets').data.filter(t=>t.showlegend!==false).map(t=>[t.name.split(' ')[0],t.x[t.y.findIndex(v=>v>0)],t.y[0],t.x[0],t.y.at(-1)]),
+     totals:analyzed().map(f=>[f.name,...f.rows.filter(r=>r.e==='Pellet').map(r=>new Date(r.t).toISOString().slice(0,16))])
+    }));
+    const got=await snapshot();
+    if(mode==='ClockTime'){
+     const by=new Map(got.starts.map(([g,...x])=>[g,x]));
+     assert.equal(by.get('Early')[0],1);assert.equal(by.get('Late')[0],3);assert.equal(by.get('Late')[1],null);
+     await page.locator('#fr1Common').check();
+     await page.waitForFunction(()=>$('fr1Pellets')?.data?.some(t=>t.showlegend!==false&&t.x[0]===2));
+     const common=await snapshot();assert.ok(common.starts.every(row=>row[1]===3&&row[3]===2&&row[4]===2));
+     const byCSV=await page.evaluate(()=>{const prior=save;try{let rows;save=(_,r)=>{rows=r};saveMetricsExport();return rows.map(r=>[r.filename,r.FR1_common_duration_hours,r.FR1_common_duration_pellets,r.Total_pellets])}finally{save=prior}});
+     assert.deepEqual(byCSV,[['Early.csv',27,2,3],['Late.csv',27,2,2]]);
+    }else if(mode==='DateTime'){
+     assert.ok(got.starts.every(row=>row[1]===3));
+     assert.deepEqual(got.totals,[['Early.csv','2025-01-02T21:00'],['Late.csv','2025-01-02T21:00']]);
+    }else{
+     assert.deepEqual(got.totals,[['Early.csv','2025-01-01T19:00','2025-01-01T21:00'],['Late.csv','2025-01-01T21:00']]);
+     assert.ok(got.starts.every(row=>row[3]<0));
+    }
+    if(mode!=='ClockTime'){
+     await tab(page,'Data Selection');assert.match(await page.locator('#syncMinuteValue').textContent(),/2025-01-02 18:00/);
+     if(mode==='DateTimeEnd')assert.equal(await page.evaluate(()=>slice.requireFull),true);
+     await tab(page,'Analysis');assert.deepEqual((await snapshot()).totals,got.totals);
+    }
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ });
  await check('Relationship discovery remains visible with one task',async()=>{
   const {page,context,errors}=await fresh();
   try{

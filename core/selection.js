@@ -26,12 +26,15 @@ function applyDefaultSynchronization(fs=selectedFiles()){
 function syncActive(){return slice.syncMode!=='None'}
 function clockLabel(minute){return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0')}
 function dateLabel(day){return finite(day)?new Date(day*SYNC_DAY).toISOString().slice(0,10):'No timestamp data'}
-// Clock alignment always uses the first recording calendar day, never the next day.
+// Current clock alignment uses the first recording calendar day. Legacy fixed-date
+// sessions retain their exact cutoff and the historical start/end direction.
+function legacyDateEnd(f){return slice.syncMode==='DateTime'&&((modeTime()&&slice.timeEdge==='Last')||(modeTrials(f)&&slice.trialEdge==='Last'))}
 function alignedBounds(f){
  const p=profile(f);let start=p.first,end=p.last;
  if(!syncActive())return {start,end};
  if(!finite(start)||!finite(end))return {start:NaN,end:NaN};
- const cutoff=Math.floor(start/SYNC_DAY)*SYNC_DAY+slice.syncMinute*SYNC_MIN;
+ const cutoff=(slice.syncMode==='DateTime'?(finite(slice.syncDay)?slice.syncDay:NaN):Math.floor(start/SYNC_DAY))*SYNC_DAY+slice.syncMinute*SYNC_MIN;
+ if(legacyDateEnd(f))return {start,end:cutoff};
  return {start:cutoff,end};
 }
 function alignedStart(f){return alignedBounds(f).start}
@@ -123,6 +126,7 @@ function sliceFile(f,calculate=true){
  }
  if(blockTrimEnabled(f)){const raw=rawSliceRows(f);if(rows[0]!==raw[0])first=rows[0]?.t??NaN;if(rows.at(-1)!==raw.at(-1))last=rows.at(-1)?.t??NaN;}
  out.alignedStart=first;out.observedStart=first;out.alignedEnd=last;
+ out.clockAnchor=syncActive()?(legacyDateEnd(f)?end:start):null;
  sliceSourceRows.set(out,f.rows);entry.preview=out;}out.meta=f.meta;out.status=f.status;out.name=f.name; if(calculate){if(entry.metrics){perfCounts.metricHits++;out.m=entry.metrics.m;out.windows=entry.metrics.windows;out.prExp=entry.metrics.prExp}else{const t=performance.now();calc(out);perfCounts.metricMs+=performance.now()-t;perfCounts.metricMisses++;entry.metrics={m:out.m,windows:out.windows,prExp:out.prExp}}}return out;
 }
 // Eligibility uses the selected time/trial window before incomplete-block trimming.
