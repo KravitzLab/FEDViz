@@ -25,6 +25,20 @@ function runScientificValidation(){
   test('Shared scatter markers retain QC identity and style',[true,[{fedRecording:'mouse<&'}],[1],[2],7,false],()=>{const t=scatterMarkerTrace({x:[1],y:[2],ids:['mouse<&'],idKey:'fedRecording',name:'G',marker:{size:7},showlegend:false});return [t.text[0]===esc('mouse<&'),t.customdata,t.x,t.y,t.marker.size,t.showlegend]});
   test('Shared scatter mouse identity and escaping',[true,true],()=>{const t=scatterMarkerTrace({x:[1],y:[2],ids:['<m>'],idKey:'mouseID',name:'G',marker:{}});return [t.customdata[0].mouseID==='<m>',t.text[0]===esc('<m>')]});
   test('Shared scatter regression endpoints',[[1,5],[3,11],false],()=>{const t=scatterFitTrace([5,1,3],{intercept:1,slope:2},{color:'#000'});return [t.x,t.y,t.showlegend]});
+  test('Circadian idle hours contribute zero active and inactive pokes',[1,0,0,true],()=>{
+   const f=rec([row(0,'Startup'),row(.5),row(4,'Status'),row(12,'Status')]);
+   const clock=computeCircProfile(f,['Active_Pokes','Inactive_Pokes','Accuracy']);
+   return [circValue(clock[18],'Active_Pokes'),circValue(clock[19],'Active_Pokes'),circValue(clock[19],'Inactive_Pokes'),!finite(circValue(clock[19],'Accuracy'))];
+  });
+  test('BEAM coverage and hourly bins agree with blank edge samples',[2,1,1,[75,75]],()=>{
+   const rows=[{t:T,activity:NaN},{t:T+H,activity:.75},{t:T+2*H,activity:NaN}],c=beamCoverage(rows);
+   return [c.elapsed,c.observed,c.missing,[...beamHourlyBins(rows,'activity').values()]];
+  });
+  test('BEAM actigram preserves missing hours and maps activity to ZT',[75,75,null],()=>{
+   const t=Date.UTC(2025,0,1,((circLightsOff+12)%24+24)%24);
+   const f={rows:[{t,e:'BEAM',activity:NaN},{t:t+H,e:'BEAM',activity:.75},{t:t+2*H,e:'BEAM',activity:NaN}],sessionType:'BEAM',meta:{}};
+   return beamActigramMatrix(f)[0].slice(0,3);
+  });
   test('BEAM shared phase metrics retain nine-hour coverage threshold',[4,true],()=>{const a=new Map(Array.from({length:9},(_,h)=>[h,h]));const v=beamPhaseValues('activity',a);return [v.BEAM_activity_Light,Number.isNaN(v.BEAM_activity_Dark)]});
   test('BEAM shared rhythm fields preserve missing and fitted values',[true,2,3,4,0.5],()=>{const a=beamRhythmValues(null),b=beamRhythmValues({mesor:2,range:3,peak:4,r2:.5});return [Number.isNaN(a.BEAM_cosinor_mesor),b.BEAM_cosinor_mesor,b.BEAM_cosinor_range,b.BEAM_cosinor_peak_ZT,b.BEAM_cosinor_R2]});
   test('Shared source grouping retains unresolved files and source order',[['m',['a','c']],['',['b']],['',['d']]],()=>groupRecordingSources([{name:'a',id:'m'},{name:'b',id:''},{name:'c',id:'m'},{name:'d',id:''}],f=>f.id).map(g=>[g.id,g.sources.map(f=>f.name)]));

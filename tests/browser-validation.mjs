@@ -1,7 +1,7 @@
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
 import {checkExtendedReference,checkScaleAndRecovery} from './extended-reference.mjs';
-import {checkCircadianMedians,checkCircadianPRRuns} from './circadian-estimators.mjs';
+import {checkCircadianMedians,checkCircadianPRRuns,checkCircadianIdlePokes} from './circadian-estimators.mjs';
 import {checkBeamOriginalStart} from './beam-original-start.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
@@ -830,6 +830,30 @@ try{
    assert.ok(Math.abs(x.mean-.375)<1e-9);assert.equal(x.phase8,NaN);assert.equal(x.phase9,10);assert.equal(x.short,null);assert.equal(x.long,true);
   }finally{await context.close()}
  });
+ await check('BEAM actigram renders activity cells and aligns coverage with hourly values',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const csv=['Datetime,Activity_Percent,Mouse_ID','2025-01-01 18:00:00,,M1','2025-01-01 19:00:00,.75,M1','2025-01-01 20:00:00,,M1'].join('\n');
+   await page.locator('#fileInput').setInputFiles({name:'beam-edge.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+   await page.waitForFunction(()=>files.length===1&&!importInProgress());
+   await tab(page,'Analysis');
+   await page.locator('#beamActigram').waitFor({state:'attached',timeout:5000});
+   await page.getByText('Additional analyses',{exact:true}).click();
+   await page.locator('#beamActigram .imagelayer image').waitFor({state:'attached'});
+   const info=await page.evaluate(async()=>{
+    const f=analyzed()[0],gd=$('beamActigram'),source=gd.layout.images[0].source;
+    const img=new Image();img.src=source;await img.decode();
+    const cv=document.createElement('canvas');cv.width=24;cv.height=1;const ctx=cv.getContext('2d');ctx.drawImage(img,0,0);
+    return {coverage:[qcHours(f),f.m.BEAM_observed_hours,f.m.BEAM_missing_hours],
+     hourly:[...beamHourly(f,'activity',true)],alpha:[...ctx.getImageData(12,0,3,1).data].filter((_,i)=>i%4===3)};
+   });
+   assert.deepEqual(info,{coverage:[1,1,1],hourly:[[12,75],[13,75]],alpha:[255,255,0]});
+   // The plot-code button is pointer-transparent until its plot is hovered.
+   const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#beamActigram .fed-plot-code').evaluate(b=>b.click())]);
+   const py=await readFile(await download.path(),'utf8');assert.match(py,/75, 75, None/);assert.match(py,/ax\.imshow\(activity/);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('BEAM filtered gaps use the original sampling cadence in QC, bins and Stats export',async()=>{
   const {page,context,errors}=await fresh();
   try{
@@ -885,7 +909,7 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
- for(const [name,test] of [['FED Circadian uses pooled recording medians in hourly and phase plots and CSV',checkCircadianMedians],['PR runs crossing a clock hour are counted once at completion',checkCircadianPRRuns]]){
+ for(const [name,test] of [['Circadian idle exposure contributes zero without inventing unknown choices',checkCircadianIdlePokes],['FED Circadian uses pooled recording medians in hourly and phase plots and CSV',checkCircadianMedians],['PR runs crossing a clock hour are counted once at completion',checkCircadianPRRuns]]){
   await check(name,async()=>{
    const {page,context,errors}=await fresh();
    try{await test(page);assert.deepEqual(errors,[])}finally{await context.close()}

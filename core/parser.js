@@ -57,14 +57,17 @@ function beamNominalStep(f){
 }
 function beamRecordingCoverage(f,rows=f.rows){return beamCoverage(rows,beamNominalStep(f))}
 
-// Estimate valid activity coverage only between observed samples; don't bridge gaps.
+// Use the same activity support as the hourly analysis. Timestamped blank
+// samples bound the recording but contribute no valid activity duration.
 function beamCoverage(rows,step=beamStep(rows)){
- const times=beamSamplingTimes(rows,r=>finite(r.activity));
- const gaps=times.slice(1).map((v,i)=>v-times[i]);
- const elapsed=times.length>1?(times.at(-1)-times[0])/3600000:0;
- if(!finite(step)||step<=0)return {elapsed,observed:0,missing:0,gaps:0,step:NaN};
- const observed=gaps.reduce((sum,dt)=>sum+Math.min(dt,step),0)/3600000;
- return {elapsed,observed,missing:Math.max(0,elapsed-observed),gaps:gaps.filter(dt=>dt>1.5*step).length,step};
+ const times=beamSamplingTimes(rows),elapsed=times.length>1?(times.at(-1)-times[0])/3600000:0;
+ if(!finite(step)||step<=0)return {elapsed,observed:0,missing:elapsed,gaps:0,step:NaN};
+ const valid=r=>finite(r.activity)&&r.activity>=0&&r.activity<=1;
+ const supported=beamSampleSupport(rows,step);
+ const observed=supported.reduce((sum,{r,lo,hi})=>sum+(valid(r)?hi-lo:0),0)/3600000;
+ let gaps=0,previous;
+ for(const {r} of supported)if(valid(r)){if(finite(previous)&&r.t-previous>1.5*step)gaps++;previous=r.t}
+ return {elapsed,observed,missing:Math.max(0,elapsed-observed),gaps,step};
 }
 
 // Centered sample support, capped at half the nominal sampling interval on each side.

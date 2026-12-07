@@ -116,6 +116,11 @@ function pythonPlotCode(id,data,layout){
 function observationPlotCode(id,info,layout){
  const py=v=>v===null||v===undefined||(typeof v==='number'&&!Number.isFinite(v))?'None':typeof v==='number'?String(v):typeof v==='boolean'?(v?'True':'False'):JSON.stringify(String(v));
  const list=values=>'['+values.map(py).join(', ')+']';
+ if(info.heatmap)return ['# FEDViz: '+id,'# pip install matplotlib numpy','import matplotlib.pyplot as plt','from matplotlib.colors import LinearSegmentedColormap','import numpy as np','',
+  'activity = np.array(['+info.heatmap.map(list).join(',\n')+'], dtype=float)',
+  'cmap = LinearSegmentedColormap.from_list("FEDViz", '+list(info.colorscale)+')',
+  'fig, ax = plt.subplots()', 'image = ax.imshow(activity, aspect="auto", interpolation="nearest", extent=(-0.5, 23.5, len(activity)+0.5, 0.5), vmin=0, vmax=100, cmap=cmap)',
+  'ax.set(xlabel="ZT (h)", ylabel="Recording day")','ax.set_xticks([0, 6, 12, 18])','fig.colorbar(image, ax=ax, label='+py(info.label)+')','fig.tight_layout()','plt.show()',''].join('\n');
  const plain=v=>String(v?.text??v??'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
  const ungrouped=info.rows.every(r=>!r.group||r.group==='Unassigned'||r.group==='All');
  const columns=['filename',...(!ungrouped?['group']:[]),...(info.paired?['phase']:[]),...(info.daily?['day','hours']:[]),'value'];

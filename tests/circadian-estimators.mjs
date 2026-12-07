@@ -54,3 +54,21 @@ export async function checkCircadianPRRuns(page) {
  for(const n of totals)assert.ok(Math.abs(n-1)<1e-8);
  assert.deepEqual(observed('pr-1.csv').map(r=>[+r.Clock_hour,+r.Numberofblocks_per_hour]),[[9,0],[10,3]]);
 }
+
+export async function checkCircadianIdlePokes(page) {
+ const result=await page.evaluate(()=>{
+  circLightsOff=18;
+  const f=parse('idle.csv',['DateTime,Event,Session_Type,Active_Poke',
+   '2025-01-01 06:00:00,Startup,FR1,Left','2025-01-01 06:30:01,Left,FR1,Left',
+   '2025-01-01 10:00:01,Status,FR1,Left','2025-01-01 11:01:00,Left,FR1,',
+   '2025-01-01 18:00:00,Status,FR1,Left'].join('\n'));
+  picked=['Active_Pokes','Inactive_Pokes','Total_pokes','Accuracy'];
+  circadian([f]);
+  const clock=computeCircProfile(f,picked);
+  return [Number.isNaN(circValue(clock[11],'Active_Pokes')),Number.isNaN(circValue(clock[7],'Accuracy')),
+   $('circMetric0Phase').data.find(t=>t.type==='bar').y[0],$('circMetric1Phase').data.find(t=>t.type==='bar').y[0]];
+ });
+ assert.deepEqual(result,[true,true,12/11,0]);
+ const hours=await downloadHours(page);
+ assert.deepEqual(hours.filter(r=>[6,7,11].includes(+r.Clock_hour)).map(r=>[+r.Clock_hour,r.Active_Pokes_per_hour,r.Inactive_Pokes_per_hour,r.Pokes_per_hour]),[[6,'1','0','1'],[7,'0','0','0'],[11,'','','1']]);
+}

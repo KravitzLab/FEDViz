@@ -40,6 +40,7 @@ function computeCircProfile(f,metrics){
   if(exposure>0)bins.set(h,{rows:[],exposure});
  }
  for(const r of rows){const h=Math.floor(r.t/H),b=bins.get(h)||(r.t===last?bins.get(h-1):null);if(b)b.rows.push(r)}
+ const canClassifyPokes=rows.some(probabilityChoiceEligible);
  const clock=Array.from({length:24},()=>({exposure:0,sums:{},weights:{},samples:{}}));
  const mealHours=new Map(),behaviorHours=new Map(),prRunHours=new Map();
  const needBehavior=metrics.some(m=>['PeakAccuracy','Win-stay','Lose-shift'].includes(m)),needPR=metrics.some(m=>m!=='Numberofblocks'&&circPRMetrics.has(m)),needMeal=metrics.some(m=>mealKeys.includes(m));
@@ -64,7 +65,11 @@ function computeCircProfile(f,metrics){
  }
  for(const [h,b] of bins){
   const a=b.rows,p=a.filter(choice),target=p.filter(probabilityChoiceEligible),correct=target.filter(r=>r.e===r.rich).length;
-  const count=e=>a.reduce((n,r)=>n+(r.e===e),0),pellets=count('Pellet'),v={Total_pokes:p.length+count('Poke'),Total_pellets:pellets,Active_Pokes:target.length?correct:NaN,Inactive_Pokes:target.length?target.length-correct:NaN,Accuracy:target.length?correct/target.length:NaN,PokesPerPellet:pellets?(p.length+count('Poke'))/pellets:NaN,LeftinTimeOut:count('LeftinTimeOut'),'Left Poke with Pellet':count('LeftWithPellet'),Right_Poke:count('Right'),Left_Poke:count('Left')};
+  // An observed idle hour contributes zero counts, but is not evidence of
+  // accuracy or of which port was active when all logged pokes lack a side.
+  const count=e=>a.reduce((n,r)=>n+(r.e===e),0),pellets=count('Pellet'),pokes=p.length+count('Poke');
+  const countSides=target.length>0||(canClassifyPokes&&pokes===0);
+  const v={Total_pokes:pokes,Total_pellets:pellets,Active_Pokes:countSides?correct:NaN,Inactive_Pokes:countSides?target.length-correct:NaN,Accuracy:target.length?correct/target.length:NaN,PokesPerPellet:pellets?(p.length+count('Poke'))/pellets:NaN,LeftinTimeOut:count('LeftinTimeOut'),'Left Poke with Pellet':count('LeftWithPellet'),Right_Poke:count('Right'),Left_Poke:count('Left')};
   const z=behaviorHours.get(h);if(needBehavior&&z)Object.assign(v,{'Win-stay':z.wins?z.stays/z.wins:NaN,'Lose-shift':z.loss?z.shifts/z.loss:NaN,PeakAccuracy:mean(z.peak)});
   if(needPR&&isPR1(f))Object.assign(v,isPRExp(f)?prExpSummary(a).metrics:prMetrics(a));
   if(needPRCount)v.Numberofblocks=prRunHours.get(h)||0;
