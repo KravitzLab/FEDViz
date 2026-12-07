@@ -85,6 +85,7 @@ function updateDatasetButtons(){
  if(!load||!forget)return;
  load.disabled=datasetBusy||!!files.length||!datasetAvailable;
  const loaded=files.length>0;
+ $('saveSession').disabled=!loaded||datasetBusy||importInProgress();
  const sessionLabel=$('activeSessionName');if(sessionLabel){const name=loaded&&!demoMode?lastDatasetSessionName:'';sessionLabel.hidden=!name;$('activeSessionFilename').textContent=name;sessionLabel.title=name?'Current session: '+name:'';}
  $('lastDatasetRow').hidden=loaded||(!datasetAvailable&&!$('datasetCacheStatus').textContent);load.hidden=loaded; $('loadSampleData').hidden=loaded;
  $('alternateLoaders').hidden=loaded;
@@ -95,8 +96,9 @@ function updateDatasetButtons(){
 }
 function sessionDetail(count,size){return (Number.isInteger(count)?count+' '+(count===1?'recording':'recordings'):'Recording count unavailable')+' · '+(Number.isFinite(size)?(size/1048576).toFixed(2)+' MB':'Size unavailable')}
 function lastDatasetTitle(state){const sources=state.sources?.length?state.sources:state.meta?.map(m=>m.name)||[];const names=sources.map(n=>String(n).split(/[\\/]/).pop());return state.sessionName||('Unsaved: '+(names[0]||'Dataset')+(names.length>1?' + '+(names.length-1)+' more':''))}
-function describeLastDataset(state){return lastDatasetTitle(state)+' · '+sessionDetail(state.count,state.sessionBytes)}
-function datasetNotice(message,state=null){if(!state)$('lastDatasetRow').classList.remove('last-used-in-list');const el=$('datasetCacheStatus');el.textContent=message;if(state){const name=document.createElement('strong');name.className='last-session-filename';name.textContent=lastDatasetTitle(state);const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=sessionDetail(state.count,state.sessionBytes);el.replaceChildren(name,detail)}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
+function recoveryDetail(state){return sessionDetail(state.count,state.sessionBytes)+(state.pendingNamedAppend?' · New recordings not yet saved to the named session':'')}
+function describeLastDataset(state){return lastDatasetTitle(state)+' · '+recoveryDetail(state)}
+function datasetNotice(message,state=null){if(!state)$('lastDatasetRow').classList.remove('last-used-in-list');const el=$('datasetCacheStatus');el.textContent=message;if(state){const name=document.createElement('strong');name.className='last-session-filename';name.textContent=lastDatasetTitle(state);const detail=document.createElement('span');detail.className='session-open-detail';detail.textContent=recoveryDetail(state);el.replaceChildren(name,detail)}el.title=message;$('lastDatasetRow').hidden=!!files.length||(!datasetAvailable&&!message);}
 // Old session files did not distinguish inferred IDs from confirmed IDs.
 // Conservatively mark filename-derived legacy IDs as inferred unless supported by explicit metadata.
 function restoredGeneratedMouseID(r,m){
@@ -106,14 +108,16 @@ function restoredGeneratedMouseID(r,m){
  return v===inferredMouseID(r.name)||v===r.name.replace(/\.csv$/i,'')?v:undefined;
 }
 function metadataSnapshot(id){
- return {id,discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
+ return {id,discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,pendingNamedAppend,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
 function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
 }
-async function rememberDataset(sessionName='',sessionBytes=null,origin=null){
+let pendingNamedAppend=false;
+async function rememberDataset(sessionName='',sessionBytes=null,origin=null,{appended=false}={}){
  if(!files.length||demoMode)return;
  lastDatasetSessionName=typeof sessionName==='string'?sessionName:'';lastDatasetSessionOrigin=origin;
+ pendingNamedAppend=!!(appended&&sessionName&&origin);
  const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  const recordings=files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}));
  currentDatasetId=id;
@@ -123,7 +127,8 @@ async function rememberDataset(sessionName='',sessionBytes=null,origin=null){
   await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.put({id,recordings},'recordings');store.put(state,'state')}));
   datasetAvailable=true;datasetNotice(describeLastDataset(state),state);
  }catch(e){if(currentDatasetId===id)currentDatasetId=null;datasetNotice('Could not save dataset locally (storage unavailable or full).');try{datasetAvailable=!!(await readDatasetState())}catch{}}
- resetProjectAutosave();updateDatasetButtons();if($('recentSessionList'))void refreshRecentSessions();
+ if(pendingNamedAppend)scheduleProjectAutosave();else resetProjectAutosave();
+ updateDatasetButtons();if($('recentSessionList'))void refreshRecentSessions();
 }
 function rememberMetadata(){
  scheduleProjectAutosave();
@@ -152,9 +157,9 @@ async function loadLastDataset(){
   files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
-  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionOrigin=state.sessionOrigin||null;lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();resetProjectAutosave();datasetNotice(describeLastDataset(state),state);
+  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionOrigin=state.sessionOrigin||null;lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;pendingNamedAppend=state.pendingNamedAppend===true&&!!lastDatasetSessionOrigin;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();resetProjectAutosave();if(pendingNamedAppend)projectAutosaveBaseline=null;datasetNotice(describeLastDataset(state),state);
  }catch(e){datasetNotice('Could not restore saved dataset. Please choose the original files.')}
- finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
+ finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();if(pendingNamedAppend)scheduleProjectAutosave();endSessionLoading()}
 }
 async function forgetLastDataset(){
  if(datasetBusy||!await appConfirm('Remove the saved dataset from this browser? Currently loaded recordings will remain open.'))return;
@@ -175,10 +180,10 @@ readDatasetState().then(async state=>{datasetAvailable=!!state;if(state){if(!Num
 
 const VIZ_FORMAT='FEDViz-session',VIZ_SCHEMA=1;
 function sessionSnapshot(){
- return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:{...metadataSnapshot(null),sessionOrigin:undefined},recordings:files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}))};
+ return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:{...metadataSnapshot(null),sessionOrigin:undefined,pendingNamedAppend:undefined},recordings:files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}))};
 }
 async function saveVizSession(){
- if(!files.length)return;
+ if(!files.length||datasetBusy||importInProgress())return;
  const now=new Date(),pad=n=>String(n).padStart(2,'0');
  const suggested='FEDViz_'+now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+'_'+pad(now.getHours())+'-'+pad(now.getMinutes())+'-'+pad(now.getSeconds())+'.json';
  try{
@@ -308,7 +313,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    for(const e of entries){e.opened=0;for(const a of access)if(await sameSessionAccess(a,e))e.opened=Math.max(e.opened,a.opened||0)}
    const lastState=await readDatasetState().catch(()=>null);
    let lastEntry=null;
-   if(lastState?.sessionName&&lastState.sessionOrigin)for(const e of entries){if(await sameSessionAccess({name:lastState.sessionName,...lastState.sessionOrigin},e)){lastEntry=e;break}}
+   if(lastState?.sessionName&&lastState.sessionOrigin&&!lastState.pendingNamedAppend)for(const e of entries){if(await sameSessionAccess({name:lastState.sessionName,...lastState.sessionOrigin},e)){lastEntry=e;break}}
    if(generation!==sessionListGeneration)return;
    // Only collapse recovery into a named row when its actual storage origin matches.
    $('lastDatasetRow').classList.toggle('last-used-in-list',!!lastEntry);
@@ -423,7 +428,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  try{projectAutosaveEnabled=localStorage.getItem('fedviz-project-autosave')!=='off'}catch{}
  function projectAutosaveStatus(message){const el=$('projectAutosaveStatus');if(el)el.textContent=message}
  function projectAutosaveSignature(){
-  const {sessionBytes,sessionOrigin,...state}=metadataSnapshot(null);
+  const {sessionBytes,sessionOrigin,pendingNamedAppend,...state}=metadataSnapshot(null);
   return JSON.stringify([state,preferenceSnapshot(),document.documentElement.dataset.theme]);
  }
  function showProjectAutosaveConflict(){
@@ -442,7 +447,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  }
  async function runProjectAutosave(){
   if(!$('projectAutosave')?.checked||!files.length||demoMode||projectAutosaveConflict)return;
-  if(datasetBusy||projectAutosaveBusy||document.querySelector('dialog[open]')){
+  if(datasetBusy||importInProgress()||projectAutosaveBusy||document.querySelector('dialog[open]')){
    if(projectAutosaveTimer==null)projectAutosaveTimer=setTimeout(()=>{projectAutosaveTimer=null;runProjectAutosave()},60000);
    return;
   }
@@ -450,10 +455,10 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   if(signature===projectAutosaveBaseline)return;
   projectAutosaveBusy=true;
   const id=currentDatasetId,origin=lastDatasetSessionOrigin,name=lastDatasetSessionName;
-  const current=()=>id===currentDatasetId&&origin===lastDatasetSessionOrigin&&!!files.length&&!datasetBusy&&$('projectAutosave').checked;
+  const current=()=>id===currentDatasetId&&origin===lastDatasetSessionOrigin&&!!files.length&&!datasetBusy&&!importInProgress()&&$('projectAutosave').checked;
   try{
    projectAutosaveStatus('Saving…');
-   if(!id){await rememberDataset();if(!currentDatasetId)throw Error('Local storage unavailable');projectAutosaveStatus('Recovery saved locally · Use Save to create a named session');return}
+   if(!id&&!origin){await rememberDataset(name);if(!currentDatasetId)throw Error('Local storage unavailable');projectAutosaveStatus('Recovery saved locally · Use Save to create a named session');return}
    const state=metadataSnapshot(id);
    if(name&&(origin?.location==='browser'||origin?.location==='folder')){
     const blob=new Blob([JSON.stringify(sessionSnapshot())],{type:'application/json'}),count=files.length;
@@ -491,12 +496,14 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
     }
     origin.revision=revision;lastDatasetSessionBytes=blob.size;
     state.sessionBytes=blob.size;state.sessionOrigin={...origin};
-    if($('upload').classList.contains('active'))void refreshRecentSessions();
+    state.pendingNamedAppend=false;pendingNamedAppend=false;
    }
    const recovered=await enqueueDataset(()=>datasetTransaction('readwrite',(store,done)=>{const req=store.get('state');req.onsuccess=()=>{
     if(req.result?.id===id&&current()){store.put(state,'state');done(true)}
    }}));
    if(!current())return;
+   if(recovered&&name&&origin)datasetNotice(describeLastDataset(state),state);
+   if(name&&origin&&$('upload').classList.contains('active'))void refreshRecentSessions();
    projectAutosaveBaseline=signature;
    projectAutosaveStatus(name&&origin?'Saved locally':recovered?'Recovery saved locally · Use Save to create a named session':'Recovery now belongs to another tab. Use Save to name this project.');
    scheduleProjectAutosave();

@@ -3,30 +3,54 @@ let circLightsOff=18;
 
 const circCountMetrics=new Set(['Total_pokes','Total_pellets','Active_Pokes','Inactive_Pokes','LeftinTimeOut','Left Poke with Pellet','Right_Poke','Left_Poke','Numberofblocks','Meal_count','Meal_pellets_within','Meal_pellets_outside']);
 const circBehaviorMetrics=new Set(['Accuracy','PeakAccuracy','Win-stay','Lose-shift','PokesPerPellet','RetrievalTime','PokeTime']);
+const circMedianMetrics=new Set(['RetrievalTime','PokeTime','Meal_median_IPI_s']);
 const circPRMetrics=new Set(['MedianBreakPoint','MaxBreakPoint','Numberofblocks','Demand_Q0_raw','Demand_alpha_raw','Demand_beta_raw','Demand_alpha_FR','Demand_beta_FR','PRExp_median_breakpoint_FR','PRExp_max_breakpoint_FR','PRExp_alpha_FR','PRExp_beta_FR','PRExp_median_run_pellets','PRExp_max_run_pellets','PRExp_priced_runs','PRExp_fit_R2']);
 function circMetricSupported(m){return circCountMetrics.has(m)||circBehaviorMetrics.has(m)||mealKeys.includes(m)}
 function circMetricLabel(m,phase=false){return axisLabel(m)+(circCountMetrics.has(m)?phase?' / 12 h':' / hour':'')}
 const circProfileCache=new WeakMap();
-function circProfile(f,metrics){const key=JSON.stringify([metrics,excludeCircadianGaps,mealGap,mealMinimum,f.observedStart,f.alignedEnd,f.secondsOK]);const old=circProfileCache.get(f.rows);if(old&&old.key===key)return old.value;const value=computeCircProfile(f,metrics);circProfileCache.set(f.rows,{key,value});return value}
-function circRecordingGaps(rows){const gaps=[];let previous;for(const r of rows){if(!finite(r.t))continue;if(finite(previous)&&r.t-previous>8*3600000)gaps.push([previous,r.t]);previous=r.t}return gaps}
+function circProfile(f,metrics){const source=sliceSourceRows.get(f)??f.rows,key=JSON.stringify([metrics,excludeCircadianGaps,mealGap,mealMinimum,f.observedStart,f.alignedEnd,f.secondsOK]);const old=circProfileCache.get(f.rows);if(old&&old.key===key&&old.source===source)return old.value;const value=computeCircProfile(f,metrics);circProfileCache.set(f.rows,{key,source,value});return value}
+const circGapCache=new WeakMap();
+function circRecordingGaps(rows){
+ const cached=circGapCache.get(rows);if(cached)return cached;
+ const ranges=[];let previous;
+ for(const r of rows){if(!finite(r.t))continue;if(finite(previous)&&r.t-previous>8*3600000)ranges.push([previous,r.t]);previous=r.t}
+ // A clock reset can make source gaps overlap. Subtract the union, not each copy.
+ const gaps=[];for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0])){
+  const last=gaps.at(-1);if(last&&a<=last[1])last[1]=Math.max(last[1],b);else gaps.push([a,b]);
+ }
+ circGapCache.set(rows,gaps);return gaps;
+}
+function circBounds(f){
+ let first=Infinity,last=-Infinity;
+ for(const r of f.rows)if(finite(r.t)){first=Math.min(first,r.t);last=Math.max(last,r.t)}
+ return [finite(f.observedStart)?f.observedStart:first,finite(f.alignedEnd)?f.alignedEnd:last];
+}
+function circSelectedGaps(f,first,last){
+ return circRecordingGaps(sliceSourceRows.get(f)??f.rows).filter(([a,b])=>a<last&&b>first);
+}
 function computeCircProfile(f,metrics){
  const H=3600000,rows=f.rows.filter(r=>finite(r.t));
  if(!rows.length)return null;
- let first=Infinity,last=-Infinity;
- for(const r of rows){first=Math.min(first,r.t);last=Math.max(last,r.t)}
- if(finite(f.observedStart))first=f.observedStart;if(finite(f.alignedEnd))last=f.alignedEnd;
+ const [first,last]=circBounds(f);
  if(last<=first||last-first>366*24*H)return null;
- const gaps=excludeCircadianGaps?circRecordingGaps(rows):[];
+ const gaps=excludeCircadianGaps?circSelectedGaps(f,first,last):[];
  const bins=new Map();
  for(let h=Math.floor(first/H);h<=Math.floor(last/H);h++){
   const lo=Math.max(first,h*H),hi=Math.min(last,(h+1)*H);let exposure=(hi-lo)/H;for(const [a,b] of gaps)exposure-=Math.max(0,Math.min(hi,b)-Math.max(lo,a))/H;
   if(exposure>0)bins.set(h,{rows:[],exposure});
  }
  for(const r of rows){const h=Math.floor(r.t/H),b=bins.get(h)||(r.t===last?bins.get(h-1):null);if(b)b.rows.push(r)}
- const clock=Array.from({length:24},()=>({exposure:0,sums:{},weights:{}}));
- const mealHours=new Map(),behaviorHours=new Map();
- const needBehavior=metrics.some(m=>['PeakAccuracy','Win-stay','Lose-shift'].includes(m)),needPR=metrics.some(m=>circPRMetrics.has(m)),needMeal=metrics.some(m=>mealKeys.includes(m));
+ const clock=Array.from({length:24},()=>({exposure:0,sums:{},weights:{},samples:{}}));
+ const mealHours=new Map(),behaviorHours=new Map(),prRunHours=new Map();
+ const needBehavior=metrics.some(m=>['PeakAccuracy','Win-stay','Lose-shift'].includes(m)),needPR=metrics.some(m=>m!=='Numberofblocks'&&circPRMetrics.has(m)),needMeal=metrics.some(m=>mealKeys.includes(m));
  const hour=t=>{const h=Math.floor(t/H);return bins.has(h)?h:t===last&&bins.has(h-1)?h-1:h};
+ // A PR run can span hours. Count it once, when its reset marks completion.
+ const needPRCount=metrics.includes('Numberofblocks')&&isPR1(f);
+ if(needPRCount)for(const {rows:run} of completedPRRuns(f.rows)){
+  const start=run[0].t,end=run.at(-1).t;
+  if(!finite(end)||end<first||end>last||gaps.some(([a,b])=>a<end&&b>start))continue;
+  const h=hour(end);prRunHours.set(h,(prRunHours.get(h)||0)+1);
+ }
  if(needMeal&&secondsOK(f)){
   const d=mealData(f),get=t=>{const h=hour(t);if(!mealHours.has(h))mealHours.set(h,{inside:0,outside:0,sizes:[],durations:[],ipi:[]});return mealHours.get(h)};
   for(const run of d.runs){const inside=run.length>=mealMinimum;for(const t of run)get(t)[inside?'inside':'outside']++;if(inside){const b=get(run[0]);b.sizes.push(run.length);b.durations.push((run.at(-1)-run[0])/1000)}}
@@ -40,13 +64,20 @@ function computeCircProfile(f,metrics){
  }
  for(const [h,b] of bins){
   const a=b.rows,p=a.filter(choice),target=p.filter(probabilityChoiceEligible),correct=target.filter(r=>r.e===r.rich).length;
-  const count=e=>a.reduce((n,r)=>n+(r.e===e),0),pellets=count('Pellet'),v={Total_pokes:p.length+count('Poke'),Total_pellets:pellets,Active_Pokes:target.length?correct:NaN,Inactive_Pokes:target.length?target.length-correct:NaN,Accuracy:target.length?correct/target.length:NaN,PokesPerPellet:pellets?(p.length+count('Poke'))/pellets:NaN,...timingMetrics(a),LeftinTimeOut:count('LeftinTimeOut'),'Left Poke with Pellet':count('LeftWithPellet'),Right_Poke:count('Right'),Left_Poke:count('Left')};
+  const count=e=>a.reduce((n,r)=>n+(r.e===e),0),pellets=count('Pellet'),v={Total_pokes:p.length+count('Poke'),Total_pellets:pellets,Active_Pokes:target.length?correct:NaN,Inactive_Pokes:target.length?target.length-correct:NaN,Accuracy:target.length?correct/target.length:NaN,PokesPerPellet:pellets?(p.length+count('Poke'))/pellets:NaN,LeftinTimeOut:count('LeftinTimeOut'),'Left Poke with Pellet':count('LeftWithPellet'),Right_Poke:count('Right'),Left_Poke:count('Left')};
   const z=behaviorHours.get(h);if(needBehavior&&z)Object.assign(v,{'Win-stay':z.wins?z.stays/z.wins:NaN,'Lose-shift':z.loss?z.shifts/z.loss:NaN,PeakAccuracy:mean(z.peak)});
   if(needPR&&isPR1(f))Object.assign(v,isPRExp(f)?prExpSummary(a).metrics:prMetrics(a));
+  if(needPRCount)v.Numberofblocks=prRunHours.get(h)||0;
   const meal=needMeal&&secondsOK(f)?(mealHours.get(h)||{inside:0,outside:0,sizes:[],durations:[],ipi:[]}):null;
-  if(meal){const z=meal,n=z.inside+z.outside;Object.assign(v,{Meal_count:z.sizes.length,Meal_mean_size:mean(z.sizes),Meal_mean_duration_s:mean(z.durations),Meal_pellets_within:z.inside,Meal_pellets_outside:z.outside,Meal_pct_within:n?100*z.inside/n:NaN,Meal_pct_outside:n?100*z.outside/n:NaN,Meal_mean_IPI_s:mean(z.ipi),Meal_median_IPI_s:median(z.ipi)})}
+  if(meal){const z=meal,n=z.inside+z.outside;Object.assign(v,{Meal_count:z.sizes.length,Meal_mean_size:mean(z.sizes),Meal_mean_duration_s:mean(z.durations),Meal_pellets_within:z.inside,Meal_pellets_outside:z.outside,Meal_pct_within:n?100*z.inside/n:NaN,Meal_pct_outside:n?100*z.outside/n:NaN,Meal_mean_IPI_s:mean(z.ipi)})}
   const out=clock[((h%24)+24)%24];out.exposure+=b.exposure;
   for(const m of metrics){
+   if(circMedianMetrics.has(m)){
+    const samples=out.samples[m]??=[];
+    if(m==='Meal_median_IPI_s')for(const dt of meal?.ipi||[])samples.push(dt);
+    else for(const r of a){const value=m==='RetrievalTime'?r.rt:r.pt;if(finite(value)&&(m==='RetrievalTime'?value>=0&&value<10:value>0&&value<1))samples.push(value)}
+    continue;
+   }
    if(m==='PokesPerPellet'){out.sums[m]=(out.sums[m]||0)+p.length+count('Poke');out.weights[m]=(out.weights[m]||0)+pellets;continue}
    if(!finite(v[m]))continue;
    const countMetric=circCountMetrics.has(m),den={Accuracy:target.length,'Win-stay':z?.wins,'Lose-shift':z?.loss,PeakAccuracy:z?.peak.length,Meal_pct_within:meal?meal.inside+meal.outside:0,Meal_pct_outside:meal?meal.inside+meal.outside:0,Meal_mean_size:meal?.sizes.length,Meal_mean_duration_s:meal?.durations.length,Meal_mean_IPI_s:meal?.ipi.length};
@@ -56,12 +87,12 @@ function computeCircProfile(f,metrics){
  }
  return clock;
 }
-function circValue(b,m){return b&&b.weights[m]>0?b.sums[m]/b.weights[m]:NaN}
+function circValue(b,m){return b?.samples?.[m]?median(b.samples[m]):b&&b.weights[m]>0?b.sums[m]/b.weights[m]:NaN}
 function circadian(fs){
  $('metricsCSV').style.display='none';
  const metrics=picked.filter(circMetricSupported);
  $('body').innerHTML='<div class="circadian-row"><div class="circ-slider"><label for="circOff">Lights off (ZT12): <output id="circOffValue">'+String(circLightsOff).padStart(2,'0')+':00</output></label><input id="circOff" type="range" min="6" max="30" step="1" value="'+(circLightsOff<6?circLightsOff+24:circLightsOff)+'"><div class="circ-ticks"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span><span>02:00</span><span>06:00</span></div></div></div>'+metrics.map((m,i)=>'<div class="circadian-row">'+plotDiv('circMetric'+i)+plotDiv('circMetric'+i+'Phase')+'</div>').join('')+(metrics.length?'':'<p>Select time-resolved metrics in Metrics to plot.</p>');
- const hasGaps=fs.some(f=>circRecordingGaps(f.rows).length>0);
+ const hasGaps=fs.some(f=>circSelectedGaps(f,...circBounds(f)).length>0);
  const profiles=fs.map(f=>({f,clock:circProfile(f,metrics)})).filter(o=>o.clock),hours=Array.from({length:25},(_,i)=>i+6);
  let pending=0;
  $('circOff').oninput=()=>{circLightsOff=+$('circOff').value%24;$('circOffValue').textContent=String(circLightsOff).padStart(2,'0')+':00';if(!pending)pending=requestAnimationFrame(()=>{pending=0;if($('circOff'))drawCircadian()})};
@@ -91,7 +122,7 @@ function circadian(fs){
 function circPhasePlot(id,profiles,metric,label){
  $(id).dataset.helpMetric=metric;$(id).dataset.helpContext='circPhase';
  const groups=uniqueGroups(profiles.map(o=>o.f),gx),hues=uniqueGroups(profiles.map(o=>o.f),gh),data=[],ticks=[],labels=[];
- const phase=(o,p)=>{let sum=0,weight=0;for(let i=0;i<12;i++){const b=o.clock[(circLightsOff+12+p*12+i)%24];sum+=b.sums[metric]||0;weight+=b.weights[metric]||0}return weight>=(isBeam(o.f)?9:1e-12)?sum/weight*(circCountMetrics.has(metric)?12:1):NaN};
+ const phase=(o,p)=>{let sum=0,weight=0;const samples=[];for(let i=0;i<12;i++){const b=o.clock[(circLightsOff+12+p*12+i)%24];sum+=b.sums[metric]||0;weight+=b.weights[metric]||0;for(const v of b.samples?.[metric]||[])samples.push(v)}return circMedianMetrics.has(metric)?median(samples):weight>=(isBeam(o.f)?9:1e-12)?sum/weight*(circCountMetrics.has(metric)?12:1):NaN};
  for(let gi=0;gi<groups.length;gi++)for(let p=0;p<2;p++){const g=groups[gi],x=gi*3+p,ps=profiles.filter(o=>group(o.f,gx)===g);ticks.push(x);const vals=ps.map(o=>phase(o,p)).filter(finite);labels.push((p?'Night':'Day')+'<br><span style="font-size:10px">n='+vals.length+'</span>');data.push({type:'bar',x:[x],y:[mean(vals)],marker:{color:color(g)},opacity:.45,showlegend:false,hovertemplate:(p?'Night':'Day')+' '+esc(g)+': %{y:.2f}<extra></extra>'});}
  for(let gi=0;gi<groups.length;gi++){const ps=profiles.filter(o=>group(o.f,gx)===groups[gi]);for(let j=0;j<ps.length;j++){const o=ps[j],a=phase(o,0),b=phase(o,1),dx=((j*.61803399)%1-.5)*.25;if(!finite(a)&&!finite(b))continue;const symbol=['circle','x','diamond','square'][Math.max(0,hues.indexOf(group(o.f,gh)))%4];data.push({type:'scatter',mode:'lines+markers',x:[gi*3+dx,gi*3+1+dx],y:[finite(a)?a:null,finite(b)?b:null],name:esc(o.f.name),customdata:[{fedRecording:o.f.name},{fedRecording:o.f.name}],showlegend:false,line:{color:color(groups[gi]),width:0.5},marker:{color:color(groups[gi]),size:8,opacity:.5,symbol,line:{color:'#233448',width:1}},opacity:.65});}}
  // For BEAM environmental measurements, zoom to the observed paired values.

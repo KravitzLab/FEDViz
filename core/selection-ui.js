@@ -197,7 +197,7 @@ function slicer(){
    ? (beam?'Average per mouse: ':'Average per recording: ')+((freeFeedOnly()||beamOnly())?duration:Math.round(mean(retained.map(p=>p.trials)))+' trials'+(duration?' · '+duration:''))
    : '';
   if($('blockTrimNote')){const eligibleBlocks=fs.filter(f=>isBandit(f)||isPR1(f)),changed=eligibleBlocks.filter(f=>sliceRows(f).length<rawSliceRows(f).length).length,missing=eligibleBlocks.filter(f=>!f.rows.some(r=>finite(r.bpc))).length;$('blockTrimNote').textContent=(!slice.omitInitialBlock&&!slice.omitFinalBlock?'':changed+' recordings trimmed after hours/trials eligibility was checked.')+(missing?' '+missing+' recordings lack block counters and are left unchanged.':'')+(eligibleBlocks.some(isPR1)?' PR1 demand fits require completed runs.':'')}
-  if(beam&&retained.length){const coverage=retained.map(o=>beamCoverage(sliceRows(o.f)));$('sliceAverage').textContent+=' · '+mean(coverage.map(c=>c.observed)).toFixed(1)+' h estimated observed';}
+  if(beam&&retained.length){const coverage=retained.map(o=>beamRecordingCoverage(o.f,sliceRows(o.f)));$('sliceAverage').textContent+=' · '+mean(coverage.map(c=>c.observed)).toFixed(1)+' h estimated observed';}
   const notes=[],trimNote=emptyAfterTrim.length+' '+(emptyAfterTrim.length===1?'recording excluded':'recordings excluded')+': no usable data after block omission',emptyNote=emptyWindow.length+' '+(emptyWindow.length===1?'recording excluded':'recordings excluded')+': no usable data in the selected window';
   if(emptyAfterTrim.length)notes.push(trimNote);
   if(emptyWindow.length)notes.push(emptyNote);
@@ -217,7 +217,7 @@ function slicer(){
   if(noStart)notes.push(noStart+' '+(noStart===1?'recording does':'recordings do')+' not span the selected alignment time');
   if(otherWindow)notes.push(otherWindow+' '+(otherWindow===1?'recording does':'recordings do')+' not meet the full-window requirements');
   if(aligned){const lost=fs.map(f=>{const p=profile(f),b=alignedBounds(f);return Math.max(0,((b.start-p.first)+(p.last-b.end))/3600000)}).filter(finite);if(lost.some(v=>v>=1))notes.push('Clock alignment removes '+mean(lost).toFixed(1)+' h per recording on average (before other filters).');}
-  if(beam){const cohort=beamSelectedCohort();const low=retained.filter(o=>{const c=beamCoverage(sliceRows(o.f));return c.elapsed>0&&c.observed/c.elapsed<.75}).length;if(low)notes.push(low+' included mice have less than 75% estimated sampling coverage.');if(cohort.issues.length)notes.push(cohort.issues.length+' BEAM merge issue(s) — review Quality Control or Load Key.');}
+  if(beam){const cohort=beamSelectedCohort();const low=retained.filter(o=>{const c=beamRecordingCoverage(o.f,sliceRows(o.f));return c.elapsed>0&&c.observed/c.elapsed<.75}).length;if(low)notes.push(low+' included mice have less than 75% estimated sampling coverage.');if(cohort.issues.length)notes.push(cohort.issues.length+' BEAM merge issue(s) — review Quality Control or Load Key.');}
   const noteEl=$('shortCount');noteEl.replaceChildren();
   const nameLists=new Map([[trimNote,emptyAfterTrim.map(p=>p.f.name)],[emptyNote,emptyWindow.map(p=>p.f.name)]]);
   if(shortCount)nameLists.set(notes.find(n=>n.includes('less usable data than requested')),excludedNames.short);

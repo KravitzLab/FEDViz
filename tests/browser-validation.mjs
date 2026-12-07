@@ -1,5 +1,6 @@
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
+import {checkCircadianMedians,checkCircadianPRRuns} from './circadian-estimators.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const base = process.env.FEDVIZ_TEST_URL || 'http://127.0.0.1:8000/';
@@ -724,6 +725,128 @@ try{
    assert.ok(Math.abs(x.mean-.375)<1e-9);assert.equal(x.phase8,NaN);assert.equal(x.phase9,10);assert.equal(x.short,null);assert.equal(x.long,true);
   }finally{await context.close()}
  });
+ await check('BEAM filtered gaps use the original sampling cadence in QC, bins and Stats export',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const input=await page.evaluate(()=>{
+    const start=Date.UTC(2025,0,1,18),date=m=>new Date(start+m*60000).toISOString().slice(0,19);
+    const values=[...Array.from({length:12},(_,i)=>[i*5,.4]),[120,.8],[300,.2]];
+    const csv=['Datetime,Activity_Percent,Inactivity_Percent,Mouse_ID',...values.map(([m,a])=>[date(m),a,1-a,'BEAM1'].join(','))].join('\n');
+    files=[parse('beam-cadence.csv',csv)];selectedProtocol='BEAM';
+    Object.assign(qc,qcDefaults);Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,requireFull:false,mode:'Time',timeEdge:'Last',timeN:4,timeMin:0});
+    const out=JSON.stringify(sessionSnapshot());files=[];return out;
+   });
+   await page.locator('#vizInput').setInputFiles({name:'beam-cadence.json',mimeType:'application/json',buffer:Buffer.from(input)});
+   await page.waitForFunction(()=>lastDatasetSessionName==='beam-cadence.json'&&!datasetBusy);
+   await tab(page,'Data Selection');
+   const preview=await page.evaluate(()=>{
+    const [trimmed]=analyzed(),[source]=beamSelectedCohort().recordings;
+    return {summary:$('sliceAverage').textContent,sourceStep:beamNominalStep(source),step:beamNominalStep(trimmed),hours:qcHours(source),rows:trimmed.rows.length,bins:[beamHourly(trimmed,'activity',false).size,beamHourly(trimmed,'activity',true).size]};
+   });
+   assert.match(preview.summary,/0\.1 h estimated observed/);
+   assert.equal(preview.sourceStep,300000);assert.equal(preview.step,preview.sourceStep);
+   assert.equal(preview.hours,5/60);assert.equal(preview.rows,2);assert.deepEqual(preview.bins,[0,0]);
+   await tab(page,'Stats');
+   const pending=page.waitForEvent('download');await page.locator('#statsMetricsOut').evaluate(b=>b.click());
+   const csv=await readFile(await (await pending).path(),'utf8');
+   const metrics=await page.evaluate(csv=>{const [r]=Papa.parse(csv,{header:true,skipEmptyLines:true}).data;return ['BEAM_observed_hours','BEAM_missing_hours','BEAM_coverage_pct'].map(k=>Number(r[k]))},csv);
+   [5/60,3-5/60,100*5/180].forEach((v,i)=>assert.ok(Math.abs(v-metrics[i])<1e-5,JSON.stringify(metrics)));
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Circadian gap omissions survive clock filtering, agree with hourly CSV and remain reversible',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const input=await page.evaluate(()=>{
+    const csv='DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 17:00:00,Startup,FR1,0,0\n2025-01-02 06:00:00,Status,FR1,0,0\n2025-01-02 06:05:01,Left,FR1,1,0\n2025-01-02 06:05:02,Pellet,FR1,1,1\n2025-01-02 07:00:00,Status,FR1,1,1';
+    files=[parse('gap-fixture.csv',csv)];selectedProtocol='FR1';picked=['Total_pellets'];excludeCircadianGaps=true;
+    Object.assign(qc,qcDefaults);Object.assign(slice,sliceDefaults,{syncMode:'ClockTime',syncMinute:1080,syncManual:true,requireFull:false,mode:'All data'});
+    const out=JSON.stringify(sessionSnapshot());files=[];return out;
+   });
+   await page.locator('#vizInput').setInputFiles({name:'gap.json',mimeType:'application/json',buffer:Buffer.from(input)});
+   await page.waitForFunction(()=>lastDatasetSessionName==='gap.json'&&!datasetBusy);
+   await tab(page,'Circadian');
+   const read=async()=>{
+    const pending=page.waitForEvent('download');await page.locator('#circCSV').evaluate(b=>b.click());
+    const raw=await readFile(await (await pending).path(),'utf8');
+    return page.evaluate(raw=>{const rows=Papa.parse(raw,{header:true,skipEmptyLines:true}).data,h20=rows.find(o=>+o.Clock_hour===20),h06=rows.find(o=>+o.Clock_hour===6);return [rows.reduce((s,r)=>s+ +r.Observed_hours,0),h20.Observed_hours,h20.Pellets_per_hour,h06.Pellets_per_hour]},raw);
+   };
+   assert.ok(await page.locator('#excludeCircGaps').isChecked());
+   assert.deepEqual(await read(),[1,'0','','1']);
+   await page.locator('#excludeCircGaps').uncheck();
+   assert.deepEqual(await read(),[13,'1','0','1']);
+   await page.locator('#excludeCircGaps').check();
+   assert.deepEqual(await read(),[1,'0','','1']);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ for(const [name,test] of [['FED Circadian uses pooled recording medians in hourly and phase plots and CSV',checkCircadianMedians],['PR runs crossing a clock hour are counted once at completion',checkCircadianPRRuns]]){
+  await check(name,async()=>{
+   const {page,context,errors}=await fresh();
+   try{await test(page);assert.deepEqual(errors,[])}finally{await context.close()}
+  });
+ }
+ await check('Recording import enables Save and appending preserves named autosave and recovery',async()=>{
+  const {page,context,errors}=await fresh();
+  const name='Append regression.json';
+  try{
+   const upload=async(p,index)=>{
+    const t='2025-01-01 18:0'+index;
+    const csv='DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n'+t+':01,Left,FR1,1,0\n'+t+':02,Pellet,FR1,1,1\n';
+    await p.locator('#fileInput').setInputFiles({name:'mouse'+index+'.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+    await p.waitForFunction(n=>files.length===n&&!importInProgress()&&$('fedUploadStatus').textContent==='Import complete',index);
+   };
+   const read=p=>p.evaluate(async name=>{
+    const entry=(await sessionCacheEntries()).find(e=>e.name===name),recovery=await readDatasetState();
+    return {active:lastDatasetSessionName,origin:lastDatasetSessionOrigin?.revision,working:files.map(f=>f.name),namedCount:entry?.count,revision:entry?.revision,recoveryCount:recovery?.count,pending:recovery?.pendingNamedAppend,scheduled:projectAutosaveTimer!=null};
+   },name);
+   await upload(page,1);
+   assert.equal(await page.locator('#saveSession').isEnabled(),true,'Save is available immediately after first import');
+   await page.locator('#saveSession').click();
+   const dialog=page.getByRole('dialog',{name:'Save session'});
+   await dialog.getByRole('textbox').fill(name);
+   await dialog.getByRole('button',{name:'Save',exact:true}).click();
+   await page.waitForFunction(n=>lastDatasetSessionName===n&&!!lastDatasetSessionOrigin?.revision&&$('recentSessionStatus').textContent.startsWith('Saved '+n),name);
+   const before=await read(page);
+   await page.locator('#appendFEDData').check();
+   await upload(page,2);
+   const appended=await read(page);
+   assert.equal(appended.active,name);
+   assert.equal(appended.origin,before.origin);
+   assert.equal(appended.namedCount,1);
+   assert.equal(appended.recoveryCount,2);
+   assert.ok(appended.pending&&appended.scheduled);
+   await page.reload();
+   const recover=page.locator('#loadLastDataset');
+   await recover.waitFor();
+   assert.match(await page.locator('#datasetCacheStatus').textContent(),/not yet saved to the named session/);
+   await recover.click();
+   await page.waitForFunction(()=>files.length===2&&!datasetBusy);
+   assert.ok((await read(page)).scheduled,'Auto resumes pending append after recovery');
+   await page.evaluate(()=>runProjectAutosave());
+   const saved=await read(page);
+   assert.equal(saved.namedCount,2);
+   assert.notEqual(saved.revision,before.revision);
+   assert.equal(saved.origin,saved.revision);
+   assert.equal(saved.pending,false);
+   await page.locator('#appendFEDData').check();
+   await upload(page,3);
+   // Another writer wins before the pending append can autosave.
+   await page.evaluate(async name=>{
+    const entry=(await sessionCacheEntries()).find(e=>e.name===name);
+    await datasetTransaction('readwrite',store=>store.put({...entry,revision:'externally-updated'},sessionPrefix+name));
+   },name);
+   await page.evaluate(()=>runProjectAutosave());
+   const conflict=await read(page);
+   assert.deepEqual(conflict.working,['mouse1.csv','mouse2.csv','mouse3.csv']);
+   assert.equal(conflict.namedCount,2);
+   assert.equal(conflict.revision,'externally-updated');
+   assert.equal(conflict.pending,true);
+   assert.match(await page.locator('#projectAutosaveStatus').textContent(),/Newer save found/);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+
  await check('Mobile page widths',async()=>{
   for(const width of [360,390,430]){const {page,context}=await fresh(width,844);try{
    const checkWidth=async()=>{const w=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));assert.ok(w.scroll<=w.client+2,JSON.stringify(w))};

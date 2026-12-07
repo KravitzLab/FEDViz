@@ -38,14 +38,29 @@ function beamParse(name,p){
  const f={name,rows,sessionType:'BEAM',secondsOK:false,meta,baseMeta:{...meta},status:'No key'};calc(f);return f;
 }
 function beamCalc(f){
- const a=f.rows.filter(r=>finite(r.t)),avg=k=>beamWeightedMean(a,k),p=profile(f),coverage=beamCoverage(a);
+ const a=f.rows.filter(r=>finite(r.t)),step=beamNominalStep(f),avg=k=>beamWeightedMean(a,k,step),p=profile(f),coverage=beamCoverage(a,step);
  f.m={Recording_hours:p.minutes/60,BEAM_observed_hours:coverage.observed,BEAM_missing_hours:coverage.missing,BEAM_coverage_pct:coverage.elapsed>0?100*coverage.observed/coverage.elapsed:NaN,BEAM_activity_mean:avg('activity'),BEAM_inactivity_mean:avg('inactivity'),BEAM_temperature_C:avg('temperature'),BEAM_humidity_pct:avg('humidity'),BEAM_pressure_hPa:avg('pressure'),BEAM_lux:avg('lux'),BEAM_battery_V:avg('battery')};f.windows=[];
 }
 
-// Estimate coverage only between observed samples, never bridge missing intervals.
-function beamCoverage(rows){
- const times=[...new Set(rows.filter(r=>finite(r.t)&&finite(r.activity)).map(r=>r.t))].sort((a,b)=>a-b);
- const gaps=times.slice(1).map((v,i)=>v-times[i]),step=median(gaps);
+function beamSamplingTimes(rows,valid=r=>true){
+ return [...new Set(rows.filter(r=>finite(r.t)&&valid(r)).map(r=>r.t))].sort((a,b)=>a-b);
+}
+function beamStep(rows){
+ const times=beamSamplingTimes(rows);return median(times.slice(1).map((v,i)=>v-times[i]));
+}
+const beamStepCache=new WeakMap();
+function beamNominalStep(f){
+ // Estimate from the source recording, not the few samples left by a filter.
+ const rows=sliceSourceRows.get(f)??f.rows;
+ if(!beamStepCache.has(rows))beamStepCache.set(rows,beamStep(rows));
+ return beamStepCache.get(rows);
+}
+function beamRecordingCoverage(f,rows=f.rows){return beamCoverage(rows,beamNominalStep(f))}
+
+// Estimate valid activity coverage only between observed samples; don't bridge gaps.
+function beamCoverage(rows,step=beamStep(rows)){
+ const times=beamSamplingTimes(rows,r=>finite(r.activity));
+ const gaps=times.slice(1).map((v,i)=>v-times[i]);
  const elapsed=times.length>1?(times.at(-1)-times[0])/3600000:0;
  if(!finite(step)||step<=0)return {elapsed,observed:0,missing:0,gaps:0,step:NaN};
  const observed=gaps.reduce((sum,dt)=>sum+Math.min(dt,step),0)/3600000;
@@ -54,14 +69,14 @@ function beamCoverage(rows){
 
 // Centered sample support, capped at half the nominal sampling interval on each side.
 // No extrapolation outside the recorded span; missing values contribute no support.
-function beamSampleSupport(rows){
+function beamSampleSupport(rows,step=beamStep(rows)){
  const sorted=rows.filter(r=>finite(r.t)).slice().sort((a,b)=>a.t-b.t);
- const unique=sorted.filter((r,i)=>!i||r.t!==sorted[i-1].t),step=median(unique.slice(1).map((r,i)=>r.t-unique[i].t));
+ const unique=sorted.filter((r,i)=>!i||r.t!==sorted[i-1].t);
  if(!finite(step)||step<=0)return [];
  return unique.map((r,i)=>({r,lo:i?Math.max(r.t-step/2,(unique[i-1].t+r.t)/2):r.t,hi:i<unique.length-1?Math.min(r.t+step/2,(unique[i+1].t+r.t)/2):r.t}));
 }
-function beamWeightedMean(rows,key){
- let sum=0,weight=0;for(const {r,lo,hi} of beamSampleSupport(rows)){if(finite(r[key])&&hi>lo){sum+=r[key]*(hi-lo);weight+=hi-lo}}
+function beamWeightedMean(rows,key,step){
+ let sum=0,weight=0;for(const {r,lo,hi} of beamSampleSupport(rows,step)){if(finite(r[key])&&hi>lo){sum+=r[key]*(hi-lo);weight+=hi-lo}}
  return weight?sum/weight:mean(rows.map(r=>r[key]).filter(finite));
 }
 

@@ -372,6 +372,8 @@ function showPlotMetricHelp(m,context=''){
   add('p','Lower values: earlier return to meals. Higher values: longer post-meal pauses.');
   add('p','Calculation: area under the Kaplan–Meier meal-free probability curve from 1 to 90 minutes. At least five initial post-meal intervals are required, with observed support through 90 minutes or survival reaching zero. Incomplete follow-up is right-censored. This is not a direct measure of physiological satiety.');
  }
+ if(context==='circHour'&&m==='Numberofblocks')add('p','A completed run counts once, in the hour when the device logs its reset, even if the run began in an earlier hour.');
+ if((context==='circHour'||context==='circPhase')&&circMedianMetrics.has(m))add('p','For each recording, the median is calculated from all eligible measurements in that hour or phase, not from averages of medians.');
  if(context==='circHour')add('p',circCountMetrics.has(m)?'Here, counts are divided by observed time in each clock-hour bin.':'Here, values are calculated within each clock-hour bin.');
  if(context==='circPhase')add('p',circCountMetrics.has(m)?'Here, the observed hourly rate is scaled to a 12-hour light or dark phase.':'Here, values are combined within each light or dark phase.');
  if(context==='daily'&&m==='Recording_hours')add('p','Each day is a 6 pm–6 pm window; partial days can be shorter than 24 hours.');
