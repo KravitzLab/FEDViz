@@ -53,9 +53,9 @@ function groupFolder(f){const parts=f.name.replace(/\\/g,'/').split('/');return 
 function quickGroupUI(){
  const scoped=selectedFiles(),panel=$('quickGroupBuilder');panel.hidden=!scoped.length||!!key.length;
  if(panel.hidden)return;
- const folders=new Set(scoped.map(groupFolder).filter(Boolean));
- $('groupByFolder').disabled=folders.size<2;
- $('groupByFolder').title=folders.size<2?'Requires at least two distinct parent folders':'Use the immediate parent folder of each CSV as its Group';
+ const hasFolder=scoped.some(f=>!!groupFolder(f));
+ $('groupByFolder').disabled=!hasFolder;
+ $('groupByFolder').title=!hasFolder?'Requires at least one recording with a parent folder':'Use the immediate parent folder of each CSV as its Group';
  const names=new Set(scoped.map(f=>f.name));for(const name of quickGroupSelection)if(!names.has(name))quickGroupSelection.delete(name);
  const filter=$('groupFilter').value.trim().toLowerCase(),visible=scoped.filter(f=>f.name.toLowerCase().includes(filter));
  $('groupSelectionCount').textContent=quickGroupSelection.size+' selected';

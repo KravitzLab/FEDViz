@@ -94,6 +94,17 @@ try{
 
  await check('Extended independent numerical references',async()=>{const {page,context}=await fresh();try{await checkExtendedReference(page)}finally{await context.close()}});
  await check('Scale and session round trip benchmarks',async()=>{const {page,context}=await fresh();try{await checkScaleAndRecovery(page)}finally{await context.close()}});
+ await check('Folder grouping supports a single immediate parent folder',async()=>{
+  const {page,context}=await fresh();
+  try{
+   await page.locator('#loadSampleData').click();await page.waitForFunction(()=>files.length===40);await tab(page,'Key');
+   await page.evaluate(()=>{selectedFiles().forEach((f,i)=>{f.name='outer.zip/experiment/Control/M'+i+'.csv';f.meta.Group=''});render()});
+   const button=page.locator('#groupByFolder');assert.ok(await button.isEnabled());
+   await button.click();await page.waitForFunction(()=>selectedFiles().every(f=>f.meta.Group==='Control'));
+   assert.equal(await page.evaluate(()=>groupFolder({name:'outer.zip/experiment/Control/M1.csv'})),'Control');
+   assert.equal(await page.evaluate(()=>groupFolder({name:'M1.csv'})),'');
+  }finally{await context.close()}
+ });
  await check('Quick grouping automatically selects only current filename matches',async()=>{
   const {page,context}=await fresh();
   try{
