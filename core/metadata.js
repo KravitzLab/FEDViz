@@ -107,6 +107,7 @@ function plausibleInferredMouseID(filename){
 }
 // Keep a filename label for display; it is not necessarily a usable subject ID.
 function inferredMouseID(filename){return plausibleInferredMouseID(filename)||String(filename||'').split(/[\\/]/).pop().replace(/\.csv$/i,'');}
+function resetRecordingMetadata(f){f.meta={...f.baseMeta};f.status='No key';delete f.generatedMouseID;}
 function fillMissingMouseIDs(recordings){
  for(const f of recordings){
   if(String(f.meta.Mouse_ID||'').trim()&&f.meta.Mouse_ID!==f.generatedMouseID)continue;

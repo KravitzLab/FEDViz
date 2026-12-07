@@ -107,8 +107,20 @@ function restoredGeneratedMouseID(r,m){
  if(!v||explicit===v)return undefined;
  return v===inferredMouseID(r.name)||v===r.name.replace(/\.csv$/i,'')?v:undefined;
 }
+// Approvals are scoped to the exact saved recording membership.
+function mixedApprovalSnapshot(recordings=files){
+ return [...approvedMixed].map(protocol=>({protocol,names:recordings.filter(f=>recordingProtocol(f)===protocol).map(f=>f.name).sort()})).filter(a=>a.names.length&&a.protocol.startsWith('Bandit mixed'));
+}
+function restoreMixedApprovals(saved,recordings=files){
+ approvedMixed.clear();
+ for(const a of Array.isArray(saved)?saved:[]){
+  if(!a||typeof a.protocol!=='string'||!a.protocol.startsWith('Bandit mixed')||!Array.isArray(a.names))continue;
+  const names=recordings.filter(f=>recordingProtocol(f)===a.protocol).map(f=>f.name).sort();
+  if(names.length&&JSON.stringify(names)===JSON.stringify(a.names))approvedMixed.add(a.protocol);
+ }
+}
 function metadataSnapshot(id){
- return {id,discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,pendingNamedAppend,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
+ return {id,mixedApprovals:mixedApprovalSnapshot(),discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,pendingNamedAppend,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
 function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
@@ -154,7 +166,7 @@ async function loadLastDataset(){
   // Pooling confirmation applies only to the currently loaded dataset.
   const rememberedDiscovery=state.discovery??discoveryPreferenceSnapshot();
   approvedMixed.clear();resetCrossTaskDatasetState();restoreDiscoveryPreferences(rememberedDiscovery);
-  files=restored;key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
+  files=restored;restoreMixedApprovals(state.mixedApprovals);key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
   lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionOrigin=state.sessionOrigin||null;lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;pendingNamedAppend=state.pendingNamedAppend===true&&!!lastDatasetSessionOrigin;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();resetProjectAutosave();if(pendingNamedAppend)projectAutosaveBaseline=null;datasetNotice(describeLastDataset(state),state);
@@ -202,6 +214,25 @@ async function saveVizSession(){
  }catch(e){appAlert('Could not save session: '+e.message)}
 }
 const sessionNumericFields=['t','pr','pl','lc','rc','pc','bpc','fr','rt','pt','mt','activity','inactivity','battery','temperature','humidity','pressure','lux','reboot'];
+function restoredSessionView(v){
+ if(v==='Data Slicer')return 'Data Selection';
+ return Array.from(document.querySelectorAll('.top-nav [data-panel="plots"][data-tab]')).some(b=>b.dataset.tab===v)?v:'Data Selection';
+}
+function captureSessionRollback(){
+ return {files,key,keyMsg,loadedSources,logs,uploadWarnings,demoMode,focusTask,idx,currentDatasetId,selectedProtocol,protocolSignature,view,page,picked:[...picked],preferences:structuredClone(preferenceSnapshot()),protocol:captureTemporaryProtocolState(),approvals:[...approvedMixed],overrides:[...overrides],duplicates:[...duplicateReviewExclusions],quickSelection:[...quickGroupSelection],quickGroupAnchor,groupFilter:$('groupFilter').value,groupName:$('groupName').value,theme:document.documentElement.dataset.theme,lastDatasetSessionName,lastDatasetSessionBytes,lastDatasetSessionOrigin,pendingNamedAppend,datasetAvailable,projectAutosaveBaseline,projectAutosaveConflict};
+}
+function rollbackSessionLoad(old){
+ ({files,key,keyMsg,loadedSources,logs,uploadWarnings,demoMode,focusTask,idx,currentDatasetId,selectedProtocol,protocolSignature,view,page,picked,quickGroupAnchor,lastDatasetSessionName,lastDatasetSessionBytes,lastDatasetSessionOrigin,pendingNamedAppend,datasetAvailable,projectAutosaveBaseline,projectAutosaveConflict}=old);
+ approvedMixed.clear();for(const p of old.approvals)approvedMixed.add(p);
+ overrides.clear();for(const [k,v] of old.overrides)overrides.set(k,v);
+ duplicateReviewExclusions.clear();for(const n of old.duplicates)duplicateReviewExclusions.add(n);
+ quickGroupSelection.clear();for(const n of old.quickSelection)quickGroupSelection.add(n);
+ $('groupFilter').value=old.groupFilter;$('groupName').value=old.groupName;
+ resetCrossTaskDatasetState();metricPrefs={};for(const k of Object.keys(colors))delete colors[k];
+ restorePreferences(old.preferences);restoreTemporaryProtocolState(old.protocol);
+ if(document.documentElement.dataset.theme!==old.theme)$('themeToggle').click();
+ render();
+}
 function sessionDecodeContext(d){
  if(!d||d.format!==VIZ_FORMAT||d.schema!==VIZ_SCHEMA||!Array.isArray(d.recordings)||!d.recordings.length||!d.state||!Array.isArray(d.state.meta)||!d.preferences)throw Error('Not a supported FEDViz session file.');
  return {names:new Set(),meta:new Map(d.state.meta.map(m=>[m.name,m]))};
@@ -253,6 +284,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  if(files.length&&!(await confirmSessionReplacement()))return;
  if(datasetBusy)return;
  sessionLoadingRow=row;datasetBusy=true;updateDatasetButtons();
+ let old=null;
  try{
   await sessionLoadingStage('Reading session…');
   const raw=await file.text();
@@ -260,21 +292,24 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   const d=JSON.parse(raw);
   await sessionLoadingStage('Restoring recordings…');
   const restored=await decodeVizSessionWithProgress(d);
-  const state=d.state;
+  const state=d.state;old=captureSessionRollback();
   // Pooling confirmation applies only to the currently loaded dataset.
   approvedMixed.clear();resetCrossTaskDatasetState();
-  files=restored;key=Array.isArray(state.key)?state.key:[];keyMsg=typeof state.keyMsg==='string'?state.keyMsg:'';loadedSources=Array.isArray(state.sources)?state.sources.filter(x=>typeof x==='string'):[];logs=Array.isArray(d.logs)?d.logs.filter(x=>typeof x==='string'):[];uploadWarnings=Array.isArray(d.uploadWarnings)?d.uploadWarnings.filter(x=>typeof x==='string'):[];demoMode=d.demoMode===true;focusTask='';idx=0;currentDatasetId=null;
+  files=restored;restoreMixedApprovals(state.mixedApprovals);key=Array.isArray(state.key)?state.key:[];keyMsg=typeof state.keyMsg==='string'?state.keyMsg:'';loadedSources=Array.isArray(state.sources)?state.sources.filter(x=>typeof x==='string'):[];logs=Array.isArray(d.logs)?d.logs.filter(x=>typeof x==='string'):[];uploadWarnings=Array.isArray(d.uploadWarnings)?d.uploadWarnings.filter(x=>typeof x==='string'):[];demoMode=d.demoMode===true;focusTask='';idx=0;currentDatasetId=null;
   overrides.clear();for(const pair of Array.isArray(state.overrides)?state.overrides:[])if(Array.isArray(pair)&&typeof pair[0]==='string'&&typeof pair[1]==='boolean')overrides.set(pair[0],pair[1]);
   duplicateReviewExclusions.clear();for(const name of Array.isArray(state.duplicateExclusions)?state.duplicateExclusions:[])if(typeof name==='string')duplicateReviewExclusions.add(name);
   quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';
   metricPrefs={};for(const k of Object.keys(colors))delete colors[k];
   restorePreferences(d.preferences);
   selectedProtocol=restoredProtocol(typeof state.selectedProtocol==='string'?state.selectedProtocol:'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();
-  if(Array.isArray(d.picked))picked=d.picked.filter(m=>typeof m==='string'&&allNames().includes(m));
-  view=['Data Slicer','Data Selection','Quality Control','Analysis','Circadian','Daily Analysis','Meal analysis','Correlational analyses','PCA','Behavioral Variability','Learning','Stats','Cross-task'].includes(d.view)?(d.view==='Data Slicer'?'Data Selection':d.view):'Data Selection';page=0;
+  view=restoredSessionView(d.view);page=[0,1,2].includes(d.page)?d.page:0;
+  // Keep saved selections in the protocol preference registry; each view
+  // filters them against its own available metrics during rendering.
+  if(Array.isArray(d.picked)&&!Array.isArray(metricPrefs[metricPreferenceKey()]))metricPrefs[metricPreferenceKey()]=uniq(d.picked.filter(m=>typeof m==='string'));
+  applyProtocolPreferences();
   if(['light','dark'].includes(d.theme)&&document.documentElement.dataset.theme!==d.theme)$('themeToggle').click();
-  savePreferences();await sessionLoadingStage('Rendering session…');render();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size,origin);if(!origin)sessionStatus('Imported '+sessionName+' into recovery storage. Use Save to keep a named session in Recent sessions.');return true;
- }catch(e){appAlert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
+  await sessionLoadingStage('Rendering session…');render();savePreferences();await sessionLoadingStage('Saving local cache…');await rememberDataset(sessionName,file.size,origin);if(!origin)sessionStatus('Imported '+sessionName+' into recovery storage. Use Save to keep a named session in Recent sessions.');return true;
+ }catch(e){if(old){try{rollbackSessionLoad(old);savePreferences()}catch(rollbackError){console.error('Session rollback rendering failed',rollbackError)}}appAlert('Could not load session: '+e.message);return false}finally{datasetBusy=false;updateDatasetButtons();$('saveSession').disabled=!files.length;endSessionLoading()}
 }
 
 
