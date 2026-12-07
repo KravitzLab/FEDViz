@@ -64,7 +64,6 @@ function quickGroupUI(){
  $('assignGroup').disabled=!quickGroupSelection.size||!$('groupName').value.trim();
  $('keyTable').querySelectorAll('[data-group-select]').forEach(el=>{const f=files[Number(el.dataset.groupSelect)];const selected=quickGroupSelection.has(f.name);el.setAttribute('aria-pressed',String(selected));el.closest('tr').classList.toggle('group-selected-row',selected);el.closest('tr').hidden=!f.name.toLowerCase().includes(filter)});
  const counts=new Map();for(const f of scoped){const g=String(f.meta.Group||'').trim()||'Unassigned';counts.set(g,(counts.get(g)||0)+1)}
- $('groupCounts').textContent=[...counts].map(([g,n])=>g+': '+n).join(' · ');
  $('groupNames').innerHTML=[...counts.keys()].filter(g=>g!=='Unassigned').map(g=>'<option value="'+esc(g)+'"></option>').join('');
 }
 
