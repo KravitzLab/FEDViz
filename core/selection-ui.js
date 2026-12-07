@@ -2,16 +2,18 @@ function emptyAnalysisReasons(fs){
  const counts=new Map(),add=k=>counts.set(k,(counts.get(k)||0)+1);
  for(const f of fs){
   const p=profile(f);
-  if(!p.trials&&!isFreeFeed(f)&&!isBeam(f)){add('No Left/Right choice events in the original recording');continue}
+  if(!hasRetainedRecording(f,p)){add('No usable events or timestamps in the original recording');continue}
   if(syncActive()){
    const {start,end}=alignedBounds(f);
    if(!finite(start)||!finite(end)||end<start||p.last<start||p.first>end||
-      (slice.requireFull&&(p.first>start||p.last<end))||!((isBeam(f)||isFreeFeed(f))?alignedRows(f).length:alignedRows(f).some(choice))){
-    add('Circadian synchronization: no usable trials at the selected alignment time');continue;
+      (slice.requireFull&&(p.first>start||p.last<end))||!alignedRows(f).length){
+    add('Circadian synchronization: no recording data at the selected alignment time');continue;
    }
   }
-  if(blockTrimEnabled(f)&&rawSliceRows(f).some(choice)&&!sliceRows(f).some(choice)){add('Data selection: no trials remain after incomplete-block trimming');continue}
-  if(!meetsWindow(f)||!((isBeam(f)||isFreeFeed(f))?sliceRows(f).length:sliceRows(f).some(choice))){add('Data selection: requested hours/trials window is too short or not covered');continue}
+  // A valid timed window can have zero choices and still contribute totals.
+  const kept=hasRetainedRecording(sliceFile(f,false));
+  if(!kept&&blockTrimEnabled(f)&&rawSliceRows(f).length){add('Data selection: no data remain after incomplete-block trimming');continue}
+  if(!meetsWindow(f)||!kept){add('Data selection: requested hours/trials window is too short or not covered');continue}
   const rs=failures(f);
   if(rs.length){for(const reason of rs)add('Quality Control: '+reason);continue}
   if(overrides.get(f.name)??keyExcludes(f)){add(overrides.get(f.name)===true?'Manually excluded':'Excluded in metadata key');continue}

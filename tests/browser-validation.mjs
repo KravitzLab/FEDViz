@@ -383,7 +383,7 @@ try{
   }finally{await context.close()}
  });
  await check('Bandit recording counts exclude empty windows but retain recorded zeroes',async()=>{
-  for(const variant of ['blocks','time']){
+  for(const variant of ['time','blocks']){
    const {page,context,errors}=await fresh();
    try{
     const buf=await page.evaluate(variant=>{
@@ -432,7 +432,17 @@ try{
     assert.equal(fromAnalysis.length,expected);
     if(variant==='time')assert.deepEqual(fromAnalysis.find(r=>r[0]==='b.csv'),['b.csv','0','']);
     await tab(page,'Stats');assert.deepEqual(await csv('statsMetricsOut'),fromAnalysis);
-    if(variant==='time')assert.deepEqual(await page.evaluate(()=>{qc.trials=1;return analyzed().map(f=>f.name)}),['a.csv']);
+    if(variant==='time')assert.deepEqual(await page.evaluate(()=>{const prev=qc.trials;qc.trials=1;const kept=analyzed().map(f=>f.name);qc.trials=prev;return kept}),['a.csv']);
+    await tab(page,'Quality Control');
+    await page.locator('#excludePanel label[title="a.csv"] input').check();
+    await page.locator('#excludePanel label[title="b.csv"] input').check();
+    await tab(page,'Analysis');
+    const reasons=await page.locator('#body li').allTextContents();
+    assert.ok(reasons.includes(expected+' of 2 — Manually excluded'),JSON.stringify(reasons));
+    if(variant==='blocks')assert.ok(reasons.includes('1 of 2 — Data selection: no data remain after incomplete-block trimming'),JSON.stringify(reasons));
+    else assert.equal(reasons.length,1,JSON.stringify(reasons));
+    await page.getByRole('button',{name:'Review quality control'}).click();
+    await page.locator('#excludePanel').waitFor({state:'visible'});
     assert.deepEqual(errors,[]);
    }finally{await context.close()}
   }
