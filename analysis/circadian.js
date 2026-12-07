@@ -60,7 +60,7 @@ function computeCircProfile(f,metrics){
   const get=t=>{const h=hour(t);if(!behaviorHours.has(h))behaviorHours.set(h,{wins:0,stays:0,loss:0,shifts:0,peak:[]});return behaviorHours.get(h)};
   const a=trials(f.rows);
   for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;const b=get(y.t);if(x.reward){b.wins++;b.stays+=x.e===y.e}else{b.loss++;b.shifts+=x.e!==y.e}}
-  for(let j=11;j<=a.length-11;j++){if(!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))get(a[j].t).peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}
+  for(const o of preReversalObservations(f.rows))if(finite(o.t))get(o.t).peak.push(o.value);
  }
  for(const [h,b] of bins){
   const a=b.rows,p=a.filter(choice),target=p.filter(probabilityChoiceEligible),correct=target.filter(r=>r.e===r.rich).length;

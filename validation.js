@@ -260,6 +260,10 @@ function runScientificValidation(){
   test('Bandit schedules distinguished','Bandit 80/20',()=>banditSchedule(rec([row(0,'Left',{pl:80,pr:20}),row(1,'Right',{pl:20,pr:80})])));
   test('Bandit mixed schedule flagged',true,()=>banditSchedule(rec([row(0,'Left',{pl:80,pr:20}),row(1,'Right',{pl:0,pr:100})])).startsWith('Bandit mixed'));
   test('Pre-reversal accuracy excludes final choice',0,()=>behavior([...Array.from({length:10},(_,i)=>row(i/3600,'Right')) ,row(10/3600),...Array.from({length:11},(_,i)=>row((11+i)/3600,'Right',{rich:'Right'}))]).PeakAccuracy);
+  test('Pre-reversal accuracy includes terminal observed switch without future choices',true,()=>{const a=[...Array.from({length:11},(_,i)=>row(i/3600)),row(11/3600,'Right',{rich:'Right'})];return behavior(a).PeakAccuracy===1&&preReversalObservations(a).length===1&&rev(a,11).length===0&&rollingPreReversalAccuracy(a).values[0]===1});
+  test('Pre-reversal observations reject segment boundaries',0,()=>preReversalObservations([...Array.from({length:11},(_,i)=>row(i/3600)),row(11/3600,'Startup'),row(12/3600,'Right',{rich:'Right'})]).length);
+  test('Learning common window flags omitted groups and respects finite prefixes',true,()=>{const oldG=gx,oldH=gh;try{gx='Group';gh='';const r=(g,values)=>({f:{meta:{Group:g}},progress:{values}}),a=[r('A',[1,2,3,4]),r('A',[1,2,3]),r('A',[1,2,NaN,4]),r('B',[1])],w=learningCommonWindow(a);return w.cutoff===3&&w.omittedGroups.join(',')==='B'&&!w.complete(a[2],3)&&w.complete(a[1],3)}finally{gx=oldG;gh=oldH}});
+
   test('Mouse aggregation excludes conflicting groups and averages repeats',[3,7],()=>mouseStatsPoints([{mouse:'A',y:2,f:['x','']},{mouse:'A',y:4,f:['x','']},{mouse:'B',y:7,f:['y','']},{mouse:'C',y:1,f:['x','']},{mouse:'C',y:2,f:['y','']}]).map(p=>p.y));
   test('FR1 side metrics are registered',true,()=>corePlotMetrics.has('Left_Poke')&&corePlotMetrics.has('Right_Poke'));
   test('BEAM hourly environmental values preserve native units',[50,23,1012],()=>{const f={rows:[0,1,2].map(h=>({t:T+h*H,activity:.5,temperature:23,pressure:1012})),meta:{},sessionType:'BEAM'};return ['activity','temperature','pressure'].map(k=>beamHourly(f,k,false).get(0))});

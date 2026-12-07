@@ -8,9 +8,20 @@ function trials(rows){const cached=banditTrialCache.get(rows);if(cached)return c
  previous=r;
  }banditTrialCache.set(rows,out);return out}
 function rev(rows,w){const a=trials(rows),out=[];for(let j=w;j<=a.length-w;j++){if(!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const v=a.slice(j-w,j+w);if(v.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<w?a[j-1].rich:a[j].rich)))out.push(v.map(r=>+(r.e===r.rich)))}return out}
+// Require an observed switch and eleven preceding choices in the same segment.
+function preReversalObservations(rows){
+ const a=trials(rows),out=[];
+ for(let j=11;j<a.length;j++){
+  const next=a[j],prev=a[j-1];
+  if(!probabilityChoiceEligible(next)||!probabilityChoiceEligible(prev)||next.rich===prev.rich)continue;
+  const before=a.slice(j-11,j);
+  if(before.every(r=>probabilityChoiceEligible(r)&&r.concat===next.concat&&r.rich===prev.rich))out.push({t:next.t,value:mean(before.slice(0,10).map(r=>+(r.e===r.rich)))});
+ }
+ return out;
+}
 const WIN_STAY_MAX_MS=600000,LOSE_SHIFT_MAX_MS=120000;
 function eligibleChoicePair(x,y){const dt=y.t-x.t;return !x.rewardUnknown&&x.concat===y.concat&&dt>=0&&dt<=(x.reward?WIN_STAY_MAX_MS:LOSE_SHIFT_MAX_MS)}
-function behavior(rows){let wins=0,stays=0,loss=0,shifts=0;const a=trials(rows);for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;if(x.reward){wins++;stays+=x.e===y.e}else{loss++;shifts+=x.e!==y.e}}return {'Win-stay':wins?stays/wins:NaN,'Lose-shift':loss?shifts/loss:NaN,PeakAccuracy:mean(rev(rows,11).map(v=>mean(v.slice(0,10))))}}
+function behavior(rows){let wins=0,stays=0,loss=0,shifts=0;const a=trials(rows);for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;if(x.reward){wins++;stays+=x.e===y.e}else{loss++;shifts+=x.e!==y.e}}return {'Win-stay':wins?stays/wins:NaN,'Lose-shift':loss?shifts/loss:NaN,PeakAccuracy:mean(preReversalObservations(rows).map(o=>o.value))}}
 
 function reversalMetrics(rows){
  const a=trials(rows),post=[],cost=[],perseveration=[],criterion=[],pre=[],total={n:0},eligible={n:0};
@@ -79,4 +90,4 @@ function reversalMetrics(rows){
  }
 
 // Attribute behavioral observations to the phase of the next choice or reversal, without deleting intervening events.
-function phaseBehavior(rows){const a=trials(rows),bins={Day:{wins:0,stays:0,loss:0,shifts:0,peak:[]},Night:{wins:0,stays:0,loss:0,shifts:0,peak:[]}};const phase=t=>{if(!finite(t))return null;const h=new Date(t).getUTCHours();return bins[(day<night?h>=day&&h<night:h>=day||h<night)?'Day':'Night']};for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],b=phase(y.t);if(!b||!eligibleChoicePair(x,y))continue;if(x.reward){b.wins++;b.stays+=x.e===y.e}else{b.loss++;b.shifts+=x.e!==y.e}}for(let j=11;j<=a.length-11;j++){const b=phase(a[j]?.t);if(!b||!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const w=a.slice(j-11,j+11);if(w.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<11?a[j-1].rich:a[j].rich)))b.peak.push(mean(w.slice(0,10).map(r=>+(r.e===r.rich))))}return Object.fromEntries(Object.entries(bins).map(([k,b])=>[k,{'Win-stay':b.wins?b.stays/b.wins:NaN,'Lose-shift':b.loss?b.shifts/b.loss:NaN,PeakAccuracy:mean(b.peak)}]))}
+function phaseBehavior(rows){const a=trials(rows),bins={Day:{wins:0,stays:0,loss:0,shifts:0,peak:[]},Night:{wins:0,stays:0,loss:0,shifts:0,peak:[]}};const phase=t=>{if(!finite(t))return null;const h=new Date(t).getUTCHours();return bins[(day<night?h>=day&&h<night:h>=day||h<night)?'Day':'Night']};for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],b=phase(y.t);if(!b||!eligibleChoicePair(x,y))continue;if(x.reward){b.wins++;b.stays+=x.e===y.e}else{b.loss++;b.shifts+=x.e!==y.e}}for(const o of preReversalObservations(rows)){const p=phase(o.t);if(p)p.peak.push(o.value)}return Object.fromEntries(Object.entries(bins).map(([k,b])=>[k,{'Win-stay':b.wins?b.stays/b.wins:NaN,'Lose-shift':b.loss?b.shifts/b.loss:NaN,PeakAccuracy:mean(b.peak)}]))}
