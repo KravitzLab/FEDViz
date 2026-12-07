@@ -7,14 +7,19 @@ function multivariateUMAP(z,neighbors,seed){
 // Average linkage, Euclidean distances in the standardized original feature space.
 // Pairwise distances update by cluster size (UPGMA); ties resolve by input order.
 function averageLinkage(z){
- const n=z.length,active=Array.from({length:n},(_,i)=>({id:i,size:1,height:0,leaves:[i]})),merges=[],dist=new Map(),key=(a,b)=>a<b?a+':'+b:b+':'+a;
- for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)dist.set(key(i,j),Math.sqrt(z[i].reduce((s,v,k)=>s+(v-z[j][k])**2,0)));
- while(active.length>1){
-  let ai=0,bi=1,best=Infinity;
-  for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){const d=dist.get(key(active[i].id,active[j].id));if(d<best){best=d;ai=i;bi=j}}
-  const a=active[ai],b=active[bi],c={id:n+merges.length,size:a.size+b.size,height:best,leaves:[...a.leaves,...b.leaves],left:a,right:b};
-  for(const d of active)if(d!==a&&d!==b)dist.set(key(c.id,d.id),(a.size*dist.get(key(a.id,d.id))+b.size*dist.get(key(b.id,d.id)))/c.size);
-  merges.push(c);active.splice(bi,1);active.splice(ai,1);active.push(c);
+ const n=z.length,active=new Map(Array.from({length:n},(_,i)=>[i,{id:i,size:1,height:0,leaves:[i]}])),merges=[],dist=new Map(),heap=[];
+ const key=(a,b)=>Math.min(a,b)+':'+Math.max(a,b);
+ const less=(a,b)=>a.d<b.d||(a.d===b.d&&(a.a<b.a||a.a===b.a&&a.b<b.b));
+ function push(a,b,d){const e={a:Math.min(a,b),b:Math.max(a,b),d};dist.set(key(a,b),d);let i=heap.length;heap.push(e);while(i){const p=(i-1)>>1;if(!less(heap[i],heap[p]))break;[heap[i],heap[p]]=[heap[p],heap[i]];i=p}}
+ function pop(){const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){let j=i*2+1;if(j>=heap.length)break;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],heap[i]))break;[heap[i],heap[j]]=[heap[j],heap[i]];i=j}}return top}
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)push(i,j,Math.sqrt(z[i].reduce((s,v,k)=>s+(v-z[j][k])**2,0)));
+ while(active.size>1){
+  let e;do{e=pop()}while(e&&(!active.has(e.a)||!active.has(e.b)));
+  if(!e)throw Error('No finite cluster pair');
+  const a=active.get(e.a),b=active.get(e.b),c={id:n+merges.length,size:a.size+b.size,height:e.d,leaves:[...a.leaves,...b.leaves],left:a,right:b};
+  active.delete(a.id);active.delete(b.id);dist.delete(key(a.id,b.id));
+  for(const d of active.values()){const ka=key(a.id,d.id),kb=key(b.id,d.id);push(c.id,d.id,(a.size*dist.get(ka)+b.size*dist.get(kb))/c.size);dist.delete(ka);dist.delete(kb)}
+  merges.push(c);active.set(c.id,c);
  }
- return {root:active[0],merges,order:active[0]?.leaves||[]};
+ const root=active.values().next().value;return {root,merges,order:root?.leaves||[]};
 }
