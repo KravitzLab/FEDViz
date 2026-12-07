@@ -915,6 +915,41 @@ try{
    try{await test(page);assert.deepEqual(errors,[])}finally{await context.close()}
   });
  }
+ await check('Import mode is a clear, keyboard-operable switch on desktop and mobile',async()=>{
+  for(const [width,height] of [[360,780],[1440,1000]]){
+   const {page,context,errors}=await fresh(width,height);
+   try{
+    const mode=page.getByRole('radiogroup',{name:'Import mode'}),replace=mode.getByRole('radio',{name:'Replace files'}),append=mode.getByRole('radio',{name:'Add files'});
+    assert.ok(await replace.isChecked());
+    const layout=await mode.evaluate(el=>{
+     const rect=q=>el.querySelector(q).getBoundingClientRect();
+     const a=rect('label[for="replaceFEDData"]'),b=rect('label[for="appendFEDData"]'),t=rect('.fed-import-track'),m=el.getBoundingClientRect();
+     return {centered:a.y===b.y&&t.top>=a.top&&t.bottom<=a.bottom&&t.left<a.right&&t.right>b.left,tappable:a.height>=44&&b.height>=44,fits:m.left>=0&&m.right<=document.documentElement.clientWidth};
+    });
+    assert.deepEqual(layout,{centered:true,tappable:true,fits:true});
+    assert.ok(await mode.getByText('Replace the current dataset.',{exact:true}).isVisible());
+    await mode.locator('label[for="appendFEDData"]').click();
+    assert.ok(await append.isChecked());
+    assert.ok(await mode.getByText('Keep current files and add more.',{exact:true}).isVisible());
+    await append.press('ArrowLeft');
+    assert.ok(await replace.isChecked());
+    assert.ok(await mode.getByText('Replace the current dataset.',{exact:true}).isVisible());
+    await replace.press('ArrowRight');
+    assert.ok(await append.isChecked());
+    if(width===360){
+     const addFile=async(name,count)=>{
+      const csv='DateTime,Event,Session_Type,Active_Poke\n2025-01-01 09:00:00,Left,FR1,Left\n2025-01-01 09:00:01,Pellet,FR1,Left';
+      await page.locator('#fileInput').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(csv)});
+      await page.waitForFunction(([name,count])=>!importInProgress()&&files.length===count&&files.some(f=>f.name===name),[name,count]);
+     };
+     await addFile('one.csv',1);await addFile('two.csv',2);
+     await mode.locator('label[for="replaceFEDData"]').click();
+     await addFile('replacement.csv',1);
+    }
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ });
  await check('Recording import enables Save and appending preserves named autosave and recovery',async()=>{
   const {page,context,errors}=await fresh();
   const name='Append regression.json';
