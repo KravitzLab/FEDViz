@@ -65,6 +65,32 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ 
+ await check('Independent Python oracle: behavioral metrics across adversarial trial windows',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const fixtures=JSON.parse(await readFile('test-results/scientific-reference.json','utf8'));
+   const actual=await page.evaluate(fixtures=>{
+    const out=[];
+    for(const f of fixtures){
+     const recording=parse(f.name,f.csv);
+     for(const c of f.cases){
+      Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,mode:c.mode,trialEdge:c.edge??null,trialN:c.limit??300,requireFull:false,omitInitialBlock:false,omitFinalBlock:false});
+      const result=sliceFile(recording);
+      out.push({name:f.name,mode:c.mode,edge:c.edge??null,metrics:Object.fromEntries(Object.keys(c.expected).map(k=>[k,finite(result.m[k])?result.m[k]:null]))});
+     }
+    }
+    return out;
+   },fixtures);
+   await writeFile('test-results/scientific-reference-actual.json',JSON.stringify(actual,null,2));
+   const mismatches=[];let i=0;
+   for(const f of fixtures)for(const c of f.cases){const a=actual[i++];for(const [k,v] of Object.entries(c.expected)){const q=a.metrics[k];if(v===null?q!==null:q===null||Math.abs(q-v)>1e-9*Math.max(1,Math.abs(v)))mismatches.push({name:f.name,mode:c.mode,edge:c.edge,metric:k,expected:v,actual:q})}}
+   await writeFile('test-results/scientific-reference-mismatches.json',JSON.stringify(mismatches,null,2));
+   assert.deepEqual(mismatches,[]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+
  await check('Bandit demo: visible tabs and learning consistency',async()=>{
   const {page,context,errors}=await fresh();
   try{

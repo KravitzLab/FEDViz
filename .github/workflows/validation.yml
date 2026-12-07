@@ -59,6 +59,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:8000/ > /dev/null
+          python3 tests/scientific-reference.py
           node tests/browser-validation.mjs
           if [ "${{ github.head_ref }}" = "refactor/css-theme-source" ]; then
             FEDVIZ_CSS_BASELINE=c3ac32d28260218383b543dcca586694dedb40e2 node tests/css-equivalence.mjs
