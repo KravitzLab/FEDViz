@@ -906,9 +906,19 @@ try{
    await tab(page,'Upload');
    await page.locator('#appendFEDData').check();
    await page.evaluate(csv=>{
-    const f=new File([csv],'M1.csv',{type:'text/csv'});Object.defineProperty(f,'webkitRelativePath',{value:'Chow/M1.csv'});
-    const dataTransfer=new DataTransfer();dataTransfer.items.add(f);
-    $('uploadSidebarOptions').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));
+    // Mock directory entries, not properties on File: Firefox clones File
+    // objects inserted into a synthetic DataTransfer and discards expandos.
+    const f=new File([csv],'M1.csv',{type:'text/csv'});
+    const file={name:f.name,isFile:true,file:ok=>ok(f)};
+    const directory={name:'Chow',isDirectory:true,createReader:()=>{
+     let done=false;
+     return {readEntries:ok=>{ok(done?[]:[file]);done=true}};
+    }};
+    const drop=new Event('drop',{bubbles:true,cancelable:true});
+    Object.defineProperty(drop,'dataTransfer',{value:{
+     files:[],items:[{kind:'file',getAsFile:()=>null,webkitGetAsEntry:()=>directory}]
+    }});
+    $('uploadSidebarOptions').dispatchEvent(drop);
    },csv('30'));
    await page.waitForFunction(()=>files.length===2&&!importInProgress());
    assert.deepEqual(await read(),[
