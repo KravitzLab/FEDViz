@@ -322,8 +322,28 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  // Named sessions are independent of the automatic last-dataset cache.
  let sessionListGeneration=0,sessionFolder=null,sessionFolderLabel='';
  const folderSupported=typeof window.showDirectoryPicker==='function';
+ // Listing metadata only: never use this cache to authorize replacing, deleting
+ // or opening files. Keep handles and small metadata, not parsed recordings.
+ const folderSessionListingCaches=new WeakMap();
+ function folderSessionListingCache(folder){
+  let cache=folderSessionListingCaches.get(folder);
+  if(!cache){cache={entries:new Map(),revision:0};folderSessionListingCaches.set(folder,cache)}
+  return cache;
+ }
+ function forgetFolderSessionListing(folder,name){
+  const cache=folderSessionListingCaches.get(folder);
+  if(cache){cache.entries.delete(name);cache.revision++}
+ }
+ async function folderSessionListingEntry(handle,file,previous){
+  if(previous&&Number.isFinite(file.lastModified)&&previous.size===file.size&&previous.modified===file.lastModified){
+   try{if(await handle.isSameEntry(previous.handle))return {...previous,handle}}catch{}
+  }
+  const count=await folderSessionCount(file);
+  // Do not retain failures: a transient read error must be retried next time.
+  return count===null?null:{handle,size:file.size,modified:file.lastModified,count};
+ }
  async function folderPermission(ask=false){if(!sessionFolder)return false;const options={mode:'readwrite'};return await sessionFolder.queryPermission(options)==='granted'||(ask&&await sessionFolder.requestPermission(options)==='granted')}
- async function writeSessionFile(folder,name,blob){const handle=await folder.getFileHandle(name,{create:true}),writer=await handle.createWritable();try{await writer.write(blob);await writer.close()}catch(e){try{await writer.abort()}catch{}throw e}}
+ async function writeSessionFile(folder,name,blob){const handle=await folder.getFileHandle(name,{create:true}),writer=await handle.createWritable();try{await writer.write(blob);await writer.close();forgetFolderSessionListing(folder,name)}catch(e){try{await writer.abort()}catch{}throw e}}
  // Inspect content, not just the extension. Use the same envelope as actual session import.
  async function folderSessionCount(file){
   try{
@@ -391,17 +411,24 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    const entries=(await sessionCacheEntries()).map(e=>({...e,location:'browser'}));
    const folder=sessionFolder;
    let folderReadable=false;
-   if(folder)try{
-    folderReadable=await folderPermission();
-    if(folderReadable)for await(const [name,handle] of folder.entries()){
-     if(generation!==sessionListGeneration||folder!==sessionFolder)return;
-     if(handle.kind!=='file'||!/\.(viz|json)$/i.test(name))continue;
-     try{
-      const file=await handle.getFile(),count=await folderSessionCount(file);
-      if(count!==null)entries.push({name,modified:file.lastModified,size:file.size,count,handle,location:'folder',folder});
-     }catch{}
-    }
-   }catch{}
+   if(folder){
+    const cache=folderSessionListingCache(folder),revision=cache.revision,next=new Map();
+    try{
+     folderReadable=await folderPermission();
+     if(folderReadable)for await(const [name,handle] of folder.entries()){
+      if(generation!==sessionListGeneration||folder!==sessionFolder)return;
+      if(handle.kind!=='file'||!/\.(viz|json)$/i.test(name))continue;
+      try{
+       const file=await handle.getFile(),entry=await folderSessionListingEntry(handle,file,cache.entries.get(name));
+       if(entry){next.set(name,entry);entries.push({name,...entry,location:'folder',folder})}
+      }catch{}
+     }
+    }catch{}
+    // Drop deleted or unreadable entries. Do not publish a superseded scan or
+    // reintroduce an entry invalidated by a concurrent local save/delete.
+    if(generation!==sessionListGeneration||folder!==sessionFolder)return;
+    if(cache.revision===revision)cache.entries=next;
+   }
    const access=await readSessionAccess();
    for(const e of entries){e.opened=0;for(const a of access)if(await sameSessionAccess(a,e))e.opened=Math.max(e.opened,a.opened||0)}
    const lastState=await readDatasetState().catch(()=>null);
@@ -440,7 +467,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
       if(e.handle){
        await withFolderSessionLock(e.name,async()=>{
         if(sessionFolder!==e.folder||!await folderFileUnchanged(e.folder,e.name,revision))throw Error('The file changed before deletion. No file was deleted.');
-        await e.folder.removeEntry(e.name);
+        await e.folder.removeEntry(e.name);forgetFolderSessionListing(e.folder,e.name);
        });
       }else await datasetTransaction('readwrite',store=>store.delete(sessionPrefix+e.name));
       if(lastDatasetSessionName===e.name&&lastDatasetSessionOrigin&&await sameSessionAccess({name:lastDatasetSessionName,...lastDatasetSessionOrigin},e)){lastDatasetSessionOrigin=null;projectAutosaveConflict=false;if(currentDatasetId)rememberMetadata();projectAutosaveStatus('Session deleted · Use Save to keep a new copy.');}await recordSessionAccess(e,true);sessionStatus('Deleted '+e.name);await refreshRecentSessions();
@@ -511,7 +538,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  }
  function updateSessionFolderButton(){const button=$('chooseSessionFolder');if(!button)return;button.hidden=!folderSupported;button.textContent=sessionFolder?'Change save folder':'Choose save folder';const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.hidden=!folderSupported||!sessionFolder;}
  function initRecentSessions(){
-  updateSessionFolderButton();const button=$('chooseSessionFolder');if(button)button.onclick=()=>chooseSessionFolder();const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>{store.delete('session-folder');store.delete('session-folder-label')});sessionFolder=null;sessionFolderLabel='';updateSessionFolderButton();await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};
+  updateSessionFolderButton();const button=$('chooseSessionFolder');if(button)button.onclick=()=>chooseSessionFolder();const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>{store.delete('session-folder');store.delete('session-folder-label')});if(sessionFolder)folderSessionListingCaches.delete(sessionFolder);sessionFolder=null;sessionFolderLabel='';updateSessionFolderButton();await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};
   if(!$('recentSessions'))return;
   if(folderSupported)datasetTransaction('readonly',(store,done)=>{const req=store.get('session-folder'),label=store.get('session-folder-label');label.onsuccess=()=>done({handle:req.result,label:label.result})}).then(saved=>{sessionFolder=saved.handle||null;sessionFolderLabel=typeof saved.label==='string'?saved.label:'';updateSessionFolderButton();return refreshRecentSessions()}).catch(()=>refreshRecentSessions());else refreshRecentSessions();
  }
@@ -599,7 +626,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
        if(!current()){await writer.abort();return 'changed'}
        if(await folderSessionRevision(await handle.getFile())!==origin.revision){await writer.abort();return 'conflict'}
        if(!current()){await writer.abort();return 'changed'}
-       await writer.close();return 'saved';
+       await writer.close();forgetFolderSessionListing(origin.folder,name);return 'saved';
       }catch(e){try{await writer.abort()}catch{}throw e}
      });
      if(result==='changed'||!current())return;

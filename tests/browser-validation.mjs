@@ -406,6 +406,31 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Session listing cache verifies identity, metadata and retries failed reads',async()=>{
+  const {page,context}=await fresh();
+  try{
+   const result=await page.evaluate(async()=>{
+    let reads=0;const original=folderSessionCount;
+    folderSessionCount=async file=>{reads++;return file.count};
+    const handle=id=>({id,isSameEntry:async other=>other.id===id});
+    const file=(size=80,lastModified=100,count=2)=>({size,lastModified,count});
+    try{
+     const first=await folderSessionListingEntry(handle(1),file(),null);
+     const warm=await folderSessionListingEntry(handle(1),file(),first);
+     const warmReads=reads;
+     const modified=await folderSessionListingEntry(handle(1),file(80,101,3),warm);
+     const resized=await folderSessionListingEntry(handle(1),file(81,101,4),modified);
+     const replacement=await folderSessionListingEntry(handle(2),file(81,101,5),resized);
+     const failed=await folderSessionListingEntry(handle(2),file(81,102,null),replacement);
+     const retry=await folderSessionListingEntry(handle(2),file(81,102,6),failed);
+     const folder={},cache=folderSessionListingCache(folder);cache.entries.set('a.json',retry);
+     forgetFolderSessionListing(folder,'a.json');
+     return {warmReads,counts:[first.count,warm.count,modified.count,resized.count,replacement.count,failed,retry.count],reads,invalidated:!cache.entries.has('a.json')&&cache.revision===1,isolated:folderSessionListingCache({}).entries.size===0};
+    }finally{folderSessionCount=original}
+   });
+   assert.deepEqual(result,{warmReads:1,counts:[2,2,3,4,5,null,6],reads:6,invalidated:true,isolated:true});
+  }finally{await context.close()}
+ });
  await check('Session folders ignore unrelated JSON and protect files from replacement or stale deletion',async()=>{
   const {page,context,errors}=await fresh();
   try{
@@ -430,6 +455,15 @@ try{
    assert.equal(await open('legacy.viz').count(),1);
    assert.equal(await open('unrelated.json').count(),0);
    assert.equal(await open('broken.json').count(),0);
+
+   // A second directory scan must not parse either unchanged supported file.
+   // Invalid/unreadable files are intentionally retried.
+   const reads=await page.evaluate(async()=>{
+    const original=folderSessionCount,reads=[];
+    folderSessionCount=async file=>{reads.push(file.name);return original(file)};
+    try{await refreshRecentSessions();return reads.sort()}finally{folderSessionCount=original}
+   });
+   assert.deepEqual(reads,['broken.json','unrelated.json']);
 
    const prompt=page.locator('dialog.app-dialog');
    await page.locator('#saveSession').click();
