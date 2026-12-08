@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {checkExtendedReference,checkScaleAndRecovery} from './extended-reference.mjs';
 import {checkCircadianMedians,checkCircadianPRRuns,checkCircadianIdlePokes} from './circadian-estimators.mjs';
 import {checkBanditRestarts} from './bandit-restarts.mjs';
+import {checkSSPDriveKey} from './ssp-drive-key.mjs';
 import {checkWorkbookKeyVisibility} from './workbook-key-visibility.mjs';
 import {checkBeamOriginalStart} from './beam-original-start.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -183,6 +184,7 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('SSPsyGene imports report per-task Key coverage and default to Genotype',()=>checkSSPDriveKey({fresh,tab}));
  await check('Excel Keys ignore hidden and very hidden worksheets in both import paths',()=>checkWorkbookKeyVisibility({fresh,tab}));
  await check('Probable FED restarts split Bandit sequences without inventing reversals',async()=>{
   const {page,context,errors}=await fresh();
@@ -1339,7 +1341,7 @@ try{
    const warning=page.locator('#uploadWarning');
    assert.match(await warning.textContent(),/same-name\.csv.*already in use.*unique filename or path/i);
    assert.ok(await warning.isVisible());
-   assert.match(await page.locator('#fedUploadDetail').textContent(),/1 recording[s]? loaded.*1 skipped.*1 warning/);
+   assert.equal(await page.locator('#fedUploadDetail').textContent(),'1 recording added · 1 skipped · 1 warning');
    const counts=()=>page.evaluate(()=>files.map(f=>[f.name,f.m.Total_pellets]));
    assert.deepEqual(await counts(),[['same-name.csv',1],['other.csv',3]]);
    await imported(csv('renamed.csv','20',2));

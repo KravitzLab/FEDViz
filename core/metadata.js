@@ -64,6 +64,26 @@ function keyMatches(f,entries,recordings){
 }
 function match(f,recordings=files){if(!key.length)return;const hits=keyMatches(f,key,recordings);f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
 
+// Count matched recordings separately from those with a usable grouping value.
+function keyCoverage(recordings){
+ const empty=()=>({recordings:0,matched:0,ambiguous:0,unmatched:0,genotype:0});
+ const total=empty(),byTask=new Map();
+ for(const f of recordings){
+  const task=recordingProtocol(f);
+  if(!byTask.has(task))byTask.set(task,empty());
+  const status=f.status==='Matched'?'matched':f.status==='Ambiguous'?'ambiguous':'unmatched';
+  for(const scope of [total,byTask.get(task)]){
+   scope.recordings++;
+   scope[status]++;
+   if(String(f.meta?.Genotype??'').trim())scope.genotype++;
+  }
+ }
+ return {total,byTask};
+}
+function keyCoverageText(counts){
+ return counts.matched+'/'+counts.recordings+' matched · '+counts.ambiguous+' ambiguous · '+counts.unmatched+' unmatched';
+}
+
 function importedKeyFields(row){
  const {filename,...fields}=row;
  const id=String(fields.Mouse_ID||fields.id||'').trim();

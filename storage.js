@@ -14,7 +14,7 @@ function applyProtocolSettings(p,temporary=false){
  Object.assign(slice,sliceDefaults,p?.slice||{});
  if(temporary)Object.assign(qc,qcDefaults,{trials:p?.trials??0,hours:p?.hours??0,excludeRTC:qc.excludeRTC});
  else{qc.trials=p?p.trials:qcDefaults.trials;qc.hours=p?p.hours:qcDefaults.hours}
- gx=temporary?(p?.gx||'Group'):(p?p.gx:(sspGenotypeDefault()?'Genotype':'Group'));gh=temporary?(p?.gh||''):(p?p.gh:'');
+ gx=temporary?(p?.gx||'Group'):(p?p.gx:'Group');gh=temporary?(p?.gh||''):(p?p.gh:'');
  autoGroup=temporary?(p?.autoGroup??true):(p?p.autoGroup:true);autoSex=temporary?(p?.autoSex??false):(p?p.autoSex:false);
  circLightsOff=Number.isFinite(p?.circLightsOff)?p.circLightsOff:18;
  excludeCircadianGaps=p?.excludeCircadianGaps===true;fr1CommonDuration=p?.fr1CommonDuration===true;
@@ -122,6 +122,11 @@ function restoreMixedApprovals(saved,recordings=files){
 function metadataSnapshot(id){
  return {id,mixedApprovals:mixedApprovalSnapshot(),discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,pendingNamedAppend,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
+function recordingSnapshot(f){
+ const snapshot={name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint};
+ if(f.preferGenotypeGrouping===true)snapshot.preferGenotypeGrouping=true;
+ return snapshot;
+}
 function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
 }
@@ -131,7 +136,7 @@ async function rememberDataset(sessionName='',sessionBytes=null,origin=null,{app
  lastDatasetSessionName=typeof sessionName==='string'?sessionName:'';lastDatasetSessionOrigin=origin;
  pendingNamedAppend=!!(appended&&sessionName&&origin);
  const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
- const recordings=files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}));
+ const recordings=files.map(recordingSnapshot);
  currentDatasetId=id;
  lastDatasetSessionBytes=Number.isFinite(sessionBytes)?sessionBytes:new Blob([JSON.stringify(recordings)]).size;
  const state=metadataSnapshot(id);
@@ -192,7 +197,7 @@ readDatasetState().then(async state=>{datasetAvailable=!!state;if(state){if(!Num
 
 const VIZ_FORMAT='FEDViz-session',VIZ_SCHEMA=1;
 function sessionSnapshot(){
- return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:{...metadataSnapshot(null),sessionOrigin:undefined,pendingNamedAppend:undefined},recordings:files.map(f=>({name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint}))};
+ return {format:VIZ_FORMAT,schema:VIZ_SCHEMA,appVersion:document.querySelector('.app-version').textContent.trim().replace(/^v\.?/i,''),created:new Date().toISOString(),preferences:preferenceSnapshot(),theme:document.documentElement.dataset.theme,view,page,picked:[...picked],demoMode,logs:[...logs],uploadWarnings:[...uploadWarnings],state:{...metadataSnapshot(null),sessionOrigin:undefined,pendingNamedAppend:undefined},recordings:files.map(recordingSnapshot)};
 }
 async function saveVizSession(){
  if(!files.length||datasetBusy||importInProgress())return;
@@ -245,7 +250,7 @@ function decodeSessionRecording(r,{names,meta}){
   const row={...o};for(const k of sessionNumericFields)row[k]=finite(o[k])?o[k]:NaN;return row;
  });
  if(r.sessionType!=='BEAM')markCounterRestarts(rows);
- const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m),sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};calc(f);return f;
+ const f={name:r.name,rows,baseMeta:{...r.baseMeta},meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m),sessionType:r.sessionType||'',secondsOK:r.secondsOK===true,contentFingerprint:r.contentFingerprint};if(r.preferGenotypeGrouping===true)f.preferGenotypeGrouping=true;calc(f);return f;
 }
 function decodeVizSession(d){const ctx=sessionDecodeContext(d);return d.recordings.map(r=>decodeSessionRecording(r,ctx))}
 let sessionLoadingActive=false,sessionLoadingRow=null,sessionLoadingInline=null;
@@ -619,4 +624,4 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  const projectAutosaveControl=$('projectAutosave');
  if(projectAutosaveControl){projectAutosaveControl.checked=projectAutosaveEnabled;projectAutosaveControl.onchange=()=>{try{localStorage.setItem('fedviz-project-autosave',projectAutosaveControl.checked?'on':'off')}catch{}if(projectAutosaveControl.checked){if(projectAutosaveConflict)showProjectAutosaveConflict();else{projectAutosaveStatus('');scheduleProjectAutosave()}}else{clearTimeout(projectAutosaveTimer);projectAutosaveTimer=null;projectAutosaveStatus('Autosave off')}}}
 
-function transitionProtocol(next){if(next===selectedProtocol)return false;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));if(sspGenotypeDefault()&&hasGenotypeColumn(selectedFiles())){gx='Genotype';autoGroup=true}applyProtocolPreferences();return true}
+function transitionProtocol(next){if(next===selectedProtocol)return false;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));applyProtocolPreferences();return true}
