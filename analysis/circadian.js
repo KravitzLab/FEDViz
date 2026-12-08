@@ -99,8 +99,7 @@ function circadian(fs){
  $('body').innerHTML='<div class="circadian-row"><div class="circ-slider"><label for="circOff">Lights off (ZT12): <output id="circOffValue">'+String(circLightsOff).padStart(2,'0')+':00</output></label><input id="circOff" type="range" min="6" max="30" step="1" value="'+(circLightsOff<6?circLightsOff+24:circLightsOff)+'"><div class="circ-ticks"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span><span>02:00</span><span>06:00</span></div></div></div>'+metrics.map((m,i)=>'<div class="circadian-row">'+plotDiv('circMetric'+i)+plotDiv('circMetric'+i+'Phase')+'</div>').join('')+(metrics.length?'':'<p>Select time-resolved metrics in Metrics to plot.</p>');
  const hasGaps=fs.some(f=>circSelectedGaps(f,...circBounds(f)).length>0);
  const profiles=fs.map(f=>({f,clock:circProfile(f,metrics)})).filter(o=>o.clock),hours=Array.from({length:25},(_,i)=>i+6);
- let pending=0;
- $('circOff').oninput=()=>{circLightsOff=+$('circOff').value%24;$('circOffValue').textContent=String(circLightsOff).padStart(2,'0')+':00';if(!pending)pending=requestAnimationFrame(()=>{pending=0;if($('circOff'))drawCircadian()})};
+ const slider=$('circOff');
  function drawCircadian(){
   const full=profiles.filter(({clock})=>clock.reduce((sum,b)=>sum+b.exposure,0)>=24-1e-9).length,short=profiles.length-full,invalid=fs.length-profiles.length;
   $('summary').innerHTML=(short?'<span class="circadian-duration-warning">Warning: '+short+' of '+fs.length+' files contain less than 24 hours of data.</span>':full+' of '+fs.length+' files contain at least 24 hours of data.')+(invalid?' <span class="circadian-duration-warning">'+invalid+' files omitted from circadian analysis: unusable timestamps or span exceeds 366 days.</span>':'');
@@ -123,7 +122,7 @@ function circadian(fs){
    plot(id,traces,'Clock time (hours)',label,{legend:{orientation:'h',x:.5,xanchor:'center',y:1.04,yanchor:'bottom'},margin:{l:75,r:30,t:65,b:60},xaxis:{title:'Clock time (hours)',range:[6,30],tickmode:'array',tickvals:[6,10,14,18,22,26,30],ticktext:['06:00','10:00','14:00','18:00','22:00','02:00','06:00'],showgrid:false,showline:true,zeroline:false},yaxis:{title:label,rangemode:'tozero',showgrid:false,showline:true,zeroline:false},shapes:[circLightsOff-24,circLightsOff,circLightsOff+24].map(h=>[Math.max(6,h),Math.min(30,h+12)]).filter(([a,b])=>b>a).map(([x0,x1])=>({type:'rect',xref:'x',yref:'paper',x0,x1,y0:0,y1:1,fillcolor:'#999999',opacity:.15,line:{width:0},layer:'below'}))});
   });
  }
- drawCircadian();
+ bindPlotSliderRedraw(slider,()=>{circLightsOff=+slider.value%24;$('circOffValue').textContent=String(circLightsOff).padStart(2,'0')+':00'},drawCircadian);
 }
 // FED requires nine hours of coverage capped at one per clock hour.
 // BEAM retains its existing nine eligible hourly-bin rule.

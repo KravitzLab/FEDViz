@@ -45,6 +45,15 @@ function refreshGroupPlots(reorder=false){
  }
 }
 let groupPlotRefreshPending=null;
+// Coalesce slider input and commit events for the lifetime of a rendered view.
+function bindPlotSliderRedraw(slider,update,draw){
+ let pending=0,lastDrawn;
+ const redraw=()=>{pending=0;if(!slider.isConnected)return;const value=slider.value;if(value===lastDrawn)return;draw();lastDrawn=value};
+ slider.oninput=()=>{update();if(!pending)pending=requestAnimationFrame(redraw)};
+ slider.onchange=()=>{update();if(pending)cancelAnimationFrame(pending);redraw();savePreferences()};
+ redraw();
+}
+
 function plot(id,data,x,y,extra={},exportData=null){if(!data.some(t=>(t.x||t.y||[]).length)){ $(id).innerHTML='<p>No eligible observations for this view.</p>';return}plotWithCode(id,data,{height:370,margin:{l:75,r:30,t:25,b:85},font:{family:'Inter, Arial',color:'#21364c'},colorway:palette,legend:{orientation:'h',y:-.24},xaxis:{title:x,showline:true,showgrid:false,zeroline:false,automargin:true},yaxis:{title:y,showline:true,showgrid:false,zeroline:false,automargin:true},...extra},{responsive:true,displayModeBar:false,displaylogo:false,toImageButtonOptions:{format:'png',scale:3,filename:'FED3_'+id},modeBarButtonsToAdd:[{name:'Download SVG',icon:Plotly.Icons.disk,click:gd=>Plotly.downloadImage(gd,{format:'svg',filename:'FED3_'+id+'_'+plotDownloadStamp()})}]},exportData)}
 
 // Export the actual displayed trace values (including individual points, CIs and fits).

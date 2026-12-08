@@ -61,14 +61,6 @@ function instrumentalLearningRecords(fs,mode,bin){
  for(const r of records){const n=cutoff,a=r.progress.values,ok=complete(r,n),mid=(n-1)/2,den=n*(n*n-1)/12;r.v[key]=ok?a.slice(0,n).reduce((s,v,i)=>s+(i-mid)*v,0)/den*100/bin:NaN;r.v.Learning_included=ok;r.v.Learning_common_pokes=n*bin;r.v.Learning_progress_bins=ok?n:0;r.v.Learning_bin_pokes=bin;r.v.Learning_early_poke_accuracy_pct=ok?a[0]:NaN;r.v.Learning_late_poke_accuracy_pct=ok?a[n-1]:NaN}
  return {records,cutoff,omittedGroups,included:records.filter(r=>r.v.Learning_included),key};
 }
-// Coalesce slider input and commit events for the lifetime of a rendered view.
-function bindLearningRedraw(slider,update,draw){
- let pending=0,lastDrawn;
- const redraw=()=>{pending=0;if(!slider.isConnected)return;const value=slider.value;if(value===lastDrawn)return;draw();lastDrawn=value};
- slider.oninput=()=>{update();if(!pending)pending=requestAnimationFrame(redraw)};
- slider.onchange=()=>{update();if(pending)cancelAnimationFrame(pending);redraw();savePreferences()};
- redraw();
-}
 function instrumentalLearningView(fs,mode){
  const unit='eligible pokes',ylabel='Poke accuracy (%)',indexLabel='Percentage points / 100 eligible pokes';
  $('summary').textContent='';
@@ -82,7 +74,7 @@ function instrumentalLearningView(fs,mode){
   dynamicsScalar('learnIndex',included,key,'Learning Index<br><span style="font-size:10px">'+indexLabel+'</span>',{height:400,shapes:[{type:'line',xref:'paper',x0:0,x1:1,y0:0,y1:0,line:{color:'#999',dash:'dash'}}]});
   learningCoverageNote($('learnCoverage'),omittedGroups,'Common analysis window: '+cutoff*step+' '+unit+' · '+included.length+' of '+records.length+' recordings. '+dynamicsGroups(records).map(g=>g.name+': '+g.a.filter(r=>r.v.Learning_included).length+'/'+g.a.length).join(' · ')+' · '+records.reduce((n,r)=>n+r.v.Learning_omitted_pokes,0)+' pokes omitted (unknown/conflicting port or timestamp).');
  }
- const slider=$('learnBinTrials');bindLearningRedraw(slider,()=>{learningBinTrials=+slider.value;$('learnBinTrialsValue').textContent=slider.value},draw);
+ const slider=$('learnBinTrials');bindPlotSliderRedraw(slider,()=>{learningBinTrials=+slider.value;$('learnBinTrialsValue').textContent=slider.value},draw);
 }
 function taskLearningRecords(fs){
  if(fs.some(isFR1)&&fs.every(isFR1))return instrumentalLearningRecords(fs,'FR1',learningBinTrials);
@@ -175,9 +167,9 @@ function learningView(fs){
  $('summary').textContent='';
  $('body').innerHTML='<h2>Learning</h2><p class="pca-method">How does behavior change as the task progresses? Choose metrics in the sidebar and adjust the bin size to average over more or fewer choices. Dashed lines show observed averages, solid lines show fitted trends, and the shaded bands show uncertainty around the group averages. Changes may reflect learning, motivation or other factors.</p><div style="width:100%;max-width:480px;padding:0 12px 8px;box-sizing:border-box">'+rangeControl('learnBinTrials','Bin size (trials):',25,300,learningBinTrials,25)+'</div>'+(specs.length?specs.map(spec=>'<h2>'+esc(spec.label)+'</h2>'+(spec.metric==='PeakAccuracy'?'<div style="width:100%;max-width:480px;padding:0 12px 8px;box-sizing:border-box">'+rangeControl('learnBinReversals','Bin size (reversals):',1,10,learningBinReversals,1)+'</div>':'')+'<div class="dashboard-grid learning-overview"><div class="mini-card">'+plotDiv(spec.id+'Curve')+'</div><div class="mini-card">'+plotDiv(spec.id+'Index')+'</div></div><div id="'+spec.id+'Coverage" class="stats-compact-note"></div>').join(''):'<p>Select metrics to plot in the sidebar.</p>')+'<details><summary>Methods</summary><p>Accuracy bins count only choices with known, nonconflicting active-port labels. Other trial bins count valid left/right choices, so their horizontal axes may cover different portions of the recording. Consecutive complete choice bins; pre-reversal accuracy averages consecutive complete bins of eligible reversals (ten choices before the final pre-switch choice for each observed reversal; no additional post-switch choices required). At least two complete populated bins per recording. Each metric has its own common window retaining at least half of initially eligible recordings per eligible group. Dashed lines connect recording means, shaded bands are 95% t confidence intervals, solid lines average individual linear fits. Indices are slopes per 100 trials or per eligible reversal. Retrieval and poke times are medians of valid logged values (0–&lt;10 s and &gt;0–&lt;1 s respectively). Win-stay and lose-shift use eligible successive choice pairs. Pellet counts are assigned to preceding choices; pokes per pellet is bin size divided by pellet count. Left/right choice metrics are proportions rather than counts. Changes may reflect motivation or satiety rather than learning alone.</p></details>';
  const slider=$('learnBinTrials');
- bindLearningRedraw(slider,()=>{learningBinTrials=+slider.value;$('learnBinTrialsValue').textContent=slider.value},()=>{for(const spec of specs)if(spec.metric!=='PeakAccuracy')drawSecondaryLearning(fs,spec)});
+ bindPlotSliderRedraw(slider,()=>{learningBinTrials=+slider.value;$('learnBinTrialsValue').textContent=slider.value},()=>{for(const spec of specs)if(spec.metric!=='PeakAccuracy')drawSecondaryLearning(fs,spec)});
  const reversalSlider=$('learnBinReversals');
- if(reversalSlider)bindLearningRedraw(reversalSlider,()=>{learningBinReversals=+reversalSlider.value;$('learnBinReversalsValue').textContent=reversalSlider.value},()=>drawSecondaryLearning(fs,specs.find(s=>s.metric==='PeakAccuracy')));
+ if(reversalSlider)bindPlotSliderRedraw(reversalSlider,()=>{learningBinReversals=+reversalSlider.value;$('learnBinReversalsValue').textContent=reversalSlider.value},()=>drawSecondaryLearning(fs,specs.find(s=>s.metric==='PeakAccuracy')));
 }
 function selectedLearningMetricRows(fs){const out=new Map();for(const spec of learningMetricSpecs(protocolMode()).filter(s=>picked.includes(s.metric)))for(const r of secondaryLearningRecords(fs,spec).records)out.set(r.f,{...out.get(r.f),...r.v});return out}
 function saveLearningMetrics(fs){const extra=selectedLearningMetricRows(fs);save('FEDViz_learning',fs.map(f=>({...summary(f),...extra.get(f)})))}
