@@ -25,15 +25,21 @@ function analysisProtocolLabel(mode,recordings){
  if(labels.length!==1)return labels.length>1?'PR':mode;
  return ({prexp:'PRExp',pr1:'PR1',pr:'PR',progrev:'ProgRev'})[labels[0]]||mode;
 }
+// Keep the common behavioral assays in experimental order; retain natural sorting for other protocols.
+function compareProtocolOrder(a,b){
+ const order=['Bandit 80/20','Bandit 100/0','FR1','PR1','BEAM'];
+ const rank=p=>{const i=order.indexOf(p);return i<0?order.length:i};
+ return rank(a)-rank(b)||a.localeCompare(b,undefined,{numeric:true});
+}
 function reconcileProtocols(){
  const counts=protocolCounts(),signature=[...counts.keys()].sort().join('|'),previous=selectedProtocol;
- if(!counts.has(selectedProtocol)){const next=[...counts.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))[0]||'';transitionProtocol(next)}
+ if(!counts.has(selectedProtocol)){const next=[...counts.keys()].sort(compareProtocolOrder)[0]||'';transitionProtocol(next)}
  protocolSignature=signature;
  const logo=document.querySelector('.fedviz-logo');if(logo){const beam=selectedProtocol==='BEAM';logo.alt=beam?'BEAMViz':'FEDViz';if(beam){beamTransparentLogo().then(src=>{if(selectedProtocol==='BEAM')logo.src=src}).catch(console.error)}else logo.src='icons/fedviz-logo.png';}
  applyDefaultSynchronization();
  const panel=$('protocolPicker'),select=$('protocolSelect');
  panel.hidden=counts.size<2&&!selectedProtocol.startsWith('Bandit mixed')&&selectedProtocol!=='Unknown';
- const options=[...counts.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const options=[...counts.keys()].sort(compareProtocolOrder);
  select.min=0;select.max=Math.max(0,options.length-1);select.step=1;select.value=Math.max(0,options.indexOf(selectedProtocol));
  select.dataset.protocols=JSON.stringify(options);
  select.setAttribute('aria-valuetext',selectedProtocol||'Choose session type');
