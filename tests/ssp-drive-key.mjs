@@ -48,8 +48,14 @@ export async function checkSSPDriveKey({fresh,tab}){
    await p.locator('#appSettings summary').click();
    await p.locator('#sspDriveToggle').click();
    await p.locator('#appSettings summary').click();
+   const wrong=await p.evaluate(()=>{window.__validSSPPicker=window.showDirectoryPicker;window.showDirectoryPicker=async()=>({name:'Wrong folder',kind:'directory',async *entries(){throw Error('Wrong folder must not be scanned')}});return true});
+   await p.locator('#sspDriveFolder').click();
+   await p.waitForFunction(()=>$('sspDriveStatus').textContent==='Choose a folder named Behavior.');
+   assert.equal(await p.locator('#sspDriveQuick').getAttribute('data-connected'),'false');
+   await p.evaluate(()=>{window.showDirectoryPicker=window.__validSSPPicker});
    await p.locator('#sspDriveFolder').click();
    await p.waitForFunction(()=>document.getElementById('sspDriveImport').title.includes('5 L1 ZIP archives'));
+   const alignment=await p.evaluate(()=>{const gene=$('sspDriveGene'),button=$('sspDriveFolder'),status=$('sspDriveStatus'),before=gene.getBoundingClientRect();const text=status.textContent;status.textContent='Finding five tasks and Excel Key…';const after=gene.getBoundingClientRect(),link=button.getBoundingClientRect();status.textContent=text;return {stable:Math.abs(before.top-after.top)<1,above:link.bottom<=after.top+1}});assert.deepEqual(alignment,{stable:true,above:true});
    await p.locator('#sspDriveImport').click();
    await p.waitForFunction(()=>files.length===5&&!importInProgress()&&$('fedUploadStatus').textContent==='Import complete');
    const read=()=>p.evaluate(()=>({detail:$('fedUploadDetail').textContent,gx,selectedProtocol,records:files.map(f=>[recordingProtocol(f),f.status,f.meta.Genotype||null]),videoReads:window.__videoReads()}));
