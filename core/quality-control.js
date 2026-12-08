@@ -39,11 +39,9 @@ function qcHours(f){if(isBeam(f))return beamRecordingCoverage(f,f.beamSources?sl
 function failures(f){const p=profile(qcSlice(f)),r=[];if(recordingProtocol(f).startsWith('Bandit mixed')&&!approvedMixed.has(recordingProtocol(f)))r.push('Mixed reward schedule requires confirmation');if(qc.excludeRTC&&rtcIssues(f).length)r.push('Possible RTC issue');if(key.length&&f.status==='Ambiguous')r.push('Ambiguous key match');if(qc.hours>0&&(!isBeam(f)||f.beamSources)&&qcHours(f)<qc.hours-1e-9)r.push('Too little time');if(!isBeam(f)&&!isFreeFeed(f)&&p.trials<qc.trials)r.push('Too few trials');if(p.switches<minimumSwitches(f))r.push('Too few switches');return r}
 function keyExcludes(f){return /^(1(?:\.0+)?|true|yes|y|x|exclude[d]?)$/i.test(String(f.meta.Exclude??'').trim())}
 function reconcileQCOverridesAfterKeyImport(firstKey){
- // A first Key may describe groups only. Keep independent QC decisions
+ // Any Key may describe groups only. Keep independent QC decisions
  // unless the incoming row explicitly includes or excludes that recording.
- if(firstKey){
-  for(const f of files)if(f.status==='Matched'&&/^(?:[01](?:\.0+)?|true|false|yes|no|y|n|x|exclude[d]?|include[d]?)$/i.test(String(f.meta.Exclude??'').trim()))overrides.delete(f.name);
- }else overrides.clear();
+ for(const f of files)if(f.status==='Matched'&&/^(?:[01](?:\.0+)?|true|false|yes|no|y|n|x|exclude[d]?|include[d]?)$/i.test(String(f.meta.Exclude??'').trim()))overrides.delete(f.name);
  for(const name of duplicateReviewExclusions)overrides.set(name,true);
 }
 // Keep the public predicates unary: array callbacks also pass an index.
