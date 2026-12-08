@@ -315,7 +315,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
 
 
  // Named sessions are independent of the automatic last-dataset cache.
- let sessionListGeneration=0,sessionFolder=null;
+ let sessionListGeneration=0,sessionFolder=null,sessionFolderLabel='';
  const folderSupported=typeof window.showDirectoryPicker==='function';
  async function folderPermission(ask=false){if(!sessionFolder)return false;const options={mode:'readwrite'};return await sessionFolder.queryPermission(options)==='granted'||(ask&&await sessionFolder.requestPermission(options)==='granted')}
  async function writeSessionFile(folder,name,blob){const handle=await folder.getFileHandle(name,{create:true}),writer=await handle.createWritable();try{await writer.write(blob);await writer.close()}catch(e){try{await writer.abort()}catch{}throw e}}
@@ -355,8 +355,9 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
      await writeSessionFile(folder,entry.name,entry.blob);
     });
    }
-   await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));
-   sessionFolder=folder;updateSessionFolderButton();sessionStatus('Saving new sessions to '+folder.name+'.');await refreshRecentSessions();
+   const folderLabel=/^documents$/i.test(selected.name)?selected.name+'\\'+folder.name:folder.name;
+   await datasetTransaction('readwrite',store=>{store.put(folder,'session-folder');store.put(folderLabel,'session-folder-label')});
+   sessionFolder=folder;sessionFolderLabel=folderLabel;updateSessionFolderButton();sessionStatus('');await refreshRecentSessions();
   }catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}
  }
  const sessionPrefix='named-session:';
@@ -406,7 +407,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    $('lastDatasetRow').classList.toggle('last-used-in-list',!!lastEntry);
    list.replaceChildren();
    if(folderSupported&&!sessionFolder){const choose=document.createElement('button');choose.type='button';choose.className='session-folder-link';choose.textContent='Choose save folder';choose.onclick=()=>chooseSessionFolder();list.append(choose)}
-   if(folderSupported&&sessionFolder){const label=document.createElement('div');label.className='session-open-detail';label.textContent='Saving to: ';const change=document.createElement('button');change.type='button';change.className='session-folder-link';change.textContent=sessionFolder.name;change.title='Change save folder';change.onclick=()=>chooseSessionFolder();label.append(change);if(!folderReadable){const reconnect=document.createElement('button');reconnect.type='button';reconnect.className='session-folder-link';reconnect.textContent='Reconnect folder';reconnect.onclick=async()=>{try{if(!await folderPermission(true))throw Error('Permission denied');await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',reconnect)}list.append(label)}
+   if(folderSupported&&sessionFolder){const label=document.createElement('div');label.className='session-open-detail';label.textContent='Saving to: ';const change=document.createElement('button');change.type='button';change.className='session-folder-link';change.textContent=sessionFolderLabel||sessionFolder.name;change.title='Change save folder (browsers do not expose absolute filesystem paths)';change.onclick=()=>chooseSessionFolder();label.append(change);if(!folderReadable){const reconnect=document.createElement('button');reconnect.type='button';reconnect.className='session-folder-link';reconnect.textContent='Reconnect folder';reconnect.onclick=async()=>{try{if(!await folderPermission(true))throw Error('Permission denied');await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',reconnect)}list.append(label)}
    entries.sort((a,b)=>Number(b===lastEntry)-Number(a===lastEntry)||Math.max(b.modified,b.opened)-Math.max(a.modified,a.opened)||a.name.localeCompare(b.name));
    const sessionSummary=$('recentSessionList')?.closest('details')?.querySelector('summary');if(sessionSummary)sessionSummary.textContent='Saved sessions ('+entries.length+')';
    if(!entries.length){const p=document.createElement('p');p.textContent='No named sessions saved yet.';list.append(p)}
@@ -504,9 +505,9 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  }
  function updateSessionFolderButton(){const button=$('chooseSessionFolder');if(!button)return;button.hidden=!folderSupported;button.textContent=sessionFolder?'Change save folder':'Choose save folder';const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.hidden=!folderSupported||!sessionFolder;}
  function initRecentSessions(){
-  updateSessionFolderButton();const button=$('chooseSessionFolder');if(button)button.onclick=()=>chooseSessionFolder();const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>store.delete('session-folder'));sessionFolder=null;updateSessionFolderButton();await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};
+  updateSessionFolderButton();const button=$('chooseSessionFolder');if(button)button.onclick=()=>chooseSessionFolder();const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>{store.delete('session-folder');store.delete('session-folder-label')});sessionFolder=null;sessionFolderLabel='';updateSessionFolderButton();await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};
   if(!$('recentSessions'))return;
-  if(folderSupported)datasetTransaction('readonly',(store,done)=>{const req=store.get('session-folder');req.onsuccess=()=>done(req.result)}).then(handle=>{sessionFolder=handle||null;updateSessionFolderButton();return refreshRecentSessions()}).catch(()=>refreshRecentSessions());else refreshRecentSessions();
+  if(folderSupported)datasetTransaction('readonly',(store,done)=>{const req=store.get('session-folder'),label=store.get('session-folder-label');label.onsuccess=()=>done({handle:req.result,label:label.result})}).then(saved=>{sessionFolder=saved.handle||null;sessionFolderLabel=typeof saved.label==='string'?saved.label:'';updateSessionFolderButton();return refreshRecentSessions()}).catch(()=>refreshRecentSessions());else refreshRecentSessions();
  }
  initRecentSessions();
 
