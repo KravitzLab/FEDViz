@@ -34,6 +34,10 @@ function uploadProgressBatch(interval=50,now=()=>performance.now()){
   return uploadYield().then(()=>{last=now()});
  };
 }
+// Throttle expensive previews independently of the lightweight progress indicator.
+function uploadDisplayBatch(interval=500,now=()=>performance.now()){
+ let last=now();return async (pending,append)=>{if(page!==0||!pending.length||now()-last<interval)return false;await stagedUploadView(pending,append);await uploadYield();last=now();return true};
+}
 function uploadProgress(status,detail='',done=null,total=1){
  const panel=$('fedUploadProgress'),meter=$('fedUploadMeter');panel.hidden=false;
  $('fedUploadStatus').textContent=status;$('fedUploadDetail').textContent=detail;
@@ -55,7 +59,7 @@ function shortcutKeyMatches(rows,recordings){
 async function load(list,continuingDrop=false,preferredGroup=''){
  if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){appAlert('Clear the synthetic sample before appending recordings.');return}
  if(!continuingDrop)importCancelled=false;importingFED=true;lockImportControls(true);setImportCancellable(true);
- let pending=[],sources=[],jobs=[],keyCandidates=[],done=0,skipped=0;const previousWarnings=uploadWarnings,logStart=logs.length;uploadWarnings=[];
+ let pending=[],sources=[],jobs=[],keyCandidates=[],done=0,skipped=0;const previousWarnings=uploadWarnings,logStart=logs.length;uploadWarnings=[];let stagedDisplay=false;
  const names=new Set(append?files.map(f=>f.name):[]);
  const pathCollision='This filename or path is already in use. Use a unique filename or path to import this recording separately.';
  try{
@@ -76,7 +80,7 @@ async function load(list,continuingDrop=false,preferredGroup=''){
     }else throw Error('Unsupported recording file; choose a FED CSV or ZIP');
    }catch(e){if(e.name==='AbortError')throw e;logs.push(file.name+' · '+e.message);uploadWarnings.push(file.name+' — '+e.message)}
   }
-  const acceptedSources=new Set(),importProgress=uploadProgressBatch();
+  const acceptedSources=new Set(),importProgress=uploadProgressBatch(),displayBatch=uploadDisplayBatch();
   for(const job of jobs){
    const pause=importProgress('Importing recordings · '+done+' / '+jobs.length,job.name,done,jobs.length);if(pause)await pause;checkImportCancelled();
    try{
@@ -95,6 +99,7 @@ async function load(list,continuingDrop=false,preferredGroup=''){
     if(names.has(job.name))throw Error(pathCollision);names.add(job.name);pending.push(f);acceptedSources.add(job.file);
    }catch(e){if(e.name==='AbortError')throw e;skipped++;logs.push(job.name+' · '+e.message);uploadWarnings.push(job.name+' — '+e.message)}
    done++;
+   if(await displayBatch(pending,append))stagedDisplay=true;checkImportCancelled();
   }
   await uploadYield();checkImportCancelled();
   if(!append&&!pending.length){uploadProgress('No new recordings loaded',uploadWarnings.length?uploadWarnings[0]+' · Existing recordings retained.':'Existing recordings retained.',1,1);return}
@@ -130,8 +135,8 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   const keyResult=autoKey?'Key: '+keyCoverageText(keyCoverage(files).total):preferredGroup&&pending.length?
    (key.length?'Key: '+keyCoverageText(keyCoverage(pending).total)+' for new recordings':'No Key matched the new recordings'):'';
   uploadProgress('Import complete',[...(append&&pending.length?[countLabel(pending.length,'recording')+' added']:[]),...(keyResult?[keyResult]:[]),...(skipped?[skipped+' skipped']:[]),...(uploadWarnings.length?[countLabel(uploadWarnings.length,'warning')]:[])].join(' · '),1,1);
- }catch(e){if(e.name==='AbortError'){uploadWarnings=previousWarnings;logs.length=logStart;uploadProgress('Import cancelled','No new recordings added. Previously loaded data retained.',0,1)}else{uploadProgress('Import interrupted',e.message);console.error(e);render()}}
- finally{importingFED=false;setImportCancellable(false);if(!scanningFED){lockImportControls(false);if(typeof updateDatasetButtons==='function')updateDatasetButtons()}}
+ }catch(e){if(e.name==='AbortError'){uploadWarnings=previousWarnings;logs.length=logStart;if(stagedDisplay)uploadView();uploadProgress('Import cancelled','No new recordings added. Previously loaded data retained.',0,1)}else{uploadProgress('Import interrupted',e.message);console.error(e);render()}}
+ finally{$('loadedRecordingsCard').inert=false;$('uploadPreviewCard').inert=false;importingFED=false;setImportCancellable(false);if(!scanningFED){lockImportControls(false);if(typeof updateDatasetButtons==='function')updateDatasetButtons()}}
 }
 // Capture directory entries synchronously during the drop event; read every batch of children.
 async function droppedRecordingFiles(transfer){

@@ -181,13 +181,14 @@ try{
     $('appendFEDData').checked=false;
     const list=Array.from({length:100},(_,i)=>new File([csv(i)],'cancel-'+i+'.csv'));
     const before=files;
+    let previewNow=0;const displayBatch=uploadDisplayBatch(500,()=>previewNow);previewNow=499;const early=await displayBatch([parse('staged.csv',csv(1))],false);previewNow=500;const shown=await displayBatch([parse('staged.csv',csv(1))],false);const stagedSafe=!early&&shown&&files===before&&selectedProtocol==='FR1'&&$('loadedRecordingsCard').inert&&$('uploadList').textContent.includes('staged.csv');uploadView();
     // Cancel during the first explicit stage yield, before commit of pending data.
     const pending=load(list);cancelFEDImport();await pending;
     const retained=files===before&&files[0]===old&&$('fedUploadStatus').textContent==='Import cancelled'&&!importInProgress();
     await load(list.slice(0,5));
-    return {skipped,progress,retained,imported:files.length,complete:$('fedUploadStatus').textContent==='Import complete',counts:files.every(f=>f.m.Total_pellets===1)};
+    return {skipped,progress,retained,stagedSafe,imported:files.length,complete:$('fedUploadStatus').textContent==='Import complete',counts:files.every(f=>f.m.Total_pellets===1)};
    });
-   assert.deepEqual(result,{skipped:true,progress:true,retained:true,imported:5,complete:true,counts:true});
+   assert.deepEqual(result,{skipped:true,progress:true,retained:true,stagedSafe:true,imported:5,complete:true,counts:true});
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });

@@ -124,11 +124,13 @@ function renderLoadedKeyCoverage(){
  }));
  panel.hidden=false;
 }
-function uploadView(){renderLoadedKeyCoverage();const taskSummary=$('loadedTaskSummary');if(taskSummary)taskSummary.textContent=[...protocolCounts()].map(([p,n])=>p+': '+countLabel(n,'file')).join(' · ');$('loadedRecordingsCard').hidden=!files.length;duplicateReview();const warning=$('uploadWarning');warning.hidden=!uploadWarnings.length;warning.textContent=uploadWarnings.length?'Import warning: '+uploadWarnings[0]+(uploadWarnings.length>1?' · '+countLabel(uploadWarnings.length-1,'more warning'):''):'';warning.title=uploadWarnings.join('\n');
+function uploadView(){$('loadedRecordingsCard').inert=false;$('uploadPreviewCard').inert=false;renderLoadedKeyCoverage();const taskSummary=$('loadedTaskSummary');if(taskSummary)taskSummary.textContent=[...protocolCounts()].map(([p,n])=>p+': '+countLabel(n,'file')).join(' · ');$('loadedRecordingsCard').hidden=!files.length;duplicateReview();const warning=$('uploadWarning');warning.hidden=!uploadWarnings.length;warning.textContent=uploadWarnings.length?'Import warning: '+uploadWarnings[0]+(uploadWarnings.length>1?' · '+countLabel(uploadWarnings.length-1,'more warning'):''):'';warning.title=uploadWarnings.join('\n');
  $('clearBtn').disabled=!files.length;$('message').textContent=files.length?(demoMode?'Synthetic sample · ':'')+countLabel(files.length,'recording')+' loaded':'';$('message').className='upload-success';$('keyMessage').hidden=!logs.length;$('keyMessage').textContent=logs.join(' • ');$('loadSampleData').disabled=!!files.length;
  uploadPelletPreview();
- const duplicates=new Set(duplicateGroups().flat());
- const scoped=selectedFiles();
+ renderUploadRecordingTable(selectedFiles(),new Set(duplicateGroups().flat()));
+ updateDatasetButtons();
+}
+function renderUploadRecordingTable(scoped,duplicates){
  $('uploadList').innerHTML=scoped.length?'<table><thead><tr><th>Filename</th><th>Session type</th><th>Trials</th><th>Hours</th><th>Warnings</th></tr></thead><tbody>'+scoped.map(f=>{
   const p=profile(f),warnings=[],details=[];
   if(duplicates.has(f)){warnings.push('Duplicate file');details.push('Identical CSV content in another loaded recording.')}
@@ -137,7 +139,18 @@ function uploadView(){renderLoadedKeyCoverage();const taskSummary=$('loadedTaskS
   const cls=rtc&&duplicates.has(f)?'upload-warning-both':rtc?'upload-warning-rtc':duplicates.has(f)?'upload-warning-duplicate':'';
   return '<tr class="'+cls+'" title="'+esc(details.join(' · '))+'"><td>'+esc(f.name)+'</td><td>'+esc(f.meta.Session_type||f.sessionType||'Unknown')+'</td><td>'+p.trials+'</td><td>'+(finite(p.minutes)?(p.minutes/60).toFixed(1):'—')+'</td><td>'+esc(warnings.join(' · '))+'</td></tr>'
  }).join('')+'</tbody></table>' :'';
- updateDatasetButtons();
+}
+// Read-only preview of uncommitted recordings. Never swap global dataset or protocol state.
+function stagedUploadView(pending,append){
+ const staged=append?[...files,...pending]:pending,counts=new Map();
+ for(const f of staged){const p=recordingProtocol(f);counts.set(p,(counts.get(p)||0)+1)}
+ const protocol=append&&counts.has(selectedProtocol)?selectedProtocol:[...counts.keys()].sort(compareProtocolOrder)[0],scoped=staged.filter(f=>recordingProtocol(f)===protocol);
+ const card=$('loadedRecordingsCard');card.hidden=!staged.length;card.inert=true;$('uploadPreviewCard').inert=true;
+ $('loadedTaskSummary').textContent='Importing · '+[...counts].map(([p,n])=>p+': '+countLabel(n,'file')).join(' · ');
+ for(const id of ['loadedKeyCoverage','duplicateReview','keyMessage'])$(id).hidden=true;
+ const duplicates=new Set(),seen=new Map();for(const f of staged)if(f.contentFingerprint){const previous=seen.get(f.contentFingerprint);if(previous){duplicates.add(previous);duplicates.add(f)}else seen.set(f.contentFingerprint,f)}
+ renderUploadRecordingTable(scoped,duplicates);
+ return uploadPelletPreview(scoped,true);
 }
 // Preview unfiltered, unsynchronized device counters on their recorded clock.
 let uploadPreviewFocus=null;
@@ -194,19 +207,20 @@ const uploadPreviewPlots=new WeakMap();
 function sameUploadPreviewPlot(old,next){
  return !!old&&old.ready&&old.beam===next.beam&&old.elapsed===next.elapsed&&old.theme===next.theme&&old.width===next.width&&old.height===next.height&&old.items.length===next.items.length&&old.items.every((a,i)=>{const b=next.items[i];return a.f===b.f&&a.data===b.data&&a.name===b.name&&a.color===b.color&&a.focused===b.focused&&a.opacity===b.opacity});
 }
-function uploadPelletPreview(){
- const all=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
+function uploadPelletPreview(scopedFiles=null,staged=false){
+ const all=Array.isArray(scopedFiles)?scopedFiles:selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
  $('uploadPreviewAxisLabel').textContent=elapsed?'Elapsed hours':'Date / time';
- const duplicateSets=uploadPreviewWarnings(all);
+ const duplicateSets=staged?[]:uploadPreviewWarnings(all);if(staged)$('uploadPreviewWarnings').hidden=true;
+ const focus=staged?null:uploadPreviewFocus;
  const scoped=all;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
  if(!scoped.length){uploadPreviewPlots.delete(el);if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
  const beam=beamOnly(all);
  el.dataset.helpMetric=beam?'Activity (%)':'';
- const positions=new Map(all.map((f,i)=>[f,i])),ordered=uploadPreviewFocus?[...scoped.filter(f=>f!==uploadPreviewFocus),uploadPreviewFocus]:scoped;
- const focusGroup=uploadPreviewFocus?duplicateSets.find(g=>g.includes(uploadPreviewFocus)):null;
- const focusColor=focusGroup?getComputedStyle($('uploadPreviewWarnings')).getPropertyValue('--duplicate-trace-'+(focusGroup.indexOf(uploadPreviewFocus)%2?'purple':'red')).trim():'';
+ const positions=new Map(all.map((f,i)=>[f,i])),ordered=focus?[...scoped.filter(f=>f!==focus),focus]:scoped;
+ const focusGroup=focus?duplicateSets.find(g=>g.includes(focus)):null;
+ const focusColor=focusGroup?getComputedStyle($('uploadPreviewWarnings')).getPropertyValue('--duplicate-trace-'+(focusGroup.indexOf(focus)%2?'purple':'red')).trim():'';
  const items=ordered.map(f=>{
-  const focused=f===uploadPreviewFocus,muted=!!uploadPreviewFocus&&!focused;
+  const focused=f===focus,muted=!!focus&&!focused;
   return {f,data:cachedUploadPreviewData(f,beam,elapsed),name:esc(previewMouseLabel(f)),color:muted?'#8b929c':focused?focusColor:palette[positions.get(f)%palette.length],focused,opacity:muted?.23:focused?1:.75};
  }).filter(item=>item.data.x.length);
  const next={beam,elapsed,theme:document.documentElement.dataset.theme,width:el.clientWidth,height:el.clientHeight,items,ready:false};
