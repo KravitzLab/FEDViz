@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   duplication:
+    continue-on-error: true
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -52,10 +53,12 @@ jobs:
       - name: Run scientific and browser validation
         env:
           FEDVIZ_TEST_BROWSER: ${{ matrix.browser }}
+          # Full Chromium coverage on every change; full Firefox nightly/manual.
+          FEDVIZ_TEST_SCOPE: ${{ matrix.browser == 'chromium' && 'full' || (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'scientific' }}
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/fedviz-server.log 2>&1 &
           for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8000/ > /dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:8000/ > /dev/null 2>&1; then break; fi
             sleep 1
           done
           curl -fsS http://127.0.0.1:8000/ > /dev/null

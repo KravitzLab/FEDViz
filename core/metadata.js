@@ -49,6 +49,8 @@ function keyMatches(f,entries,recordings){
   // Use original identities, not metadata already overwritten by a Key.
   const identity=r=>String(r.baseMeta?.Mouse_ID||r.baseMeta?.id||(!r.generatedMouseID&&!r.baseMeta?(r.meta?.Mouse_ID||r.meta?.id):'')||'').trim().toLowerCase();
   const compatible=(matches,peers)=>{
+   // Multiple Key rows already signal ambiguity to the caller; never choose one.
+   if(matches.length>1)return matches;
    const ids=new Set(peers.map(identity).filter(Boolean));
    for(const k of matches){const id=String(k.Mouse_ID||k.id||'').trim().toLowerCase();if(id)ids.add(id)}
    return ids.size<=1?matches:null;
