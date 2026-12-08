@@ -1,7 +1,7 @@
 // Discovery: one observation per uniquely matched mouse; inferred identity is optional.
 let crossAnchorTask=null,crossAnchorMetric=null,crossDiscoveryScope='all',crossGroupField='Group',crossAdjustField='';
 const crossDiscoveryCache=new Map(),discoveryDismissals=new Map();let crossDiscoveryAbort=null;
-function crossTaskProtocols(){return [...protocolCounts().keys()].filter(p=>['BEAM','FR1','PR1','PRExp','FREE_FEED'].includes(p)||(/^Bandit/i.test(p)&&(!p.startsWith('Bandit mixed')||approvedMixed.has(p)))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))}
+function crossTaskProtocols(){return [...protocolCounts().keys()].filter(p=>['BEAM','FR1','PR1','PRExp','FREE_FEED'].includes(p)||(/^Bandit/i.test(p)&&(!p.startsWith('Bandit mixed')||approvedMixed.has(p)))).sort(compareProtocolOrder)}
 // Use explicit subject IDs by default; plausible filename inference is opt-in.
 let crossAllowInferred=false;
 function crossMouseID(f,allowInferred=crossAllowInferred){return resolveMouseIdentity(f,{allowInferred}).id}
@@ -187,9 +187,9 @@ function crossTaskView(){
   for(const g of names){const row=document.createElement('div');row.className='fed-color-row';const swatch=document.createElement('span');swatch.style.cssText='display:inline-block;width:12px;height:12px;border-radius:3px;flex:none;background:'+groupColor(g);const label=document.createElement('span');label.textContent=g;row.append(swatch,label);legend.append(row)}
  }
  options(taskSelect,tasks,t=>t==='Key metadata'?'Key (numeric columns)':t);
- if(!tasks.includes(crossAnchorTask))crossAnchorTask=tasks[0]||null;
+ if(!tasks.includes(crossAnchorTask))crossAnchorTask=tasks.includes(selectedProtocol)?selectedProtocol:tasks[0]||null;
  taskSelect.value=crossAnchorTask||'';
- function chooseMetric(){const ms=outcomes.filter(m=>m.startsWith(crossAnchorTask+' · ')||discoveryKeyMetric(m));options(metricSelect,ms,m=>discoveryKeyMetric(m)?m.slice('Key metadata · '.length)+' (Key)':axisLabel(m.slice(crossAnchorTask.length+3)));if(!ms.includes(crossAnchorMetric))crossAnchorMetric=ms[0]||null;metricSelect.value=crossAnchorMetric||'';updateOutcomeScope()}
+ function chooseMetric(){const ms=outcomes.filter(m=>m.startsWith(crossAnchorTask+' · ')||discoveryKeyMetric(m));options(metricSelect,ms,m=>discoveryKeyMetric(m)?m.slice('Key metadata · '.length)+' (Key)':axisLabel(m.slice(crossAnchorTask.length+3)));if(!ms.includes(crossAnchorMetric)){const preferred=/^Bandit/i.test(crossAnchorTask)?'Accuracy':crossAnchorTask==='FR1'?'Total_pellets':crossAnchorTask==='PR1'||crossAnchorTask==='PRExp'?'MedianBreakPoint':crossAnchorTask==='BEAM'?'BEAM_activity_mean':'Total_pellets';const own=ms.filter(m=>m.startsWith(crossAnchorTask+' · '));crossAnchorMetric=own.find(m=>m===crossAnchorTask+' · '+preferred)||own[0]||ms[0]||null;}metricSelect.value=crossAnchorMetric||'';updateOutcomeScope()}
  function updateOutcomeScope(){scopeSelect.disabled=discoveryKeyMetric(crossAnchorMetric);if(scopeSelect.disabled){crossDiscoveryScope='all';scopeSelect.value='all'}}
  const fmtP=p=>p<.001?p.toExponential(2):p.toFixed(3);
  let generation=0,displayGeneration=0,refreshDisplay=()=>{};let dismissed=new Set();
