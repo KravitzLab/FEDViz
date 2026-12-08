@@ -129,7 +129,7 @@ function slicer(){
  let windowEdge=slice[windowUnit+'Edge']||slice.timeEdge||slice.trialEdge||'';
  // Legacy combined filters remain intact until the user explicitly selects a single window.
  const options=[['First','From Start'],['Last','From End'],['','All Data']].map(([value,label])=>`<label><input type="radio" name="windowEdge" value="${value}" ${windowEdge===value?'checked':''}> ${label}</label>`).join('');
- $('summary').innerHTML='<h2 class="selection-title">Filter data</h2>';
+ $('summary').textContent='';
  $('body').innerHTML=`
   <div class="selection-layout selection-flow selection-modern">
 
