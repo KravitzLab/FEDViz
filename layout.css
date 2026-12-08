@@ -612,7 +612,7 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 /* Responsive navigation: reserve width only for the actual save controls.
    Loading is an overlay, so it never forces tabs to wrap. */
 .tab-bar{position:relative;align-items:flex-start;gap:4px 8px}
-.tab-bar>.top-nav{display:flex;flex:1 1 0;flex-direction:column;min-width:0;align-items:stretch!important;overflow:visible;gap:2px!important;padding:0;position:relative}
+.tab-bar>.top-nav{display:flex;flex:0 1 auto;width:max-content;flex-direction:column;min-width:0;align-items:stretch!important;overflow:visible;gap:2px!important;padding:0;position:relative}
 .top-nav .nav-row{display:flex;width:100%;min-width:0;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;box-sizing:border-box;padding-bottom:2px}
 .top-nav .load-data-tab{position:static;padding-bottom:0}
 .top-nav:has(#activeSessionName:not([hidden])){padding-bottom:14px}
@@ -621,14 +621,14 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 .top-nav .beta-nav-row{margin:0;padding:0 0 2px;min-height:0;justify-content:safe flex-end}
 .tab-bar>#tabLoading{position:absolute;right:0;top:100%;width:110px;margin:0;padding:2px 0;z-index:2;background:var(--card,var(--pale))}
 .tab-bar>#tabLoading[hidden]{display:none!important}
-.tab-bar>.session-save-toolbar{flex:0 0 auto;padding:0}
+.tab-bar>.session-save-toolbar{flex:0 0 auto;padding:0;margin-left:auto}
 .session-save-toolbar #projectAutosaveStatus:empty{display:none}
 @media(max-width:700px){
   .tab-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:center}
   .tab-bar>.top-nav{grid-column:1/-1;grid-row:2;width:100%}
   .top-nav .nav{width:auto;min-height:28px;padding:4px 6px!important;font-size:11px;margin:0;white-space:nowrap}
   .top-nav .nav::after,.top-nav .load-data-tab .nav::after{display:none!important}
-  .top-nav .beta-nav-row{justify-content:flex-start}
+  .top-nav .beta-nav-row{justify-content:safe flex-end}
   .tab-bar>#tabLoading{position:static;grid-column:1;grid-row:1;width:auto;background:none;padding:0}
   .tab-bar>.session-save-toolbar{grid-column:2;grid-row:1;justify-self:end}
 }
