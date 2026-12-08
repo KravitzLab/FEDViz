@@ -112,7 +112,7 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   if(typeof fedAnalytics!=='undefined')fedAnalytics.record('import',pending);
   if(preferredGroup&&pending.some(f=>Object.keys(f.meta).includes(preferredGroup))){gx=preferredGroup;autoGroup=false;savePreferences()}loadedSources.push(...sources);uploadProgress('Updating analysis…',pending.length+' new recordings loaded');await uploadYield();render();
   if(pending.length||autoKey){uploadProgress('Saving dataset locally…','Keeping recordings available in this browser');await uploadYield();if(append&&lastDatasetSessionName)await rememberDataset(lastDatasetSessionName,null,lastDatasetSessionOrigin,{appended:true});else await rememberDataset()}
-  uploadProgress('Import complete',pending.length+' recordings loaded'+(autoKey?' · key matched':'')+(skipped?' · '+skipped+' skipped':'')+(uploadWarnings.length?' · '+uploadWarnings.length+' warnings':''),1,1);
+  uploadProgress('Import complete',[...(append&&pending.length?[pending.length+' recordings added']:[]),...(autoKey?['Key matched']:[]),...(skipped?[skipped+' skipped']:[]),...(uploadWarnings.length?[uploadWarnings.length+' warnings']:[])].join(' · '),1,1);
  }catch(e){if(e.name==='AbortError'){uploadWarnings=previousWarnings;logs.length=logStart;uploadProgress('Import cancelled','No new recordings added. Previously loaded data retained.',0,1)}else{uploadProgress('Import interrupted',e.message);console.error(e);render()}}
  finally{importingFED=false;setImportCancellable(false);if(!scanningFED){lockImportControls(false);if(typeof updateDatasetButtons==='function')updateDatasetButtons()}}
 }
