@@ -50,6 +50,9 @@ const fedAnalytics=(()=>{
  function init(){
   const button=document.getElementById('fedVisitors'),dialog=document.getElementById('fedVisitorsDialog'),cb=document.getElementById('fedAnalyticsConsent');
   button.onclick=()=>{refresh();dialog.showModal()};
+  // Require explicit OK activation; do not dismiss on Escape or backdrop.
+  dialog.setAttribute('closedby','none');
+  dialog.addEventListener('cancel',event=>event.preventDefault());
   cb.onchange=()=>{
    if(cb.checked&&!privacySignal()){write(choiceKey,'yes');visit()}
    else{write(choiceKey,'no');remove(visitorKey);generation++;visitor=session=null;visited=false;seen.import.clear();seen.analysis.clear()}
