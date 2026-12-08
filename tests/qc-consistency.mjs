@@ -40,6 +40,22 @@ export async function checkBeamExcludedSourceQC(page,tab){
 
 export async function checkQCExclusionSummary(page,tab){
  await upload(page,[csvFile('FR1-1.csv',fed('2025-01-01')),csvFile('FR1-2.csv',fed('2025-01-02'))]);
+ await tab(page,'Key');
+ await page.locator('#keyInput').setInputFiles(csvFile('first-key.csv','Filename,Group\nFR1-1.csv,Control\nFR1-2.csv,Control\n'));
+ await page.waitForFunction(()=>keyMsg==='first-key.csv');
+ await tab(page,'Quality Control');
+ await page.evaluate(()=>setExclude(files[0],true));
+ await tab(page,'Key');
+ assert.equal(await page.locator('#keyTable input[data-field="Exclude"]').first().isChecked(),true);
+ await page.locator('#keyInput').setInputFiles(csvFile('replacement-key.csv','Filename,Group\nFR1-1.csv,Treatment\nFR1-2.csv,Control\n'));
+ await page.waitForFunction(()=>keyMsg==='replacement-key.csv');
+ assert.equal(await page.locator('#keyTable input[data-field="Exclude"]').first().isChecked(),true);
+ const exported=await page.evaluate(()=>Papa.unparse(files.map(archivalKeyRow)));
+ assert.equal(await page.evaluate(csv=>Papa.parse(csv,{header:true}).data[0].Exclude,exported),'Yes');
+ await page.locator('#keyInput').setInputFiles(csvFile('exported-key.csv',exported));
+ await page.waitForFunction(()=>keyMsg==='exported-key.csv');
+ assert.equal(await page.locator('#keyTable input[data-field="Exclude"]').first().isChecked(),true);
+ await page.locator('#keyTable input[data-field="Exclude"]').first().uncheck();
  await tab(page,'Quality Control');
  const hours=page.locator('#qHours');
  await hours.focus();
