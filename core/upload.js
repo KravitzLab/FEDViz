@@ -77,6 +77,8 @@ async function load(list,continuingDrop=false,preferredGroup=''){
    }catch(e){if(e.name==='AbortError')throw e;logs.push(file.name+' · '+e.message);uploadWarnings.push(file.name+' — '+e.message)}
   }
   const acceptedSources=new Set(),importProgress=uploadProgressBatch();
+  // Experimental only: expose staged FR1 recordings to the real upload view without committing them.
+  let lastPreview=performance.now();
   for(const job of jobs){
    const pause=importProgress('Importing recordings · '+done+' / '+jobs.length,job.name,done,jobs.length);if(pause)await pause;checkImportCancelled();
    try{
@@ -95,6 +97,17 @@ async function load(list,continuingDrop=false,preferredGroup=''){
     if(names.has(job.name))throw Error(pathCollision);names.add(job.name);pending.push(f);acceptedSources.add(job.file);
    }catch(e){if(e.name==='AbortError')throw e;skipped++;logs.push(job.name+' · '+e.message);uploadWarnings.push(job.name+' — '+e.message)}
    done++;
+   const experiment=window.importCadenceExperiment;
+   if(experiment&&pending.length&&performance.now()-lastPreview>=experiment.interval){
+    const oldFiles=files,oldProtocol=selectedProtocol,started=performance.now();
+    try{
+     files=append?[...oldFiles,...pending]:pending.slice();selectedProtocol=recordingProtocol(pending[0]);
+     await uploadView();await uploadYield();
+     experiment.renders++;experiment.renderMs+=performance.now()-started;
+     experiment.frames.push({at:performance.now()-experiment.started,recordings:pending.length});
+    }finally{files=oldFiles;selectedProtocol=oldProtocol}
+    lastPreview=performance.now();
+   }
   }
   await uploadYield();checkImportCancelled();
   if(!append&&!pending.length){uploadProgress('No new recordings loaded',uploadWarnings.length?uploadWarnings[0]+' · Existing recordings retained.':'Existing recordings retained.',1,1);return}

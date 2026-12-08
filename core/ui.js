@@ -126,7 +126,7 @@ function renderLoadedKeyCoverage(){
 }
 function uploadView(){renderLoadedKeyCoverage();const taskSummary=$('loadedTaskSummary');if(taskSummary)taskSummary.textContent=[...protocolCounts()].map(([p,n])=>p+': '+countLabel(n,'file')).join(' · ');$('loadedRecordingsCard').hidden=!files.length;duplicateReview();const warning=$('uploadWarning');warning.hidden=!uploadWarnings.length;warning.textContent=uploadWarnings.length?'Import warning: '+uploadWarnings[0]+(uploadWarnings.length>1?' · '+countLabel(uploadWarnings.length-1,'more warning'):''):'';warning.title=uploadWarnings.join('\n');
  $('clearBtn').disabled=!files.length;$('message').textContent=files.length?(demoMode?'Synthetic sample · ':'')+countLabel(files.length,'recording')+' loaded':'';$('message').className='upload-success';$('keyMessage').hidden=!logs.length;$('keyMessage').textContent=logs.join(' • ');$('loadSampleData').disabled=!!files.length;
- uploadPelletPreview();
+ const preview=uploadPelletPreview();
  const duplicates=new Set(duplicateGroups().flat());
  const scoped=selectedFiles();
  $('uploadList').innerHTML=scoped.length?'<table><thead><tr><th>Filename</th><th>Session type</th><th>Trials</th><th>Hours</th><th>Warnings</th></tr></thead><tbody>'+scoped.map(f=>{
@@ -137,7 +137,7 @@ function uploadView(){renderLoadedKeyCoverage();const taskSummary=$('loadedTaskS
   const cls=rtc&&duplicates.has(f)?'upload-warning-both':rtc?'upload-warning-rtc':duplicates.has(f)?'upload-warning-duplicate':'';
   return '<tr class="'+cls+'" title="'+esc(details.join(' · '))+'"><td>'+esc(f.name)+'</td><td>'+esc(f.meta.Session_type||f.sessionType||'Unknown')+'</td><td>'+p.trials+'</td><td>'+(finite(p.minutes)?(p.minutes/60).toFixed(1):'—')+'</td><td>'+esc(warnings.join(' · '))+'</td></tr>'
  }).join('')+'</tbody></table>' :'';
- updateDatasetButtons();
+ updateDatasetButtons();return preview;
 }
 // Preview unfiltered, unsynchronized device counters on their recorded clock.
 let uploadPreviewFocus=null;
