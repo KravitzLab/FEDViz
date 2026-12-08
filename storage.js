@@ -343,7 +343,9 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  }
  async function chooseSessionFolder(entry){
   try{
-   const folder=await window.showDirectoryPicker({mode:'readwrite'});
+   const selected=await window.showDirectoryPicker({mode:'readwrite',startIn:'documents',id:'fedviz-session-folder'});
+   // Selecting Documents authorizes creation of the dedicated subfolder; selecting another folder uses it directly.
+   const folder=/^documents$/i.test(selected.name)?await selected.getDirectoryHandle('FEDViz',{create:true}):selected;
    if(entry){
     const existing=await folderFile(folder,entry.name);
     const revision=existing?await protectFolderSession(existing):null;
@@ -354,7 +356,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
     });
    }
    await datasetTransaction('readwrite',store=>store.put(folder,'session-folder'));
-   sessionFolder=folder;sessionStatus('');await refreshRecentSessions();
+   sessionFolder=folder;updateSessionFolderButton();sessionStatus('Saving new sessions to '+folder.name+'.');await refreshRecentSessions();
   }catch(e){if(e.name!=='AbortError')sessionStatus('Could not select folder: '+e.message)}
  }
  const sessionPrefix='named-session:';
@@ -403,7 +405,8 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    // Only collapse recovery into a named row when its actual storage origin matches.
    $('lastDatasetRow').classList.toggle('last-used-in-list',!!lastEntry);
    list.replaceChildren();
-   if(folderSupported&&sessionFolder){const label=document.createElement('div');label.className='session-open-detail';label.textContent='Saving to: '+sessionFolder.name+' · ';const change=document.createElement('button');change.type='button';change.className='session-folder-link';change.textContent='Change folder';change.onclick=()=>chooseSessionFolder();label.append(change);if(!folderReadable){const reconnect=document.createElement('button');reconnect.type='button';reconnect.className='session-folder-link';reconnect.textContent='Reconnect folder';reconnect.onclick=async()=>{try{if(!await folderPermission(true))throw Error('Permission denied');await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',reconnect)}const disconnect=document.createElement('button');disconnect.type='button';disconnect.className='session-folder-link';disconnect.textContent='Use browser storage';disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>store.delete('session-folder'));sessionFolder=null;await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',disconnect);list.append(label)}
+   if(folderSupported&&!sessionFolder){const choose=document.createElement('button');choose.type='button';choose.className='session-folder-link';choose.textContent='Choose session folder (Documents/FEDViz)';choose.onclick=()=>chooseSessionFolder();list.append(choose)}
+   if(folderSupported&&sessionFolder){const label=document.createElement('div');label.className='session-open-detail';label.textContent='Saving to: '+sessionFolder.name+' · ';const change=document.createElement('button');change.type='button';change.className='session-folder-link';change.textContent='Change folder';change.onclick=()=>chooseSessionFolder();label.append(change);if(!folderReadable){const reconnect=document.createElement('button');reconnect.type='button';reconnect.className='session-folder-link';reconnect.textContent='Reconnect folder';reconnect.onclick=async()=>{try{if(!await folderPermission(true))throw Error('Permission denied');await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',reconnect)}const disconnect=document.createElement('button');disconnect.type='button';disconnect.className='session-folder-link';disconnect.textContent='Use browser storage';disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>store.delete('session-folder'));sessionFolder=null;updateSessionFolderButton();await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};label.append(' · ',disconnect);list.append(label)}
    entries.sort((a,b)=>Number(b===lastEntry)-Number(a===lastEntry)||Math.max(b.modified,b.opened)-Math.max(a.modified,a.opened)||a.name.localeCompare(b.name));
    const sessionSummary=$('recentSessionList')?.closest('details')?.querySelector('summary');if(sessionSummary)sessionSummary.textContent='Saved sessions ('+entries.length+')';
    if(!entries.length){const p=document.createElement('p');p.textContent='No named sessions saved yet.';list.append(p)}
@@ -467,6 +470,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    name=answer.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/\.(viz|json)$/i,'')+'.json';
    if(projectAutosaveConflict&&name===lastDatasetSessionName){appAlert('Choose a different name to keep the newer save.');return}
    origin=sessionFolder?{location:'folder',folder:sessionFolder}:{location:'browser'};
+   if(origin.location==='folder'&&!await folderPermission()){let granted=false;try{granted=await folderPermission(true)}catch{}if(!granted){if(!await appConfirm('Session folder access is unavailable. Save this new session in browser storage instead?'))return;origin={location:'browser'}}}
   }
   try{
   if(origin.location==='folder'){
@@ -498,9 +502,11 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   if(progress){progress.status.textContent='Saved '+name;progress.dialog.classList.add('session-save-success');await new Promise(resolve=>setTimeout(resolve,1000));}
   }finally{if(progress?.dialog.open)progress.dialog.close();}
  }
+ function updateSessionFolderButton(){const button=$('chooseSessionFolder');if(!button)return;button.hidden=!folderSupported;button.textContent=sessionFolder?'Change session folder ('+sessionFolder.name+')':'Choose session folder';}
  function initRecentSessions(){
+  updateSessionFolderButton();const button=$('chooseSessionFolder');if(button)button.onclick=()=>chooseSessionFolder();
   if(!$('recentSessions'))return;
-  if(folderSupported)datasetTransaction('readonly',(store,done)=>{const req=store.get('session-folder');req.onsuccess=()=>done(req.result)}).then(handle=>{sessionFolder=handle||null;return refreshRecentSessions()}).catch(()=>refreshRecentSessions());else refreshRecentSessions();
+  if(folderSupported)datasetTransaction('readonly',(store,done)=>{const req=store.get('session-folder');req.onsuccess=()=>done(req.result)}).then(handle=>{sessionFolder=handle||null;updateSessionFolderButton();return refreshRecentSessions()}).catch(()=>refreshRecentSessions());else refreshRecentSessions();
  }
  initRecentSessions();
 
