@@ -27,7 +27,7 @@
   encounters=encounters.filter(e=>e.time>0);
   for(let i=0;i<mice.length;i++)for(let j=i+1;j<mice.length;j++){
    let a=mice[i],b=mice[j];if(a.x>b.x)[a,b]=[b,a];
-   if(a.royalStage||b.royalStage||a.social||b.social||a.cooldown||b.cooldown||b.x-a.x>51)continue;
+   if(a.flee||b.flee||a.royalStage||b.royalStage||a.social||b.social||a.cooldown||b.cooldown||b.x-a.x>51)continue;
    const center=clamp((a.x+b.x)/2,22,Math.max(22,max-22));
    a.x=clamp(center-22,0,max);b.x=clamp(center+22,0,max);a.dir=1;b.dir=-1;
    for(const m of [a,b]){m.social=true;m.el.classList.remove('walking');m.el.classList.add('sniffing')}
@@ -95,26 +95,31 @@
   for(let i=0;i<24;i++){const p=document.createElement('i'),a=i*2*Math.PI/24,d=22+Math.random()*35;p.style.setProperty('--dx',Math.round(Math.cos(a)*d)+'px');p.style.setProperty('--dy',Math.round(Math.sin(a)*d*.8)+'px');p.style.setProperty('--size',(5+Math.random()*8).toFixed(1)+'px');p.style.setProperty('--delay',(Math.random()*.12).toFixed(2)+'s');burst.append(p)}
   header.append(burst);(m.sparkles||=[]).push(burst);
  }
- function teleport(m,hit){
+ function teleport(m,hit,drop=true){
   if(m.teleportCooldown>0)return;
   const {max}=limits(),dir=hit<m.x+33?1:-1,dist=100+Math.random()*80;
   m.target=clamp(m.x+dir*dist,0,max);if(Math.abs(m.target-m.x)<Math.min(75,max/2))m.target=clamp(m.x-dir*dist,0,max);
   m.royalStage='vanish';m.royalPause=.35;m.wait=0;m.flee=0;m.cooldown=5;m.teleportCooldown=2;
-  m.el.classList.remove('walking','sniffing','fleeing');m.el.classList.add('royal-vanish');dropCrown(m);sparkle(m);
+  m.el.classList.remove('walking','sniffing','fleeing');m.el.classList.add('royal-vanish');if(drop)dropCrown(m);sparkle(m);
  }
- function flee(m,e){
+ function flee(m,e,hover=false){
   if(!enabled||reduced.matches||m.royalStage)return;
   const {max}=limits(),base=header.getBoundingClientRect(),hit=e.clientX-base.left;
   for(const encounter of encounters.filter(o=>o.a===m||o.b===m)){
    for(const other of [encounter.a,encounter.b]){other.social=false;other.wait=0;other.cooldown=5;other.el.classList.remove('sniffing');next(other)}
   }
   encounters=encounters.filter(o=>o.a!==m&&o.b!==m);
-  if(m.crown){teleport(m,hit);return}
-  m.wait=0;m.cooldown=5;m.flee=1.2;
+  if(m.crown){
+   if(!hover){teleport(m,hit);return}
+   const rect=m.el.getBoundingClientRect();
+   const gap=Math.max(0,rect.left-e.clientX,e.clientX-rect.right,rect.top-e.clientY,e.clientY-rect.bottom);
+   if(gap<=20&&!(m.teleportCooldown>0)){teleport(m,hit,false);return}
+  }
+  m.wait=0;m.cooldown=5;m.flee=hover&&m.crown?0:1.2;
   const dir=hit<m.x+33?1:-1,dist=110+Math.random()*100;
   m.target=clamp(m.x+dir*dist,0,max);
   if(Math.abs(m.target-m.x)<45)m.target=clamp(m.x-dir*dist,0,max);
-  m.el.classList.remove('sniffing');m.el.classList.add('walking','fleeing');
+  m.el.classList.remove('sniffing');m.el.classList.add('walking');if(m.flee>0)m.el.classList.add('fleeing');
  }
  function tick(now){
   if(!enabled||document.hidden||reduced.matches)return;
@@ -163,6 +168,19 @@
    resume();
   }
  }
+ // React only to moving mouse pointers; touch keeps its original behavior.
+ document.addEventListener('pointermove',e=>{
+  if(!enabled||reduced.matches||document.hidden||e.pointerType!=='mouse'||(!e.movementX&&!e.movementY))return;
+  for(const m of mice){
+   if(m.royalStage)continue;
+   const r=m.el.getBoundingClientRect();
+   const gap=Math.hypot(Math.max(0,r.left-e.clientX,e.clientX-r.right),Math.max(0,r.top-e.clientY,e.clientY-r.bottom));
+   if(gap>50)continue;
+   const now=performance.now(),urgent=m.crown&&gap<=20&&!(m.teleportCooldown>0);
+   if(!urgent&&now-(m.lastHover??-Infinity)<180)continue;
+   m.lastHover=now;flee(m,e,true);
+  }
+ },{passive:true});
  button.addEventListener('click',()=>set(!enabled));
  document.addEventListener('visibilitychange',resume);
  reduced.addEventListener('change',()=>{if(reduced.matches)for(const m of mice)clearRoyal(m);resume()});
