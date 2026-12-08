@@ -35,7 +35,7 @@
    const counts=fs.map(f=>({f,n:rlTrialData(f.rows).data.length}));
    const short=counts.filter(o=>o.n<1000),eligible=counts.filter(o=>o.n>=200);
    if(!eligible.length||(short.length&&counts.some(o=>!rlBetaCache.has(o.f.rows)))){
-    $('summary').textContent=fs.length+' bandit recordings';
+    $('summary').textContent='';
     $('body').innerHTML='<h2>Reinforcement learning · Beta</h2><div class="rl-fit-review"><p class="circadian-duration-warning" role="alert"><strong>Warning:</strong> '+short.length+' of '+fs.length+' recordings have fewer than 1,000 trials. Model fitting is unlikely to be reliable with short recordings.</p><p>Recommended: at least 1,000 trials per recording. Minimum: 200 trials; '+eligible.length+' of '+fs.length+' recordings meet the minimum.</p>'+(eligible.length?'<button type="button" id="rlTryAnyway">Try anyway</button>':'<p>No recordings meet the minimum trial count.</p>')+'</div>';
     const button=$('rlTryAnyway');
     if(button)button.onclick=()=>{button.disabled=true;button.textContent='Fitting models…';setTimeout(()=>{if(button.isConnected&&view==='Reinforcement Learning')rlBetaView(fs,true)},50)};
@@ -43,7 +43,7 @@
    }
   }
   const records=fs.map(f=>({f,v:rlBetaFit(f.rows)})).filter(r=>r.v),quality=[['RL_test_pseudo_R2','Held-out pseudo-R²'],['RL_test_auc','Held-out ROC AUC'],['RL_test_logloss','Held-out log loss'],['RL_test_gain','Held-out gain vs side bias']],metrics=[['RL_alpha','Learning rate (α)'],['RL_beta','Inverse temperature (β)'],['RL_lapse','Lapse rate'],['RL_bias','Right-port bias (log odds)']];
-  $('summary').textContent=records.length+' of '+fs.length+' recordings fitted';
+  $('summary').textContent=records.length===fs.length?'':records.length+' of '+fs.length+' recordings fitted';
   const all=fs.map(f=>({f,v:rlBetaFit(f.rows)})),usable=records.filter(rlScreenPass),fitGroups=dynamicsGroups(all),passes=rlScreenPass;
   const showParameters=rlComparisonEligible(fitGroups,passes);
   const omittedTrials=fs.reduce((n,f)=>n+rlTrialData(f.rows).unknown,0);
