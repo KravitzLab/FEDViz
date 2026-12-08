@@ -1,30 +1,19 @@
-// Discover SSPsyGene archive paths from a user-authorized local folder.
-// No Box credentials, network requests, database, or alternate analysis path.
-function sspDriveArchives(list){
- const out=[];
- for(const file of Array.from(list)){
-  const path=file.webkitRelativePath||file.name,parts=path.split('/');
-  if(!/\.zip$/i.test(file.name)||parts.some(p=>p.startsWith('.')||p==='__MACOSX'))continue;
-  const i=parts.findIndex(p=>/^\d+_[A-Za-z0-9][A-Za-z0-9_-]*$/.test(p));
-  if(i<0||parts.length!==i+4||!/^\d+_/.test(parts[i+1])||parts[i+2].toUpperCase()!=='L1')continue;
-  out.push({file,path,gene:parts[i],assay:parts[i+1],folder:'L1'});
- }
- return out.sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true}));
-}
+// Browse only directory handles; never recursively enumerate Behavior contents.
 function initSSPDrive(){
- const el=id=>document.getElementById(id),panel=el('sspDrivePanel'),toggle=el('sspDriveToggle'),picker=el('sspDriveFolder'),gene=el('sspDriveGene'),assay=el('sspDriveAssay'),folders=el('sspDriveFolders'),status=el('sspDriveStatus'),button=el('sspDriveImport'),storage='fedviz-ssp-drive-enabled';
- let catalog=[],busy=false;
- function show(on){panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='SSPsyGene loader: '+(on?'On':'Off');try{localStorage.setItem(storage,on?'1':'0')}catch{}if(!on){catalog=[];picker.value='';rebuildGenes();status.textContent='Choose the Behavior folder in Box Drive.'}}
- function options(select,values,placeholder){select.replaceChildren(new Option(placeholder,''));for(const value of [...new Set(values)])select.add(new Option(value.replace(/^\d+_/,''),value));select.disabled=!values.length}
- function selected(){return catalog.filter(x=>x.gene===gene.value&&x.assay===assay.value)}
- function update(){const n=selected().length;button.disabled=busy||!n;status.textContent=catalog.length? n+' ZIP '+(n===1?'archive':'archives')+' selected · '+catalog.length+' discovered':'No matching L1 ZIP archives. Choose the SSPsyGene Behavior folder.'}
- function rebuildFolders(){folders.replaceChildren();update()}
- function rebuildAssays(){options(assay,catalog.filter(x=>x.gene===gene.value).map(x=>x.assay),'Select assay');if(assay.options.length===2)assay.selectedIndex=1;rebuildFolders()}
- function rebuildGenes(){options(gene,catalog.map(x=>x.gene),'Select gene');if(gene.options.length===2)gene.selectedIndex=1;rebuildAssays()}
- let enabled=false;try{enabled=localStorage.getItem(storage)==='1'}catch{}show(enabled);
- toggle.onclick=()=>show(panel.hidden);
- picker.onchange=()=>{if(busy)return;catalog=sspDriveArchives(picker.files);rebuildGenes();picker.value=''};
- gene.onchange=rebuildAssays;assay.onchange=rebuildFolders;
- button.onclick=async()=>{if(busy||datasetBusy||importInProgress()||sessionLoadingActive)return;const archives=selected();if(!archives.length)return;busy=true;picker.disabled=gene.disabled=assay.disabled=true;folders.querySelectorAll('input').forEach(x=>x.disabled=true);update();try{await load(archives.map(x=>x.file))}catch(e){appAlert('SSPsyGene import failed: '+e.message)}finally{busy=false;picker.disabled=false;gene.disabled=!catalog.length;assay.disabled=!gene.value;folders.querySelectorAll('input').forEach(x=>x.disabled=false);update()}};
+ const el=id=>document.getElementById(id),panel=el('sspDrivePanel'),toggle=el('sspDriveToggle'),picker=el('sspDriveFolder'),gene=el('sspDriveGene'),assay=el('sspDriveAssay'),status=el('sspDriveStatus'),button=el('sspDriveImport'),storage='fedviz-ssp-drive-enabled';
+ let root=null,genes=new Map(),assays=new Map(),archives=[],generation=0,busy=false;
+ const supported=typeof window.showDirectoryPicker==='function';
+ function options(select,values,placeholder){select.replaceChildren(new Option(placeholder,''));for(const value of [...values].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})))select.add(new Option(value.replace(/^\d+_/,''),value));select.disabled=busy||select.options.length===1}
+ function clear(){generation++;root=null;genes=new Map();assays=new Map();archives=[];options(gene,[],'Select gene');options(assay,[],'Select assay');button.disabled=true;status.textContent=supported?'Choose the Behavior folder in Box Drive.':'Folder browsing requires Chrome or Edge. In this browser, select the L1 ZIP directly using the regular FEDViz file picker.'}
+ function show(on){panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='SSPsyGene loader: '+(on?'On':'Off');try{localStorage.setItem(storage,on?'1':'0')}catch{}if(!on&&!busy)clear()}
+ async function directories(handle,pattern){const result=new Map();for await(const [name,entry] of handle.entries())if(entry.kind==='directory'&&pattern.test(name))result.set(name,entry);return result}
+ function update(){button.disabled=busy||!archives.length;status.textContent=archives.length?archives.length+' L1 ZIP '+(archives.length===1?'archive':'archives')+' ready to import':'No L1 ZIP archives selected.'}
+ async function chooseAssay(){const id=++generation;archives=[];button.disabled=true;if(!assays.has(assay.value)){update();return}status.textContent='Finding L1 ZIP files…';try{const dir=await assays.get(assay.value).getDirectoryHandle('L1');const found=[];for await(const [name,handle] of dir.entries())if(handle.kind==='file'&&/\.zip$/i.test(name)&&!name.startsWith('.'))found.push({name,handle,path:[root.name,gene.value,assay.value,'L1',name].join('/')});if(id!==generation)return;archives=found.sort((a,b)=>a.name.localeCompare(b.name));update()}catch(e){if(id===generation)status.textContent='Cannot read L1 folder: '+e.message}}
+ async function chooseGene(){const id=++generation;archives=[];assays=new Map();button.disabled=true;options(assay,[],'Select assay');if(!genes.has(gene.value)){update();return}status.textContent='Finding assays…';try{const found=await directories(genes.get(gene.value),/^\d+_/);if(id!==generation)return;assays=found;options(assay,assays.keys(),'Select assay');status.textContent='Select an assay.';if(assays.size===1){assay.selectedIndex=1;await chooseAssay()}}catch(e){if(id===generation)status.textContent='Cannot list assays: '+e.message}}
+ let enabled=false;try{enabled=localStorage.getItem(storage)==='1'}catch{}clear();show(enabled);picker.disabled=!supported;
+ toggle.onclick=()=>{if(!busy)show(panel.hidden)};
+ picker.onclick=async()=>{if(!supported||busy)return;try{const handle=await window.showDirectoryPicker({mode:'read',id:'sspsygene-behavior'});if(panel.hidden)return;clear();const id=generation;root=handle;status.textContent='Finding gene folders…';const found=await directories(handle,/^\d+_[A-Za-z0-9][A-Za-z0-9_-]*$/);if(id!==generation)return;genes=found;options(gene,genes.keys(),'Select gene');status.textContent=genes.size?genes.size+' gene folders found. Select a gene.':'No numbered gene folders found. Choose the Behavior folder.';if(genes.size===1){gene.selectedIndex=1;await chooseGene()}}catch(e){if(e.name!=='AbortError')status.textContent='Cannot open folder: '+e.message}};
+ gene.onchange=chooseGene;assay.onchange=chooseAssay;
+ button.onclick=async()=>{if(busy||datasetBusy||importInProgress()||sessionLoadingActive||!archives.length)return;busy=true;picker.disabled=gene.disabled=assay.disabled=button.disabled=true;try{const selected=[];for(const a of archives){status.textContent='Opening '+a.name+'…';const f=await a.handle.getFile();selected.push({name:f.name,webkitRelativePath:a.path,originalFile:f,text:()=>f.text(),arrayBuffer:()=>f.arrayBuffer()})}await load(selected)}catch(e){appAlert('SSPsyGene import failed: '+e.message)}finally{busy=false;picker.disabled=!supported;gene.disabled=!genes.size;assay.disabled=!assays.size;update()}};
 }
 if(typeof document!=='undefined')initSSPDrive();
