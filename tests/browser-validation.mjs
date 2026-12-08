@@ -199,6 +199,7 @@ try{
    await tab(page,'Key');
    const button=page.getByRole('button',{name:'Download Key (CSV)'});
    assert.ok(await button.isVisible());assert.ok(await page.locator('#keySidebarOptions #exportKey').count()===1);
+   assert.ok(await page.evaluate(()=>Array.from(document.querySelectorAll('#keyTable input[data-field="Group"]')).every(el=>el.getAttribute('aria-label')==='Group '+files[Number(el.dataset.i)].name)),'Key rows retain original recording indices');
    const group=page.locator('#keyTable input[data-field="Group"]').first();await group.fill('Download feedback test');await group.press('Tab');
    await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
    const promise=page.waitForEvent('download');await button.click();const download=await promise;assert.equal(download.suggestedFilename(),'FEDViz_key.csv');
