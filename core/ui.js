@@ -144,11 +144,12 @@ let uploadPreviewFocus=null;
 function previewMouseLabel(f){return String(f.meta.Mouse_ID||f.meta.id||'').trim()||f.name.split(/[\\/]/).pop()}
 function previewShortLabel(label){return label.length>26?label.slice(0,13)+'…'+label.slice(-10):label}
 function uploadPreviewWarnings(scoped){
- const panel=$('uploadPreviewWarnings'),groups=duplicateGroups().map(g=>g.filter(f=>scoped.includes(f))).filter(g=>g.length);
+ const panel=$('uploadPreviewWarnings'),scope=new Set(scoped),groups=duplicateGroups().map(g=>g.filter(f=>scope.has(f))).filter(g=>g.length);
  if(!groups.some(g=>g.includes(uploadPreviewFocus)))uploadPreviewFocus=null;
  panel.hidden=!groups.length;
  panel.innerHTML=groups.length?'<strong>Warning: Possible duplicates</strong> (resolve below)<div class="preview-duplicate-list">'+groups.map(g=>'<div class="preview-duplicate-group">'+g.map((f,i)=>{const label=previewMouseLabel(f),same=g.filter(o=>previewMouseLabel(o)===label);return (i?'<span aria-hidden="true"> ↔ </span>':'')+'<button type="button" title="'+esc(f.name)+'" style="color:var(--duplicate-trace-'+(i%2?'purple':'red')+')" data-preview-duplicate="'+files.indexOf(f)+'" aria-pressed="'+(f===uploadPreviewFocus)+'">'+esc(previewShortLabel(label)+(same.length>1?' ('+(same.indexOf(f)+1)+')':''))+'</button>'}).join('')+'</div>').join('')+'</div>':'';
  panel.querySelectorAll('[data-preview-duplicate]').forEach(b=>b.onclick=()=>{const f=files[+b.dataset.previewDuplicate];uploadPreviewFocus=uploadPreviewFocus===f?null:f;uploadPelletPreview();panel.querySelector('[data-preview-duplicate="'+b.dataset.previewDuplicate+'"]')?.focus()});
+ return groups;
 }
 document.addEventListener('click',e=>{if(uploadPreviewFocus&&!e.target.closest('[data-preview-duplicate],#uploadPreviewControls')){uploadPreviewFocus=null;uploadPelletPreview()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&uploadPreviewFocus){uploadPreviewFocus=null;uploadPelletPreview()}});
@@ -188,25 +189,42 @@ function cachedUploadPreviewData(f,beam,elapsed){
  uploadPreviewDataCache.set(rows,{length:rows.length,beam,elapsed,data});
  return data;
 }
+// Reuse an already rendered preview only when its complete inputs are unchanged.
+const uploadPreviewPlots=new WeakMap();
+function sameUploadPreviewPlot(old,next){
+ return !!old&&old.ready&&old.beam===next.beam&&old.elapsed===next.elapsed&&old.theme===next.theme&&old.width===next.width&&old.height===next.height&&old.items.length===next.items.length&&old.items.every((a,i)=>{const b=next.items[i];return a.f===b.f&&a.data===b.data&&a.name===b.name&&a.color===b.color&&a.focused===b.focused&&a.opacity===b.opacity});
+}
 function uploadPelletPreview(){
  const all=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
  $('uploadPreviewAxisLabel').textContent=elapsed?'Elapsed hours':'Date / time';
- uploadPreviewWarnings(all);
+ const duplicateSets=uploadPreviewWarnings(all);
  const scoped=all;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
- if(!scoped.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
+ if(!scoped.length){uploadPreviewPlots.delete(el);if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
  const beam=beamOnly(all);
  el.dataset.helpMetric=beam?'Activity (%)':'';
- const ordered=uploadPreviewFocus?[...scoped.filter(f=>f!==uploadPreviewFocus),uploadPreviewFocus]:scoped;
- const traces=ordered.map(f=>{
-  const i=all.indexOf(f),focused=f===uploadPreviewFocus,muted=!!uploadPreviewFocus&&!focused,traceColor=muted?'#8b929c':focused?getComputedStyle($('uploadPreviewWarnings')).getPropertyValue('--duplicate-trace-'+(duplicateGroups().map(g=>g.filter(o=>all.includes(o))).find(g=>g.includes(f)).indexOf(f)%2?'purple':'red')).trim():palette[i%palette.length],traceOpacity=muted?.23:focused?1:.75;
-  const {x,y,hasCounter}=cachedUploadPreviewData(f,beam,elapsed);
+ const positions=new Map(all.map((f,i)=>[f,i])),ordered=uploadPreviewFocus?[...scoped.filter(f=>f!==uploadPreviewFocus),uploadPreviewFocus]:scoped;
+ const focusGroup=uploadPreviewFocus?duplicateSets.find(g=>g.includes(uploadPreviewFocus)):null;
+ const focusColor=focusGroup?getComputedStyle($('uploadPreviewWarnings')).getPropertyValue('--duplicate-trace-'+(focusGroup.indexOf(uploadPreviewFocus)%2?'purple':'red')).trim():'';
+ const items=ordered.map(f=>{
+  const focused=f===uploadPreviewFocus,muted=!!uploadPreviewFocus&&!focused;
+  return {f,data:cachedUploadPreviewData(f,beam,elapsed),name:esc(previewMouseLabel(f)),color:muted?'#8b929c':focused?focusColor:palette[positions.get(f)%palette.length],focused,opacity:muted?.23:focused?1:.75};
+ }).filter(item=>item.data.x.length);
+ const next={beam,elapsed,theme:document.documentElement.dataset.theme,width:el.clientWidth,height:el.clientHeight,items,ready:false};
+ const old=uploadPreviewPlots.get(el),layout=el._fullLayout;
+ // Do not skip a redraw after manual zoom/pan or when the preview is hidden/resized.
+ if(next.width>0&&next.height>0&&layout?.xaxis?.autorange===true&&layout?.yaxis?.autorange===true&&sameUploadPreviewPlot(old,next))return;
+ const traces=items.map(({data,name,color:traceColor,focused,opacity:traceOpacity})=>{
+  const {x,y,hasCounter}=data;
   if(beam){
-   return {type:'scatter',mode:'lines+markers',name:esc(previewMouseLabel(f)),x:x.slice(),y:y.slice(),connectgaps:false,line:{width:focused?2.8:1.4,color:traceColor},marker:{size:focused?4:3,color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hour midpoint: %{x:.1f}<br>Hourly mean activity: %{y:.2f}%<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M} (hour midpoint)<br>Hourly mean activity: %{y:.2f}%<extra></extra>'};
+   return {type:'scatter',mode:'lines+markers',name,x:x.slice(),y:y.slice(),connectgaps:false,line:{width:focused?2.8:1.4,color:traceColor},marker:{size:focused?4:3,color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hour midpoint: %{x:.1f}<br>Hourly mean activity: %{y:.2f}%<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M} (hour midpoint)<br>Hourly mean activity: %{y:.2f}%<extra></extra>'};
   }
-  return {type:'scatter',mode:'lines',name:esc(previewMouseLabel(f))+(hasCounter?'':' (Pellet events)'),x:x.slice(),y:y.slice(),connectgaps:false,line:{width:focused?2.8:1.2,shape:'hv',color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hours: %{x:.2f}<br>Pellets: %{y}<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M:%S}<br>Pellets: %{y}<extra></extra>'};
- }).filter(t=>t.x.length);
- if(!traces.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='<p>No valid timestamps available for the recording preview.</p>';return}
- Plotly.react(el,traces,{height:290,margin:{l:60,r:16,t:12,b:32},font:{family:'Inter, Arial',size:11,color:'#21364c'},showlegend:false,hovermode:'closest',xaxis:{type:elapsed?'linear':'date',title:'',showgrid:false,automargin:true,autorange:true},yaxis:{title:beam?'Hourly mean activity (%)':'Cumulative pellet count',rangemode:'tozero',autorange:true,showgrid:false,automargin:true}},{responsive:true,displaylogo:false,displayModeBar:false});
+  return {type:'scatter',mode:'lines',name:name+(hasCounter?'':' (Pellet events)'),x:x.slice(),y:y.slice(),connectgaps:false,line:{width:focused?2.8:1.2,shape:'hv',color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hours: %{x:.2f}<br>Pellets: %{y}<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M:%S}<br>Pellets: %{y}<extra></extra>'};
+ });
+ if(!traces.length){uploadPreviewPlots.delete(el);if(el._fullLayout)Plotly.purge(el);el.innerHTML='<p>No valid timestamps available for the recording preview.</p>';return}
+ uploadPreviewPlots.set(el,next);
+ const rendered=Plotly.react(el,traces,{height:290,margin:{l:60,r:16,t:12,b:32},font:{family:'Inter, Arial',size:11,color:'#21364c'},showlegend:false,hovermode:'closest',xaxis:{type:elapsed?'linear':'date',title:'',showgrid:false,automargin:true,autorange:true},yaxis:{title:beam?'Hourly mean activity (%)':'Cumulative pellet count',rangemode:'tozero',autorange:true,showgrid:false,automargin:true}},{responsive:true,displaylogo:false,displayModeBar:false});
+ Promise.resolve(rendered).then(()=>{if(uploadPreviewPlots.get(el)===next){next.width=el.clientWidth;next.height=el.clientHeight;next.ready=true}},()=>{if(uploadPreviewPlots.get(el)===next)uploadPreviewPlots.delete(el)});
+ return rendered;
 }
 function keyFilenameCell(f,i){
  const full=String(f.name),label=esc(full);

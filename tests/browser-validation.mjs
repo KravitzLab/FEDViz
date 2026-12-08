@@ -122,6 +122,29 @@ try{
 
  await check('Extended independent numerical references',async()=>{const {page,context}=await fresh();try{await checkExtendedReference(page)}finally{await context.close()}});
  await check('Scale and session round trip benchmarks',async()=>{const {page,context}=await fresh();try{await checkScaleAndRecovery(page)}finally{await context.close()}});
+ await check('Unchanged upload previews skip redraws without hiding data or metadata changes',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(async()=>{
+    const csv='DateTime,Event,Session_Type,Active_Poke,Pellet_Count,Left_Poke_Count\n2025-01-01 18:00:00,Left,FR1,Left,0,1\n2025-01-01 18:00:01,Pellet,FR1,Left,1,1';
+    await load([new File([csv],'preview.csv')]);
+    const el=$('uploadPelletPreview');await Promise.all(el._promises||[]);
+    await uploadPelletPreview();await new Promise(requestAnimationFrame);
+    const original=Plotly.react;let calls=0;
+    Plotly.react=function(...args){if(args[0]===el)calls++;return original.apply(this,args)};
+    try{
+     await uploadPelletPreview();const unchanged=calls;
+     files[0].meta.Mouse_ID='Renamed';await uploadPelletPreview();const renamed=el.data[0].name;
+     $('uploadAbsoluteTime').checked=true;await uploadPelletPreview();const absolute=el._fullLayout.xaxis.type==='date';
+     await Plotly.relayout(el,{'xaxis.autorange':false,'xaxis.range':['2025-01-01 18:00:00','2025-01-01 18:00:02']});
+     const before=calls;await uploadPelletPreview();const zoomRedrawn=calls===before+1;
+     return {unchanged,renamed,absolute,zoomRedrawn,shape:el.data[0].line.shape,values:el.data[0].y};
+    }finally{Plotly.react=original}
+   });
+   assert.deepEqual(result,{unchanged:0,renamed:'Renamed',absolute:true,zoomRedrawn:true,shape:'hv',values:[0,1]});
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Batched imports preserve cancellation, progress and existing data',async()=>{
   const {page,context,errors}=await fresh();
   try{
