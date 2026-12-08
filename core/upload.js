@@ -41,7 +41,7 @@ function shortcutKeyRows(rows){
 function shortcutKeyMatches(rows,recordings){
  return recordings.some(f=>keyMatches(f,rows,recordings)?.length===1);
 }
-async function load(list,continuingDrop=false){
+async function load(list,continuingDrop=false,preferredGroup=''){
  if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){appAlert('Clear the synthetic sample before appending recordings.');return}
  if(!continuingDrop)importCancelled=false;importingFED=true;lockImportControls(true);setImportCancellable(true);
  let pending=[],sources=[],jobs=[],keyCandidates=[],done=0,skipped=0;const previousWarnings=uploadWarnings,logStart=logs.length;uploadWarnings=[];
@@ -110,7 +110,7 @@ async function load(list,continuingDrop=false){
   }
   if(autoKey)reconcileQCOverridesAfterKeyImport(firstKey);
   if(typeof fedAnalytics!=='undefined')fedAnalytics.record('import',pending);
-  loadedSources.push(...sources);uploadProgress('Updating analysis…',pending.length+' new recordings loaded');await uploadYield();render();
+  if(preferredGroup&&pending.some(f=>Object.keys(f.meta).includes(preferredGroup))){gx=preferredGroup;autoGroup=false;savePreferences()}loadedSources.push(...sources);uploadProgress('Updating analysis…',pending.length+' new recordings loaded');await uploadYield();render();
   if(pending.length||autoKey){uploadProgress('Saving dataset locally…','Keeping recordings available in this browser');await uploadYield();if(append&&lastDatasetSessionName)await rememberDataset(lastDatasetSessionName,null,lastDatasetSessionOrigin,{appended:true});else await rememberDataset()}
   uploadProgress('Import complete',pending.length+' recordings loaded'+(autoKey?' · key matched':'')+(skipped?' · '+skipped+' skipped':'')+(uploadWarnings.length?' · '+uploadWarnings.length+' warnings':''),1,1);
  }catch(e){if(e.name==='AbortError'){uploadWarnings=previousWarnings;logs.length=logStart;uploadProgress('Import cancelled','No new recordings added. Previously loaded data retained.',0,1)}else{uploadProgress('Import interrupted',e.message);console.error(e);render()}}
