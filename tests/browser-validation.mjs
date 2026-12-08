@@ -122,6 +122,30 @@ try{
 
  await check('Extended independent numerical references',async()=>{const {page,context}=await fresh();try{await checkExtendedReference(page)}finally{await context.close()}});
  await check('Scale and session round trip benchmarks',async()=>{const {page,context}=await fresh();try{await checkScaleAndRecovery(page)}finally{await context.close()}});
+ await check('Batched imports preserve cancellation, progress and existing data',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(async()=>{
+    let now=0;const batch=uploadProgressBatch(50,()=>now);
+    const first=batch('Stage','first',0,100);if(!first)return {error:'no initial yield'};await first;
+    now=49;const skipped=batch('Stage','skipped',1,100)===null;
+    now=50;const second=batch('Stage','second',2,100);if(!second)return {error:'no periodic yield'};await second;
+    const progress=$('fedUploadDetail').textContent==='second';
+    const csv=i=>'DateTime,Event,Session_Type,Active_Poke,Pellet_Count,Left_Poke_Count\n2025-01-01 18:00:00,Left,FR1,Left,0,1\n2025-01-01 18:00:01,Pellet,FR1,Left,1,1\n2025-01-01 18:00:'+String(2+i%50).padStart(2,'0')+',Status,FR1,Left,1,1';
+    const old=parse('existing.csv',csv(0));files=[old];selectedProtocol='FR1';
+    $('appendFEDData').checked=false;
+    const list=Array.from({length:100},(_,i)=>new File([csv(i)],'cancel-'+i+'.csv'));
+    const before=files;
+    // Cancel during the first explicit stage yield, before commit of pending data.
+    const pending=load(list);cancelFEDImport();await pending;
+    const retained=files===before&&files[0]===old&&$('fedUploadStatus').textContent==='Import cancelled'&&!importInProgress();
+    await load(list.slice(0,5));
+    return {skipped,progress,retained,imported:files.length,complete:$('fedUploadStatus').textContent==='Import complete',counts:files.every(f=>f.m.Total_pellets===1)};
+   });
+   assert.deepEqual(result,{skipped:true,progress:true,retained:true,imported:5,complete:true,counts:true});
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Folder grouping supports a single immediate parent folder',async()=>{
   const {page,context}=await fresh();
   try{

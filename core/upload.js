@@ -24,6 +24,16 @@ function checkImportCancelled(){if(importCancelled){const e=new Error('Import ca
 function setImportCancellable(active){$('cancelFEDUpload').hidden=!active;$('cancelFEDUpload').disabled=false}
 function cancelFEDImport(){importCancelled=true;$('cancelFEDUpload').disabled=true;uploadProgress('Cancelling import…','Stopping after the current operation')}
 const uploadYield=()=>new Promise(resolve=>setTimeout(resolve,0));
+// Keep the UI responsive without imposing a timer delay for every recording.
+// Each stage paints immediately, then yields at most once per 50 ms of work.
+function uploadProgressBatch(interval=50,now=()=>performance.now()){
+ let last=-Infinity;
+ return (status,detail,done,total)=>{
+  if(now()-last<interval)return null;
+  uploadProgress(status,detail,done,total);
+  return uploadYield().then(()=>{last=now()});
+ };
+}
 function uploadProgress(status,detail='',done=null,total=1){
  const panel=$('fedUploadProgress'),meter=$('fedUploadMeter');panel.hidden=false;
  $('fedUploadStatus').textContent=status;$('fedUploadDetail').textContent=detail;
@@ -50,8 +60,9 @@ async function load(list,continuingDrop=false,preferredGroup=''){
  const pathCollision='This filename or path is already in use. Use a unique filename or path to import this recording separately.';
  try{
   uploadProgress('Preparing import…',list.length+' selected files or archives');await uploadYield();checkImportCancelled();
+  const scanProgress=uploadProgressBatch();
   for(let i=0;i<list.length;i++){
-   const file=list[i];uploadProgress('Scanning files…',(i+1)+' / '+list.length+' · '+file.name,i,list.length);await uploadYield();checkImportCancelled();
+   const file=list[i],pause=scanProgress('Scanning files…',(i+1)+' / '+list.length+' · '+file.name,i,list.length);if(pause)await pause;checkImportCancelled();
    try{
     if(/\.zip$/i.test(file.name)){
      const z=await JSZip.loadAsync(file.originalFile||file),csv=Object.values(z.files).filter(item=>!item.dir&&/\.csv$/i.test(item.name)&&!item.name.includes('__MACOSX'));
@@ -65,9 +76,9 @@ async function load(list,continuingDrop=false,preferredGroup=''){
     }else throw Error('Unsupported recording file; choose a FED CSV or ZIP');
    }catch(e){if(e.name==='AbortError')throw e;logs.push(file.name+' · '+e.message);uploadWarnings.push(file.name+' — '+e.message)}
   }
-  const acceptedSources=new Set();
+  const acceptedSources=new Set(),importProgress=uploadProgressBatch();
   for(const job of jobs){
-   uploadProgress('Importing recordings · '+done+' / '+jobs.length,job.name,done,jobs.length);await uploadYield();checkImportCancelled();
+   const pause=importProgress('Importing recordings · '+done+' / '+jobs.length,job.name,done,jobs.length);if(pause)await pause;checkImportCancelled();
    try{
     if(names.has(job.name))throw Error(pathCollision);
     const txt=await job.read();checkImportCancelled();
@@ -102,8 +113,9 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   if(autoKey){key=autoKey.rows;keyMsg=autoKey.name;focusTask='';}
   if(key.length){
    let n=0;const all=files.length,added=new Set(pending),index=buildKeyMatchIndex(key,files),previousIndex=previousFiles.length?buildKeyMatchIndex(key,previousFiles):undefined;
+   const matchProgress=uploadProgressBatch();
    for(const f of files){
-    uploadProgress('Matching metadata · '+n+' / '+all,f.name,n,all);await uploadYield();
+    const pause=matchProgress('Matching metadata · '+n+' / '+all,f.name,n,all);if(pause)await pause;
     if(autoKey||added.has(f)){const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};match(f,files,index);if(effectiveSession(f)!==before)calc(f)}
     else if(previousFiles.length){const before=effectiveSession(f);reconcileAppendedKey(f,previousFiles,files,previousIndex,index);if(effectiveSession(f)!==before)calc(f)}
     n++;
