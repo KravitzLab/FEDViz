@@ -282,6 +282,8 @@ try{
     return {n:cohort.included.length,consistent:cohort.included.every(r=>other.find(o=>o.f.name===r.f.name)?.v[key]===r.v[key])};
    });
    assert.ok(agreement.n>0);assert.ok(agreement.consistent);
+   const redraws=await page.evaluate(async()=>{const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.value='10';document.body.append(slider);let draws=[];const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));try{bindLearningRedraw(slider,()=>{},()=>draws.push(+slider.value));slider.value='20';slider.dispatchEvent(new Event('input'));await frame();slider.dispatchEvent(new Event('change'));slider.value='30';slider.dispatchEvent(new Event('input'));slider.value='40';slider.dispatchEvent(new Event('input'));slider.dispatchEvent(new Event('change'));await frame();return draws}finally{slider.remove()}});
+   assert.deepEqual(redraws,[10,20,40],'slider commit does not redraw the same value twice');
    const download=page.waitForEvent('download');await page.evaluate(()=>saveMetricsExport());
    const file=await download;await file.saveAs('test-results/learning-metrics.csv');
    assert.deepEqual(errors,[]);
