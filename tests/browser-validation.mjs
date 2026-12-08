@@ -22,7 +22,8 @@ const scientificChecks=new Set([
  'Extended independent numerical references',
  'Scale and session round trip benchmarks',
  'Probable FED restarts split Bandit sequences without inventing reversals',
- 'BEAM dated source files match a single undated key row'
+ 'BEAM dated source files match a single undated key row',
+ 'RL worker preserves optimizer outputs and cancellation'
 ]);
 function advisory(name,fn){
  try{fn()}catch(e){
@@ -95,6 +96,27 @@ try{
   }finally{await context.close()}
  });
  
+ await check('RL worker preserves optimizer outputs and cancellation',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(async()=>{
+    const input={data:Array.from({length:240},(_,i)=>({right:i%3===0?1:0,reward:i%5<2?1:0,reset:i===0||i===120})),unknown:2,invalid:1};
+    const expected=rlFitKernel(input),worker=new Worker(rlWorkerURL);
+    let actual;try{actual=await new Promise((resolve,reject)=>{worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.result);worker.onerror=e=>reject(Error(e.message));worker.postMessage(input)})}finally{worker.terminate()}
+    const rows=[];rlTrialDataCache.set(rows,input);
+    const controller=new AbortController(),completed=await rlFitBatch([rows],controller.signal);
+    const cached={v:rlBetaCache.get(rows),predictions:rlBetaPredictions.get(rows)};
+    const canceledRows=[];rlTrialDataCache.set(canceledRows,input);
+    const cancel=new AbortController(),pending=rlFitBatch([canceledRows],cancel.signal);cancel.abort();
+    const canceled=await pending;
+    return {expected,actual,cached,completed,canceled,stale:rlBetaCache.has(canceledRows)};
+   });
+   assert.ok(result.expected.v,'fixture must be eligible');
+   assert.deepEqual(result.actual,result.expected);assert.deepEqual(result.cached,result.expected);
+   assert.equal(result.completed,true);assert.equal(result.canceled,false);assert.equal(result.stale,false);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Independent Python oracle: behavioral metrics across adversarial trial windows',async()=>{
   const {page,context,errors}=await fresh();
   try{

@@ -13,11 +13,13 @@
   }
   const result={data,unknown,invalid};rlTrialDataCache.set(rows,result);return result;
  }
- function rlBetaFit(rows){
-  if(rlBetaCache.has(rows))return rlBetaCache.get(rows);
-  const {data,unknown,invalid}=rlTrialData(rows),cut=Math.floor(data.length*.7);
+// The same numerical kernel runs in the page and in a same-origin worker.
+ function rlFitKernel({data,unknown,invalid}){
+  const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:NaN;
+ function historyAUC(y,s){const a=y.map((v,i)=>({y:v,s:s[i]})).sort((a,b)=>a.s-b.s),pos=y.reduce((a,b)=>a+b,0),neg=y.length-pos;if(!pos||!neg)return NaN;let rank=0;for(let i=0;i<a.length;){let j=i+1;while(j<a.length&&a[j].s===a[i].s)j++;for(let k=i;k<j;k++)if(a[k].y)rank+=(i+j+1)/2;i=j}return (rank-pos*(pos+1)/2)/(pos*neg)}
+  const cut=Math.floor(data.length*.7);
   const balanced=d=>[0,1].every(k=>d.filter(r=>r.right===k).length>=10&&d.filter(r=>r.reward===k).length>=10);
-  if(cut<140||data.length-cut<60||!balanced(data.slice(0,cut))||!balanced(data.slice(cut))){rlBetaCache.set(rows,null);return null}
+  if(cut<140||data.length-cut<60||!balanced(data.slice(0,cut))||!balanced(data.slice(cut))){return {v:null,predictions:[]}}
   const lo=[.001,0,0,-6],hi=[.999,20,.3,6],clamp=(v,i)=>Math.max(lo[i],Math.min(hi[i],v));
   function evaluate(p,end,start=0,predictions=null){let l=.5,r=.5,loss=0;const [alpha,beta,lapse,bias]=p;
    for(let i=0;i<end;i++){const t=data[i];if(t.reset)l=r=.5;const q=Math.max(1e-12,Math.min(1-1e-12,lapse*.5+(1-lapse)/(1+Math.exp(-(beta*(r-l)+bias)))));if(i>=start){loss-=Math.log(t.right?q:1-q);if(predictions)predictions.push({trial:i+1,observed:t.right,predicted:q})}if(t.right)r+=alpha*(t.reward-r);else l+=alpha*(t.reward-l)}
@@ -26,9 +28,63 @@
   function optimize(end,seeds){let best=null;for(const seed of seeds){let p=seed.slice(),score=evaluate(p,end),step=[.2,3,.06,1];for(let it=0;it<70;it++){let improved=false;for(let j=0;j<4;j++){let next=p,ns=score;for(const sign of [-1,1]){const q=p.slice();q[j]=clamp(p[j]+sign*step[j],j);if(q[j]===p[j])continue;const s=evaluate(q,end);if(s<ns-1e-9){next=q;ns=s}}if(ns<score){p=next;score=ns;improved=true}}if(!improved)step=step.map(x=>x*.5);if(Math.max(...step)<.001)break}if(!best||score<best.score)best={p,score}}return best}
   const seeds=[[.1,2,.02,0],[.5,5,.1,0],[.9,10,.02,0],[.25,12,.2,0]],fit=optimize(cut,seeds),full=optimize(data.length,[fit.p,...seeds.slice(0,3)]),[alpha,beta,lapse,bias]=full.p;
   const base=Math.max(.001,Math.min(.999,mean(data.slice(0,cut).map(r=>r.right)))),test=data.slice(cut),baseline=-mean(test.map(r=>Math.log(r.right?base:1-base))),predictions=[],loss=evaluate(fit.p,data.length,cut,predictions);
-  rlBetaPredictions.set(rows,predictions);
-  const v={RL_alpha:alpha,RL_beta:beta,RL_lapse:lapse,RL_bias:bias,RL_test_logloss:loss,RL_test_gain:baseline-loss,RL_test_accuracy:mean(predictions.map(t=>t.predicted===.5?.5:+((t.predicted>.5)===Boolean(t.observed)))),RL_test_auc:historyAUC(predictions.map(t=>t.observed),predictions.map(t=>t.predicted)),RL_test_pseudo_R2:baseline>0?1-loss/baseline:NaN,RL_train_trials:cut,RL_test_trials:test.length,RL_unknown_reward_trials:unknown,RL_invalid_trials:invalid,RL_boundary_fit:+full.p.some((q,i)=>Math.abs(q-lo[i])<.002*(hi[i]-lo[i])||Math.abs(q-hi[i])<.002*(hi[i]-lo[i]))};rlBetaCache.set(rows,v);return v;
+  const v={RL_alpha:alpha,RL_beta:beta,RL_lapse:lapse,RL_bias:bias,RL_test_logloss:loss,RL_test_gain:baseline-loss,RL_test_accuracy:mean(predictions.map(t=>t.predicted===.5?.5:+((t.predicted>.5)===Boolean(t.observed)))),RL_test_auc:historyAUC(predictions.map(t=>t.observed),predictions.map(t=>t.predicted)),RL_test_pseudo_R2:baseline>0?1-loss/baseline:NaN,RL_train_trials:cut,RL_test_trials:test.length,RL_unknown_reward_trials:unknown,RL_invalid_trials:invalid,RL_boundary_fit:+full.p.some((q,i)=>Math.abs(q-lo[i])<.002*(hi[i]-lo[i])||Math.abs(q-hi[i])<.002*(hi[i]-lo[i]))};return {v,predictions};
  }
+
+const rlWorkerURL=typeof document!=='undefined'?document.currentScript?.src:null;
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
+ self.onmessage=e=>{try{self.postMessage({result:rlFitKernel(e.data)})}catch(error){self.postMessage({error:String(error?.message||error)})}};
+}
+function rememberRLFit(rows,result){rlBetaCache.set(rows,result.v);rlBetaPredictions.set(rows,result.predictions);return result.v}
+function rlBetaFit(rows){return rlBetaCache.has(rows)?rlBetaCache.get(rows):rememberRLFit(rows,rlFitKernel(rlTrialData(rows)))}
+let activeRLFit=null;
+function cancelRLFit(){if(activeRLFit){activeRLFit.abort();activeRLFit=null}}
+async function rlFitBatch(rowsList,signal,progress=()=>{}){
+ let worker=null,workerFailed=false;
+ if(typeof Worker==='function'&&rlWorkerURL){try{worker=new Worker(rlWorkerURL)}catch(error){workerFailed=true}}
+ const stop=()=>{worker?.terminate();worker=null};
+ signal.addEventListener('abort',stop,{once:true});
+ try{
+  for(let i=0;i<rowsList.length;i++){
+   if(signal.aborted)return false;
+   const rows=rowsList[i];
+   if(!rlBetaCache.has(rows)){
+    const input=rlTrialData(rows);
+    let result;
+    if(worker&&!workerFailed){
+     result=await new Promise(resolve=>{
+      const w=worker;let settled=false;
+      const finish=value=>{if(settled)return;settled=true;signal.removeEventListener('abort',abort);w.onmessage=w.onerror=w.onmessageerror=null;resolve(value)};
+      const abort=()=>finish(undefined);
+      signal.addEventListener('abort',abort,{once:true});
+      w.onmessage=e=>finish(e.data.result);
+      w.onerror=e=>{e.preventDefault();finish(undefined)};
+      w.onmessageerror=()=>finish(undefined);
+      try{w.postMessage(input)}catch(error){finish(undefined)}
+     });
+     if(signal.aborted)return false;
+     if(!result){workerFailed=true;stop()}
+    }
+    if(!result){await new Promise(resolve=>setTimeout(resolve,0));if(signal.aborted)return false;result=rlFitKernel(input)}
+    if(signal.aborted)return false;
+    rememberRLFit(rows,result);
+   }
+   progress(i+1,rowsList.length);
+  }
+  return true;
+ }finally{signal.removeEventListener('abort',stop);stop()}
+}
+function startRLFitView(fs){
+ cancelRLFit();const controller=new AbortController();activeRLFit=controller;
+ $('summary').textContent='';$('metricsCSV').disabled=true;
+ $('body').innerHTML='<h2>Reinforcement learning · Beta</h2><div class="rl-fit-review"><p id="rlFitProgress" role="status" aria-live="polite">Fitting models…</p><progress id="rlFitMeter" max="'+fs.length+'" value="0"></progress> <button type="button" id="rlCancelFit">Cancel fitting</button></div>';
+ const status=$('rlFitProgress'),meter=$('rlFitMeter'),button=$('rlCancelFit');
+ const current=()=>!controller.signal.aborted&&activeRLFit===controller&&status.isConnected&&page===1&&view==='Reinforcement Learning';
+ button.onclick=()=>{cancelRLFit();status.textContent='Fitting canceled.';button.textContent='Resume fitting';button.onclick=()=>startRLFitView(fs)};
+ rlFitBatch(fs.map(f=>f.rows),controller.signal,(done,total)=>{if(current()){status.textContent='Fitting models: '+done+' of '+total+' recordings';meter.value=done}}).then(ok=>{
+  if(ok&&current()){activeRLFit=null;$('metricsCSV').disabled=false;rlBetaView(fs,true)}
+ }).catch(error=>{if(current()){activeRLFit=null;status.textContent='Model fitting failed: '+String(error?.message||error);button.textContent='Retry fitting';button.onclick=()=>startRLFitView(fs)}});
+}
  function rlBetaView(fs,tryAnyway=false){
   fs=fs.filter(isBandit);
   if(!tryAnyway){
@@ -42,6 +98,7 @@
     return;
    }
   }
+  if(fs.some(f=>!rlBetaCache.has(f.rows))){startRLFitView(fs);return}
   const records=fs.map(f=>({f,v:rlBetaFit(f.rows)})).filter(r=>r.v),quality=[['RL_test_pseudo_R2','Held-out pseudo-R²'],['RL_test_auc','Held-out ROC AUC'],['RL_test_logloss','Held-out log loss'],['RL_test_gain','Held-out gain vs side bias']],metrics=[['RL_alpha','Learning rate (α)'],['RL_beta','Inverse temperature (β)'],['RL_lapse','Lapse rate'],['RL_bias','Right-port bias (log odds)']];
   $('summary').textContent=records.length===fs.length?'':records.length+' of '+fs.length+' recordings fitted';
   const all=fs.map(f=>({f,v:rlBetaFit(f.rows)})),usable=records.filter(rlScreenPass),fitGroups=dynamicsGroups(all),passes=rlScreenPass;
@@ -57,7 +114,7 @@
   function drawPrediction(){const rec=records[Number(select.value)];if(!rec){$('rlPredictionCurve').textContent='Insufficient eligible choices.';return}const p=rlBetaPredictions.get(rec.f.rows)||[],bins=[];for(let i=0;i+25<=p.length;i+=25){const b=p.slice(i,i+25);bins.push({x:b.at(-1).trial,observed:mean(b.map(t=>t.observed)),predicted:mean(b.map(t=>t.predicted))})}plot('rlPredictionCurve',[{type:'scatter',mode:'lines+markers',name:'Observed',x:bins.map(b=>b.x),y:bins.map(b=>b.observed),line:{color:color(group(rec.f,gx)),width:2},marker:{size:5}},{type:'scatter',mode:'lines+markers',name:'Predicted',x:bins.map(b=>b.x),y:bins.map(b=>b.predicted),line:{color:'#999',dash:'dash',width:2},marker:{size:4}}],'Eligible trials','Right-choice probability',{height:330,yaxis:{title:'Right-choice probability',range:[0,1]},legend:{orientation:'h',x:.5,xanchor:'center',y:1.08}})}select.onchange=drawPrediction;drawPrediction();
   $('rlCoverage').textContent=(fs.length-records.length)+' omitted · '+records.filter(r=>r.v.RL_boundary_fit).length+' fits near parameter bounds · '+dynamicsGroups(records).map(g=>g.name+': '+g.a.length).join(' · ');
  }
- function saveRLBetaMetrics(fs){const all=fs.filter(isBandit).map(f=>({f,v:rlBetaFit(f.rows)})),gate=rlComparisonEligible(dynamicsGroups(all),rlScreenPass);save('FEDViz_RL_beta',all.map(r=>({...summary(r.f),...rlExportFields(r.v,gate),RL_unknown_reward_trials:rlTrialData(r.f.rows).unknown,RL_invalid_trials:rlTrialData(r.f.rows).invalid})))}
+ function saveRLBetaMetrics(fs){if(fs.filter(isBandit).some(f=>!rlBetaCache.has(f.rows)))return;const all=fs.filter(isBandit).map(f=>({f,v:rlBetaFit(f.rows)})),gate=rlComparisonEligible(dynamicsGroups(all),rlScreenPass);save('FEDViz_RL_beta',all.map(r=>({...summary(r.f),...rlExportFields(r.v,gate),RL_unknown_reward_trials:rlTrialData(r.f.rows).unknown,RL_invalid_trials:rlTrialData(r.f.rows).invalid})))}
 const rlParameterKeys=['RL_alpha','RL_beta','RL_lapse','RL_bias'];
 function rlScreenPass(r){return !!r.v&&Number.isFinite(r.v.RL_test_gain)&&r.v.RL_test_gain>0&&Number.isFinite(r.v.RL_test_auc)&&r.v.RL_test_auc>=.6&&r.v.RL_boundary_fit===0}
 function rlPlotRecords(k,records,usable){return rlParameterKeys.includes(k)?usable:records}
