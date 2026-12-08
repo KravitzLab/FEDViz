@@ -408,14 +408,14 @@ dialog.session-save-dialog{box-sizing:border-box;width:min(420px,90vw);max-width
 /* Data tab: saved-session list and recording preview share the top row. */
 #upload .upload-top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:12px}
 #upload .upload-top-grid>*{min-width:0}
-#upload #recentSessions{margin:0!important;display:flex;flex-direction:column;min-height:400px;contain:none}
+#upload #recentSessions{margin:0!important;display:flex;flex-direction:column;min-height:480px;contain:none}
 #upload .session-list-scroll{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:auto;scrollbar-gutter:stable}
 #upload .loaded-recordings-preview{min-width:0;margin:0}
 #upload .loaded-recordings-preview[hidden]{display:none!important}
 #upload #uploadPelletPreview{width:100%;min-width:0;margin-bottom:0}
 #upload #uploadList{max-height:clamp(220px,calc(100dvh - 340px),640px);overflow:auto;overscroll-behavior:auto}
 #upload #uploadList thead th{position:sticky;top:0;z-index:2;background:var(--pale)}
-@media(min-width:901px){.layout:has(#upload.active)>.side{position:sticky;top:0;align-self:start;height:400px;max-height:none;overflow:auto}}
+@media(min-width:901px){.layout:has(#upload.active)>.side{position:sticky;top:0;align-self:start;height:480px;max-height:none;overflow:auto}}
 @media(max-width:900px){#upload #recentSessions{contain:none;min-height:0}#upload .session-list-scroll{max-height:320px}#upload .upload-top-grid{grid-template-columns:minmax(0,1fr);align-items:start}#upload #uploadList{max-height:320px}}
 
 /* Duplicate recording inspection, below the Data preview graph. */
@@ -483,7 +483,7 @@ html[data-theme="dark"] #duplicateReview #duplicateDetails>p{color:#f87171}
 body>header{padding-block:5px;column-gap:14px;row-gap:3px}.brand-heading h1{height:54px;align-items:center}.brand-heading h1 .fedviz-logo{height:54px;width:auto;max-width:160px;object-fit:contain}header>.privacy-note{line-height:1.25;row-gap:2px}header>.privacy-note>.source-row{gap:5px}@media(max-width:700px){body>header{padding-block:4px!important;row-gap:2px!important}.brand-heading h1{height:42px}.brand-heading h1 .fedviz-logo{height:42px;width:auto}header>.privacy-note{line-height:1.2;gap:2px}}
 
 /* Empty import screen uses identical fixed desktop panel heights before and after initialization. */
-@media(min-width:901px){.layout:has(#upload.active #uploadPreviewCard:not([hidden]))>.side{height:var(--upload-top-height,400px)}}
+@media(min-width:901px){.layout:has(#upload.active #uploadPreviewCard:not([hidden]))>.side{height:max(480px,var(--upload-top-height,480px))}}
 
 /* Center header content within the logo height; keep theme switch visually unboxed. */
 body>header{align-items:center;overflow:visible}body>header>.privacy-note{align-self:center}body>header #themeToggle{align-self:center;background:transparent!important;border:0!important;box-shadow:none!important}body>header #themeToggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -645,9 +645,9 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 /* Compact automatic filename selection. */
 .quick-group-fields{grid-template-columns:minmax(0,1fr) minmax(0,2.5fr);align-items:start}.quick-group-step+.quick-group-step{padding-left:12px}@media(max-width:650px){.quick-group-fields{grid-template-columns:1fr}.quick-group-step+.quick-group-step{padding-left:0}}
 
-/* On desktop, the initial session card matches the 400px import sidebar. The list alone scrolls. */
+/* On desktop, the initial session card matches the 480px import sidebar. The list alone scrolls. */
 @media(min-width:901px){
- #upload .upload-top-grid:has(#uploadPreviewCard[hidden]) #recentSessions{height:400px;min-height:400px;box-sizing:border-box;overflow:hidden}
+ #upload .upload-top-grid:has(#uploadPreviewCard[hidden]) #recentSessions{height:480px;min-height:480px;box-sizing:border-box;overflow:hidden}
  #upload .upload-top-grid:has(#uploadPreviewCard[hidden]) #recentSessions>.recent-session-disclosure[open]{flex:1 1 0;display:block;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:auto;scrollbar-gutter:stable}
  #upload .upload-top-grid:has(#uploadPreviewCard[hidden]) #recentSessions>.recent-session-disclosure>.session-list-scroll{display:block;min-height:0;max-height:none;overflow:visible;scrollbar-gutter:auto}
  #upload .upload-top-grid:has(#uploadPreviewCard[hidden]) #recentSessions>.recent-session-disclosure:not([open])>.session-list-scroll{display:none}
