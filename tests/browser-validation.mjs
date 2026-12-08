@@ -1013,7 +1013,7 @@ try{
   for(const [width,height] of [[360,780],[1440,1000]]){
    const {page,context,errors}=await fresh(width,height);
    try{
-    const mode=page.locator('#fedDropZone').getByRole('radiogroup',{name:'Import mode'}),replace=mode.getByRole('radio',{name:'Replace files'}),append=mode.getByRole('radio',{name:'Add files'});
+    const mode=page.locator('#fedDropZone').getByRole('radiogroup',{name:'Import mode'}),replace=mode.getByRole('radio',{name:'Replace dataset'}),append=mode.getByRole('radio',{name:'Add to dataset'});
     assert.ok(await replace.isChecked());
     const layout=await mode.evaluate(el=>{
      const rect=q=>el.querySelector(q).getBoundingClientRect();
@@ -1021,7 +1021,7 @@ try{
      return {centered:a.y===b.y&&t.top>=a.top&&t.bottom<=a.bottom&&t.left<a.right&&t.right>b.left,tappable:a.height>=44&&b.height>=44,fits:m.left>=0&&m.right<=document.documentElement.clientWidth};
     });
     assert.deepEqual(layout,{centered:true,tappable:true,fits:true});
-    assert.equal((await mode.innerText()).trim().replace(/\s+/g,' '),'Replace files Add files');
+    assert.equal((await mode.innerText()).trim().replace(/\s+/g,' '),'Replace dataset Add to dataset');
     await mode.locator('label[for="appendFEDData"]').click();
     assert.ok(await append.isChecked());
     await append.press('ArrowLeft');
