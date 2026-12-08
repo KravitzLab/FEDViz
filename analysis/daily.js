@@ -83,7 +83,7 @@ function dailyAnalysis(fs){
   return;
  }
  const available=new Set(dailyMetricNames(records)),metrics=['Recording_hours',...picked.filter(m=>available.has(m))],groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh),buckets=dailyBuckets(records,metrics,gx,gh),groupColors=new Map(groups.map(g=>[g,color(g)]));
- $('summary').textContent=records.length+' recording-days · '+new Set(records.map(r=>r.name)).size+' of '+fs.length+' recordings';
+ $('summary').textContent=records.length+' recording-days'+(new Set(records.map(r=>r.name)).size===fs.length?'':' · '+new Set(records.map(r=>r.name)).size+' of '+fs.length+' recordings');
  $('metricsCSV').disabled=!records.length;
  $('pngZip').disabled=$('pdf').disabled=!records.length||!metrics.length;
  $('body').innerHTML=shortNotice+gapNotice+'<div class="actions" style="margin-bottom:8px"><label><input type="checkbox" id="dailyShowRaw" '+(dailyShowRaw?'checked':'')+'> Show individual recordings</label></div>'+(!records.length?'<p>No eligible days in the current selection.</p>':!metrics.length?'<p>Select a daily metric to plot.</p>':'<div class="dashboard-grid daily-metrics">'+metrics.map((m,i)=>'<div class="mini-card">'+plotDiv('dailyMetric'+i)+'</div>').join('')+'</div>');
