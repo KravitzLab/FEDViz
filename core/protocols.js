@@ -27,7 +27,7 @@ function analysisProtocolLabel(mode,recordings){
 }
 // Keep the common behavioral assays in experimental order; retain natural sorting for other protocols.
 function compareProtocolOrder(a,b){
- const order=['Bandit 80/20','Bandit 100/0','FR1','PR1','BEAM'];
+ const order=['Bandit 100/0','Bandit 80/20','FR1','PR1','BEAM'];
  const rank=p=>{const i=order.indexOf(p);return i<0?order.length:i};
  return rank(a)-rank(b)||a.localeCompare(b,undefined,{numeric:true});
 }
