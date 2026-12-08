@@ -1,10 +1,7 @@
-name: FEDViz performance benchmarks
+name: FEDViz historical benchmark
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-  schedule:
-    - cron: '45 9 * * 1'
+    branches: [benchmark/historical-dec07-dec08]
 permissions:
   contents: read
 jobs:
@@ -32,21 +29,24 @@ jobs:
           FEDVIZ_TEST_BROWSER: ${{ matrix.browser }}
         run: |
           set -eu
-          baseline=7bb662236229d341a2c01a7f7eee063cfba9c8bc
-          previous=$(git rev-parse HEAD^)
+          baseline=a6b441eadf8b8f15dff58955114aa14dcbd7525b
+          previous=1cd6b1febd25ba6d0bd9df03d510a5a1976b4bb5
+          morning=7bb662236229d341a2c01a7f7eee063cfba9c8bc
           git worktree add --detach /tmp/fedviz-baseline "$baseline"
           git worktree add --detach /tmp/fedviz-previous "$previous"
+          git worktree add --detach /tmp/fedviz-morning "$morning"
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/fedviz-current.log 2>&1 &
           python3 -m http.server 8001 --bind 127.0.0.1 --directory /tmp/fedviz-baseline > /tmp/fedviz-baseline.log 2>&1 &
           python3 -m http.server 8002 --bind 127.0.0.1 --directory /tmp/fedviz-previous > /tmp/fedviz-previous.log 2>&1 &
-          for port in 8000 8001 8002; do
+          python3 -m http.server 8003 --bind 127.0.0.1 --directory /tmp/fedviz-morning > /tmp/fedviz-morning.log 2>&1 &
+          for port in 8000 8001 8002 8003; do
             for attempt in $(seq 1 30); do
               if curl -fsS "http://127.0.0.1:$port/" >/dev/null 2>&1; then break; fi
               sleep 1
             done
             curl -fsS "http://127.0.0.1:$port/" >/dev/null
           done
-          export FEDVIZ_PERF_TARGETS='[{"label":"pre-Phase-1","url":"http://127.0.0.1:8001/"},{"label":"previous","url":"http://127.0.0.1:8002/"},{"label":"current","url":"http://127.0.0.1:8000/"}]'
+          export FEDVIZ_PERF_TARGETS='[{"label":"Dec7-afternoon","url":"http://127.0.0.1:8001/"},{"label":"Dec7-night","url":"http://127.0.0.1:8002/"},{"label":"Dec8-pre-Phase-1","url":"http://127.0.0.1:8003/"},{"label":"current","url":"http://127.0.0.1:8000/"}]'
           node tests/performance-benchmark.mjs
       - name: Upload performance reports
         if: always()
