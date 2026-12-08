@@ -1,0 +1,58 @@
+name: FEDViz performance benchmarks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '45 9 * * 1'
+permissions:
+  contents: read
+jobs:
+  performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install benchmark dependencies
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+          node --check tests/performance-benchmark.mjs
+      - name: Compare revisions on the same runner
+        env:
+          FEDVIZ_TEST_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -eu
+          baseline=7bb662236229d341a2c01a7f7eee063cfba9c8bc
+          previous=$(git rev-parse HEAD^)
+          git worktree add --detach /tmp/fedviz-baseline "$baseline"
+          git worktree add --detach /tmp/fedviz-previous "$previous"
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/fedviz-current.log 2>&1 &
+          python3 -m http.server 8001 --bind 127.0.0.1 --directory /tmp/fedviz-baseline > /tmp/fedviz-baseline.log 2>&1 &
+          python3 -m http.server 8002 --bind 127.0.0.1 --directory /tmp/fedviz-previous > /tmp/fedviz-previous.log 2>&1 &
+          for port in 8000 8001 8002; do
+            for attempt in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:$port/" >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            curl -fsS "http://127.0.0.1:$port/" >/dev/null
+          done
+          export FEDVIZ_PERF_TARGETS='[{"label":"pre-Phase-1","url":"http://127.0.0.1:8001/"},{"label":"previous","url":"http://127.0.0.1:8002/"},{"label":"current","url":"http://127.0.0.1:8000/"}]'
+          node tests/performance-benchmark.mjs
+      - name: Upload performance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fedviz-performance-${{ matrix.browser }}
+          path: performance-results/
+          retention-days: 30
+          if-no-files-found: warn
