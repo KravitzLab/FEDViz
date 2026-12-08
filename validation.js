@@ -202,6 +202,20 @@ function runScientificValidation(){
   test('Choice history cohorts preserve secondary groups',[2,1,1],()=>{
    const old=[gx,gh];try{gx='Group';gh='Sex';const a=rec([],'a'),b=rec([],'b');a.meta={Group:'A',Sex:'M'};b.meta={Group:'A',Sex:'F'};const groups=dynamicsGroups([{f:a},{f:b}]);return [groups.length,...groups.map(g=>g.a.length)]}finally{[gx,gh]=old}
   });
+  test('Upload preview cache preserves FED gaps, fallback and source replacement',true,()=>{
+   const f={rows:[{t:0,e:'Pellet',pc:1,concat:'a'},{t:3600000,e:'Pellet',pc:2,concat:'a'},{t:0,e:'Pellet',pc:0,concat:'b'},{t:3600000,e:'Status',pc:0,concat:'b'}]};
+   const a=cachedUploadPreviewData(f,false,true),b=cachedUploadPreviewData(f,false,true);
+   if(a!==b||JSON.stringify(a)!==JSON.stringify(computeUploadPreviewData(f,false,true))||!a.x.includes(null))return false;
+   const absolute=cachedUploadPreviewData(f,false,false);if(absolute===a||typeof absolute.x[0]!=='string')return false;
+   f.rows=[{t:0,e:'Pellet',pc:NaN},{t:1000,e:'Status',pc:NaN}];
+   const c=cachedUploadPreviewData(f,false,true);if(c.hasCounter||c.y[0]!==1||c===a)return false;
+   f.rows.push({t:2000,e:'Pellet',pc:NaN});return cachedUploadPreviewData(f,false,true).y.at(-1)===2;
+  });
+  test('Upload preview cache preserves BEAM hourly values and axis modes',true,()=>{
+   const f={rows:Array.from({length:16},(_,i)=>({t:1800000+i*900000,activity:i%2?.4:.2}))};
+   const a=cachedUploadPreviewData(f,true,true),b=cachedUploadPreviewData(f,true,true),c=cachedUploadPreviewData(f,true,false);
+   return a===b&&a!==c&&a.x.length>0&&JSON.stringify(a)===JSON.stringify(computeUploadPreviewData(f,true,true))&&JSON.stringify(c)===JSON.stringify(computeUploadPreviewData(f,true,false));
+  });
   test('Indexed metadata matching preserves mixed candidate order and live identity',true,()=>{
    const rows=[{id:'A+1'},{id:'m1'},{id:'a+1'},{filename:'x/m2.csv'},{filename:'m2.csv'}],a={name:'m1_A+1.csv',meta:{}},b={name:'x/m2.csv',meta:{}},recordings=[a,b],index=buildKeyMatchIndex(rows,recordings);
    const first=keyMatches(a,rows,recordings,index);a.meta.Mouse_ID='m1';const next=keyMatches(a,rows,recordings,index);

@@ -152,17 +152,7 @@ function uploadPreviewWarnings(scoped){
 }
 document.addEventListener('click',e=>{if(uploadPreviewFocus&&!e.target.closest('[data-preview-duplicate],#uploadPreviewControls')){uploadPreviewFocus=null;uploadPelletPreview()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&uploadPreviewFocus){uploadPreviewFocus=null;uploadPelletPreview()}});
-function uploadPelletPreview(){
- const all=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
- $('uploadPreviewAxisLabel').textContent=elapsed?'Elapsed hours':'Date / time';
- uploadPreviewWarnings(all);
- const scoped=all;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
- if(!scoped.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
- const beam=beamOnly(all);
- el.dataset.helpMetric=beam?'Activity (%)':'';
- const ordered=uploadPreviewFocus?[...scoped.filter(f=>f!==uploadPreviewFocus),uploadPreviewFocus]:scoped;
- const traces=ordered.map(f=>{
-  const i=all.indexOf(f),focused=f===uploadPreviewFocus,muted=!!uploadPreviewFocus&&!focused,traceColor=muted?'#8b929c':focused?getComputedStyle($('uploadPreviewWarnings')).getPropertyValue('--duplicate-trace-'+(duplicateGroups().map(g=>g.filter(o=>all.includes(o))).find(g=>g.includes(f)).indexOf(f)%2?'purple':'red')).trim():palette[i%palette.length],traceOpacity=muted?.23:focused?1:.75;
+function computeUploadPreviewData(f,beam,elapsed){
   if(beam){
    // Time-weighted hourly activity, with no interpolation across missing bins.
    const H=3600000,rows=f.rows.filter(r=>finite(r.t)),start=rows.reduce((m,r)=>Math.min(m,r.t),Infinity),origin=elapsed?start:0,x=[],y=[];
@@ -171,7 +161,7 @@ function uploadPelletPreview(){
     if(previous!==null&&h>previous+1){x.push(null);y.push(null)}
     x.push(elapsed?h+.5:new Date((h+.5)*H).toISOString().slice(0,23).replace('T',' '));y.push(value);previous=h;
    }
-   return {type:'scatter',mode:'lines+markers',name:esc(previewMouseLabel(f)),x,y,connectgaps:false,line:{width:focused?2.8:1.4,color:traceColor},marker:{size:focused?4:3,color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hour midpoint: %{x:.1f}<br>Hourly mean activity: %{y:.2f}%<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M} (hour midpoint)<br>Hourly mean activity: %{y:.2f}%<extra></extra>'};
+   return {x,y,hasCounter:false};
   }
   let x=[],y=[],previous=null,prevSegment=null,prevTime=NaN;
   const valid=f.rows.filter(r=>finite(r.t)),hasCounter=valid.some(r=>finite(r.pc));
@@ -186,7 +176,34 @@ function uploadPelletPreview(){
    if(previous!==value||split||!x.length||r===valid[valid.length-1]){x.push(stamp);y.push(value)}
    previous=value;prevSegment=r.concat;prevTime=r.t;
   }
-  return {type:'scatter',mode:'lines',name:esc(previewMouseLabel(f))+(hasCounter?'':' (Pellet events)'),x,y,connectgaps:false,line:{width:focused?2.8:1.2,shape:'hv',color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hours: %{x:.2f}<br>Pellets: %{y}<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M:%S}<br>Pellets: %{y}<extra></extra>'};
+  return {x,y,hasCounter};
+}
+// Source rows are constructed before publication and replaced, not edited, on import.
+ // Keep only the last requested axis/mode per row array; do not retain removed data.
+const uploadPreviewDataCache=new WeakMap();
+function cachedUploadPreviewData(f,beam,elapsed){
+ const rows=f.rows,old=uploadPreviewDataCache.get(rows);
+ if(old&&old.length===rows.length&&old.beam===beam&&old.elapsed===elapsed)return old.data;
+ const data=computeUploadPreviewData(f,beam,elapsed);
+ uploadPreviewDataCache.set(rows,{length:rows.length,beam,elapsed,data});
+ return data;
+}
+function uploadPelletPreview(){
+ const all=selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
+ $('uploadPreviewAxisLabel').textContent=elapsed?'Elapsed hours':'Date / time';
+ uploadPreviewWarnings(all);
+ const scoped=all;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
+ if(!scoped.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='';return}
+ const beam=beamOnly(all);
+ el.dataset.helpMetric=beam?'Activity (%)':'';
+ const ordered=uploadPreviewFocus?[...scoped.filter(f=>f!==uploadPreviewFocus),uploadPreviewFocus]:scoped;
+ const traces=ordered.map(f=>{
+  const i=all.indexOf(f),focused=f===uploadPreviewFocus,muted=!!uploadPreviewFocus&&!focused,traceColor=muted?'#8b929c':focused?getComputedStyle($('uploadPreviewWarnings')).getPropertyValue('--duplicate-trace-'+(duplicateGroups().map(g=>g.filter(o=>all.includes(o))).find(g=>g.includes(f)).indexOf(f)%2?'purple':'red')).trim():palette[i%palette.length],traceOpacity=muted?.23:focused?1:.75;
+  const {x,y,hasCounter}=cachedUploadPreviewData(f,beam,elapsed);
+  if(beam){
+   return {type:'scatter',mode:'lines+markers',name:esc(previewMouseLabel(f)),x:x.slice(),y:y.slice(),connectgaps:false,line:{width:focused?2.8:1.4,color:traceColor},marker:{size:focused?4:3,color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hour midpoint: %{x:.1f}<br>Hourly mean activity: %{y:.2f}%<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M} (hour midpoint)<br>Hourly mean activity: %{y:.2f}%<extra></extra>'};
+  }
+  return {type:'scatter',mode:'lines',name:esc(previewMouseLabel(f))+(hasCounter?'':' (Pellet events)'),x:x.slice(),y:y.slice(),connectgaps:false,line:{width:focused?2.8:1.2,shape:'hv',color:traceColor},opacity:traceOpacity,hovertemplate:elapsed?'%{fullData.name}<br>Elapsed hours: %{x:.2f}<br>Pellets: %{y}<extra></extra>':'%{fullData.name}<br>%{x|%Y-%m-%d %H:%M:%S}<br>Pellets: %{y}<extra></extra>'};
  }).filter(t=>t.x.length);
  if(!traces.length){if(el._fullLayout)Plotly.purge(el);el.innerHTML='<p>No valid timestamps available for the recording preview.</p>';return}
  Plotly.react(el,traces,{height:290,margin:{l:60,r:16,t:12,b:32},font:{family:'Inter, Arial',size:11,color:'#21364c'},showlegend:false,hovermode:'closest',xaxis:{type:elapsed?'linear':'date',title:'',showgrid:false,automargin:true,autorange:true},yaxis:{title:beam?'Hourly mean activity (%)':'Cumulative pellet count',rangemode:'tozero',autorange:true,showgrid:false,automargin:true}},{responsive:true,displaylogo:false,displayModeBar:false});
