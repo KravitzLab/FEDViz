@@ -276,8 +276,8 @@ try{
   try{
    const name='a'.repeat(120)+'.json';
    await page.evaluate(name=>{files=[parse('mobile.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1')];demoMode=false;lastDatasetSessionName=name;updateDatasetButtons()},name);
-   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),label=$('activeSessionName'),save=$('saveSession').getBoundingClientRect(),auto=$('projectAutosave').getBoundingClientRect();return {visibleFilename:filename.clientWidth,stacked:!!label.closest('.load-data-tab')&&!label.closest('button'),autoBeforeSave:auto.right<=save.left,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2}});
-   assert.ok(width.visibleFilename>0&&width.stacked&&width.autoBeforeSave&&!width.hasOverflow,JSON.stringify(width));
+   const width=await page.evaluate(()=>{const filename=$('activeSessionFilename'),label=$('activeSessionName'),save=$('saveSession').getBoundingClientRect(),auto=$('projectAutosave').getBoundingClientRect();return {visibleFilename:filename.clientWidth,inSessionRow:!!label.closest('.beta-nav-row')&&!label.closest('button'),inViewport:label.getBoundingClientRect().left>=0&&label.getBoundingClientRect().right<=document.documentElement.clientWidth+2,autoBeforeSave:auto.right<=save.left,hasOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2}});
+   assert.ok(width.visibleFilename>0&&width.inSessionRow&&width.inViewport&&width.autoBeforeSave&&!width.hasOverflow,JSON.stringify(width));
    assert.equal(await page.locator('#activeSessionFilename').textContent(),name);
    assert.equal(await page.locator('#activeSessionName').getAttribute('title'),'Current session: '+name);
    assert.equal(await page.locator('#activeSessionName').getAttribute('tabindex'),'0');
