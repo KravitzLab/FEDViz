@@ -11,10 +11,15 @@ function learningProgress(values,bin=learningBinTrials){
  const n=bins.length,mid=(n-1)/2,den=n*(n*n-1)/12;
  return {values:bins,index:n>=2?100*bins.reduce((s,v,i)=>s+(i-mid)*v,0)/den:NaN};
 }
+const banditLearningCache=new WeakMap();
+function banditLearningBins(rows,bin){
+ const old=banditLearningCache.get(rows);if(old&&old.bin===bin)return old;
+ const validChoices=trials(rows).filter(r=>finite(r.t)&&probabilityChoiceEligible(r)).map(r=>+(r.e===r.rich));
+ const result={bin,progress:learningProgress(validChoices,bin),valid:validChoices.length};banditLearningCache.set(rows,result);return result;
+}
 function learningRecord(f){
- const validChoices=trials(f.rows).filter(r=>finite(r.t)&&probabilityChoiceEligible(r)).map(r=>+(r.e===r.rich));
- const progress=learningProgress(validChoices);
- return {progress,v:{Learning_index_pp_per_100_trials:progress.index*100/learningBinTrials,Learning_bin_trials:learningBinTrials,Learning_progress_bins:progress.values.length,Learning_progress_early_accuracy:progress.values[0]??NaN,Learning_progress_late_accuracy:progress.values.at(-1)??NaN,Learning_valid_trials:validChoices.length}};
+ const cached=banditLearningBins(f.rows,learningBinTrials),progress={...cached.progress,values:cached.progress.values.slice()};
+ return {progress,v:{Learning_index_pp_per_100_trials:progress.index*100/learningBinTrials,Learning_bin_trials:learningBinTrials,Learning_progress_bins:progress.values.length,Learning_progress_early_accuracy:progress.values[0]??NaN,Learning_progress_late_accuracy:progress.values.at(-1)??NaN,Learning_valid_trials:cached.valid}};
 }
 // Longest finite prefix retaining half of initially eligible recordings per group.
 function learningCommonWindow(records){
@@ -92,15 +97,18 @@ const secondaryLearningSpecs=[
 ];
 const learningAccuracySpec={metric:'Accuracy',id:'learnAccuracy',key:'Learning_index_pp_per_100_trials',label:'Accuracy',units:'Percentage points / 100 trials',scale:100,chance:.5};
 function learningMetricSpecs(mode){return [learningAccuracySpec,...secondaryLearningSpecs.filter(s=>mode==='Bandit'||!['PeakAccuracy','Win-stay','Lose-shift'].includes(s.metric))]}
-function secondaryLearningRecords(fs,spec,bin=learningBinTrials){
+// One bin size per metric and row array; group-dependent results remain uncached.
+const secondaryLearningCache=new WeakMap();
+function secondaryLearningBins(f,spec,bin){
  const pre=spec.metric==='PeakAccuracy';
- if(pre)bin=learningBinReversals;
- const records=fs.map(f=>{
+ let byMetric=secondaryLearningCache.get(f.rows);if(!byMetric){byMetric=new Map();secondaryLearningCache.set(f.rows,byMetric)}
+ const old=byMetric.get(spec.metric);if(old&&old.bin===bin)return old.values;
+ const compute=()=>{
   const a=trials(f.rows),valid=r=>finite(r.t)&&['Left','Right'].includes(r.e),target=r=>valid(r)&&probabilityChoiceEligible(r);
   if(pre){
    const values=preReversalObservations(f.rows).map(o=>o.value);
    const bins=Array.from({length:Math.floor(values.length/bin)},(_,i)=>mean(values.slice(i*bin,(i+1)*bin)));
-   return {f,progress:{values:bins},v:{}};
+   return bins;
   }
   let n=0;const indices=a.map(r=>(spec.metric==='Accuracy'?target(r):valid(r))?++n:null),buckets=Array.from({length:Math.floor(n/bin)},()=>[]),counts=Array(buckets.length).fill(0);
   const add=(index,value)=>{if(index!=null&&index>0&&finite(value)&&buckets[Math.floor((index-1)/bin)])buckets[Math.floor((index-1)/bin)].push(value)};
@@ -131,8 +139,13 @@ function secondaryLearningRecords(fs,spec,bin=learningBinTrials){
    }
   }
   const values=buckets.map((b,i)=>spec.metric==='Total_pellets'?counts[i]:spec.metric==='PokesPerPellet'?(counts[i]?bin/counts[i]:NaN):b.length?(['RetrievalTime','PokeTime'].includes(spec.metric)?median(b):mean(b)):NaN);
-  return {f,progress:{values},v:{}};
- });
+  return values;
+ };
+ const values=compute();byMetric.set(spec.metric,{bin,values});return values;
+}
+function secondaryLearningRecords(fs,spec,bin=learningBinTrials){
+ const pre=spec.metric==='PeakAccuracy';if(pre)bin=learningBinReversals;
+ const records=fs.map(f=>({f,progress:{values:secondaryLearningBins(f,spec,bin).slice()},v:{}}));
  const {cutoff,omittedGroups,complete}=learningCommonWindow(records);
  for(const r of records){const n=cutoff,a=r.progress.values,ok=n>=2&&complete(r,n),mid=(n-1)/2,den=n*(n*n-1)/12;r.v[spec.key]=ok?spec.scale*(pre?1:100)/bin*a.slice(0,n).reduce((s,v,i)=>s+(i-mid)*v,0)/den:NaN;r.v[spec.key+(pre?'_common_reversals':'_common_trials')]=ok?n*bin:NaN;}
  return {records,cutoff,omittedGroups,included:records.filter(r=>finite(r.v[spec.key]))};
