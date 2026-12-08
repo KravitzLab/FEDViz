@@ -303,7 +303,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   metricPrefs={};for(const k of Object.keys(colors))delete colors[k];
   restorePreferences(d.preferences);
   selectedProtocol=restoredProtocol(typeof state.selectedProtocol==='string'?state.selectedProtocol:'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();
-  view=restoredSessionView(d.view);page=[0,1,2].includes(d.page)?d.page:0;
+  view=restoredSessionView(d.view);page=0; // Always open restored sessions on Load data.
   // Keep saved selections in the protocol preference registry; each view
   // filters them against its own available metrics during rendering.
   if(Array.isArray(d.picked)&&!Array.isArray(metricPrefs[metricPreferenceKey()]))metricPrefs[metricPreferenceKey()]=uniq(d.picked.filter(m=>typeof m==='string'));
