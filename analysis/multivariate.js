@@ -113,9 +113,12 @@ async function cachedClustering(method,z,neighbors,seed){
 // Symmetric display-only contrast adjustment. The original z scores and tree never change.
 function clusterHeatColor(v,limit){const t=Math.min(1,Math.abs(v)/limit),end=v<0?[50,104,181]:[181,76,89];return 'rgb('+end.map(c=>Math.round(238+(c-238)*t)).join(',')+')'}
 function clusterRaster(z,order,cols,limit){
- const canvas=document.createElement('canvas');canvas.width=cols;canvas.height=order.length;
- const ctx=canvas.getContext('2d');
- order.forEach((i,j)=>{for(let k=0;k<cols;k++){ctx.fillStyle=clusterHeatColor(z[i][k],limit);ctx.fillRect(k,j,1,1)}});
+ const canvas=document.createElement('canvas');
+ // Pre-expand each cell to prevent interpolation between neighboring z scores.
+ const cellWidth=Math.max(1,Math.min(48,Math.floor(4096/cols))),cellHeight=Math.max(1,Math.min(24,Math.floor(4096/order.length)));
+ canvas.width=cols*cellWidth;canvas.height=order.length*cellHeight;
+ const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
+ order.forEach((i,j)=>{for(let k=0;k<cols;k++){ctx.fillStyle=clusterHeatColor(z[i][k],limit);ctx.fillRect(k*cellWidth,j*cellHeight,cellWidth,cellHeight)}});
  return canvas.toDataURL('image/png');
 }
 function bindClusterRasterInspection(gd,rows,keys,z,order){
