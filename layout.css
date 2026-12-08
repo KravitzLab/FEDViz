@@ -615,8 +615,10 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 .tab-bar>.top-nav{display:flex;flex:0 1 auto;width:max-content;flex-direction:column;min-width:0;align-items:stretch!important;overflow:visible;gap:2px!important;padding:0;position:relative}
 .top-nav .nav-row{display:flex;width:100%;min-width:0;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;box-sizing:border-box;padding-bottom:2px}
 .top-nav .load-data-tab{position:static;padding-bottom:0}
-.top-nav:has(#activeSessionName:not([hidden])){padding-bottom:14px}
-.top-nav .load-data-tab #activeSessionName,.top-nav:has(.beta-nav-row .nav:not([hidden])) .load-data-tab #activeSessionName{bottom:0;left:6px;right:6px;width:auto;max-width:calc(100% - 12px);overflow:hidden}
+.top-nav:has(#activeSessionName:not([hidden])){padding-bottom:0}
+.top-nav .beta-nav-row #activeSessionName{position:static;flex:0 0 auto;width:max-content;max-width:180px;min-width:0;height:auto;line-height:1.3;margin:0 auto 0 6px;overflow:hidden;pointer-events:auto;text-align:left}
+.top-nav .beta-nav-row #activeSessionName[hidden]{display:none!important}
+.top-nav .beta-nav-row:has(#activeSessionName:not([hidden])){display:flex}
 .top-nav #activeSessionFilename{overflow:hidden;text-overflow:ellipsis}
 .top-nav .beta-nav-row{margin:0;padding:0 0 2px;min-height:0;justify-content:safe flex-end}
 .tab-bar>#tabLoading{position:absolute;right:0;top:100%;width:110px;margin:0;padding:2px 0;z-index:2;background:var(--card,var(--pale))}
