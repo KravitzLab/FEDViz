@@ -1459,6 +1459,14 @@ try{
    const children=merges.flatMap(m=>[['Left','Left_recording'],['Right','Right_recording']].map(([id,name])=>[+m[id],m[name]]));
    assert.deepEqual(children.filter(([id])=>id<3).sort(([a],[b])=>a-b),[[0,'low.csv'],[1,'high.csv'],[2,'near-low.csv']]);
    assert.ok(children.filter(([id])=>id>=3).every(([,name])=>name===''),'A merged node is not a recording');
+   await page.waitForFunction(()=>$('clusterHeatmap')._fedRasterCell&&$('clusterHeatmap')._fullLayout?.xaxis2);
+   await page.locator('#clusterHeatmap').scrollIntoViewIfNeeded();
+   const cell=await page.evaluate(()=>{const gd=$('clusterHeatmap'),r=gd.getBoundingClientRect(),xa=gd._fullLayout.xaxis2,ya=gd._fullLayout.yaxis,x=r.left+xa._offset+xa.l2p(0),y=r.top+ya._offset+ya.l2p(0);return {x,y,point:gd._fedRasterCell({clientX:x,clientY:y})}});
+   assert.equal(cell.point.fedRecording,rows[0].filename);
+   await page.mouse.click(cell.x,cell.y);
+   await page.waitForFunction(()=>$('recordingInspector').open&&$('recordingInspectorPlot').querySelector('.js-plotly-plot')?.data?.some(t=>t.name==='Selected recording'));
+   const selected=await page.evaluate(()=>{const gd=$('recordingInspectorPlot').querySelector('.js-plotly-plot');return {title:$('recordingInspectorTitle').textContent,value:gd.data.find(t=>t.name==='Selected recording').y[0],bars:gd.data.filter(t=>t.type==='bar').length}});
+   assert.ok(selected.title.includes(cell.point.label));assert.equal(selected.value,cell.point.raw);assert.ok(selected.bars>0);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });

@@ -130,11 +130,16 @@ function bindClusterRasterInspection(gd,rows,keys,z,order){
   if(col<0||row<0||col>=keys.length||row>=order.length)return null;
   const i=order[row],k=keys[col];return {fedRecording:rows[i].id,clusterMetric:k,z:z[i][col],raw:rows[i].v[k],label:rows[i].mouseID||rows[i].id};
  };
+ // Plotly's drag layer can stop bubbling pointer events; inspect raster cells
+ // in capture phase, before Plotly consumes them. Keep colorbar gestures separate.
+ gd._fedRasterCell=cell;
  let down=null;
- gd.addEventListener('pointerdown',e=>{down=cell(e)?[e.clientX,e.clientY]:null});
- gd.addEventListener('pointermove',e=>{const p=cell(e);if(p)gd.title=p.label+' · '+axisLabel(p.clusterMetric)+' · Value: '+Number(p.raw.toPrecision(5))+' · z-score: '+p.z.toFixed(2);else gd.removeAttribute('title')});
- gd.addEventListener('pointerleave',()=>{gd.removeAttribute('title');down=null});
- gd.addEventListener('pointerup',e=>{const p=cell(e);if(down&&p&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6)inspectClusterMetric(rows,p);down=null});
+ const consume=e=>{if(e.cancelable)e.preventDefault();e.stopImmediatePropagation()};
+ gd.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=cell(e);if(!p)return;down={id:e.pointerId,x:e.clientX,y:e.clientY};consume(e);try{gd.setPointerCapture(e.pointerId)}catch{}},true);
+ gd.addEventListener('pointermove',e=>{const p=cell(e);if(p)gd.title=p.label+' · '+axisLabel(p.clusterMetric)+' · Value: '+Number(p.raw.toPrecision(5))+' · z-score: '+p.z.toFixed(2);else gd.removeAttribute('title');if(down?.id===e.pointerId)consume(e)},true);
+ gd.addEventListener('pointerleave',()=>{gd.removeAttribute('title');if(!down||!gd.hasPointerCapture?.(down.id))down=null});
+ gd.addEventListener('pointercancel',()=>{down=null},true);
+ gd.addEventListener('pointerup',e=>{if(down?.id!==e.pointerId)return;const start=down;down=null;consume(e);const p=cell(e);if(p&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<8)inspectClusterMetric(rows,p)},true);
 }
 function bindClusterColorScale(gd,traces,layout,maxZ,z,order,cols){
  let limit=maxZ,start=null,frame=0,pending=maxZ,busy=false;
@@ -165,7 +170,7 @@ function inspectClusterMetric(rows,point){
  $('recordingInspectorTitle').textContent=(selected.mouseID||selected.id.split(/[\\/]/).pop())+' · '+axisLabel(k);
  for(const node of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(node);panel.replaceChildren();
  if(!dialog.open)dialog.showModal();
- const note=document.createElement('p');note.className='stats-compact-note';note.textContent='Value: '+Number(selected.v[k].toPrecision(5))+' · z-score: '+point.z.toFixed(2)+' · '+selected.g+' · White outline = selected recording';panel.append(note);
+ const note=document.createElement('p');note.className='stats-compact-note';note.textContent='Value: '+Number(selected.v[k].toPrecision(5))+' · z-score: '+point.z.toFixed(2)+' · '+selected.g+' · Outlined point = selected recording';panel.append(note);
  const node=document.createElement('div');panel.append(node);const traces=[],ticks=[],labels=[];
  const groups=uniq(rows.map(r=>r.g));let i=0;
  for(const g of groups)for(const h of uniq(rows.filter(r=>r.g===g).map(r=>r.h))){
@@ -174,7 +179,7 @@ function inspectClusterMetric(rows,point){
   traces.push({type:'bar',x:[j],y:[mean(v)],marker:{color:c},opacity:.35,hoverinfo:'skip',showlegend:false});
   const offsets=a.map((_,l)=>j+((l*.61803399)%1-.5)*.28);
   traces.push({type:'scatter',mode:'markers',x:offsets,y:v,text:a.map(r=>esc(r.mouseID||r.id)),marker:{color:c,size:6,opacity:.65},hovertemplate:'%{text}<br>%{y:.4g}<extra></extra>',showlegend:false});
-  const index=a.indexOf(selected);if(index>=0)traces.push({type:'scatter',mode:'markers',x:[offsets[index]],y:[v[index]],marker:{symbol:'circle',color:c,size:6,line:{color:'#ffffff',width:1.5}},name:'Selected recording',hovertemplate:'Selected: %{y:.4g}<extra></extra>',showlegend:false});
+  const index=a.indexOf(selected);if(index>=0)traces.push({type:'scatter',mode:'markers',x:[offsets[index]],y:[v[index]],marker:{symbol:'circle',color:c,size:9,line:{color:document.documentElement.dataset.theme==='dark'?'#ffffff':'#233448',width:2}},name:'Selected recording',hovertemplate:'Selected: %{y:.4g}<extra></extra>',showlegend:false});
  }
  Plotly.newPlot(node,traces,{height:260,margin:{l:65,r:15,t:10,b:65},showlegend:false,xaxis:{tickmode:'array',tickvals:ticks,ticktext:labels,automargin:true,showgrid:false},yaxis:{title:axisLabel(k),automargin:true,showgrid:false,rangemode:'tozero'},font:{size:11}},{responsive:true,displayModeBar:false});
 }
