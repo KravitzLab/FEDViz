@@ -46,8 +46,8 @@ function reconcileQCOverridesAfterKeyImport(firstKey){
  }else overrides.clear();
  for(const name of duplicateReviewExclusions)overrides.set(name,true);
 }
-function excludedFile(f){return failures(f).length>0||(overrides.get(f.name)??keyExcludes(f))}
-function reasons(f){let r=failures(f);if(keyExcludes(f)&&overrides.get(f.name)!==false)r.unshift('Key');if(overrides.get(f.name)===true)r.push('Manually excluded');return r}
+function excludedFile(f,issues=failures(f)){return issues.length>0||(overrides.get(f.name)??keyExcludes(f))}
+function reasons(f,issues=failures(f)){let r=[...issues];if(keyExcludes(f)&&overrides.get(f.name)!==false)r.unshift('Key');if(overrides.get(f.name)===true)r.push('Manually excluded');return r}
 function setExclude(f,value,fromDuplicateReview=false){if(!fromDuplicateReview&&failures(f).length)return;pushMetadataUndo([f]);duplicateReviewExclusions.delete(f.name);const auto=keyExcludes(f);if(value===auto)overrides.delete(f.name);else overrides.set(f.name,value);rememberMetadata()}
 function exclusionPanel(){
  if(beamOnly())return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+beamSourceGroups().map(g=>'<details><summary>'+esc(g.id||g.sources[0].name)+' · '+g.sources.length+' files</summary>'+g.sources.map(f=>'<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+files.indexOf(f)+'"> '+esc(f.name.split(/[\\\\/]/).pop())+'</label>').join('')+'</details>').join('')+'</div></details>';
