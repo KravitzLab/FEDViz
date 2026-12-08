@@ -621,9 +621,10 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 .top-nav .beta-nav-row:has(#activeSessionName:not([hidden])){display:flex}
 .top-nav #activeSessionFilename{overflow:hidden;text-overflow:ellipsis}
 .top-nav .beta-nav-row{margin:0;padding:0 0 2px;min-height:0;justify-content:safe flex-end}
-.tab-bar>#tabLoading{position:absolute;right:0;top:100%;width:110px;margin:0;padding:2px 0;z-index:2;background:var(--card,var(--pale))}
+.tab-bar>#tabLoading{position:static;flex:0 1 110px;min-width:0;width:110px;margin:0 0 0 auto;padding:4px 0;align-self:flex-start;z-index:2;background:none}
 .tab-bar>#tabLoading[hidden]{display:none!important}
 .tab-bar>.session-save-toolbar{flex:0 0 auto;padding:0;margin-left:auto}
+.tab-bar:has(>#tabLoading:not([hidden]))>.session-save-toolbar{margin-left:0}
 .session-save-toolbar #projectAutosaveStatus:empty{display:none}
 @media(max-width:700px){
   .tab-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:center}
