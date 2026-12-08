@@ -502,7 +502,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   if(progress){progress.status.textContent='Saved '+name;progress.dialog.classList.add('session-save-success');await new Promise(resolve=>setTimeout(resolve,1000));}
   }finally{if(progress?.dialog.open)progress.dialog.close();}
  }
- function updateSessionFolderButton(){const button=$('chooseSessionFolder');if(!button)return;button.hidden=!folderSupported;button.textContent=sessionFolder?'Change session folder ('+sessionFolder.name+')':'Choose session folder';const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.hidden=!folderSupported||!sessionFolder;}
+ function updateSessionFolderButton(){const button=$('chooseSessionFolder');if(!button)return;button.hidden=!folderSupported;button.textContent=sessionFolder?'Change save folder':'Choose save folder';const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.hidden=!folderSupported||!sessionFolder;}
  function initRecentSessions(){
   updateSessionFolderButton();const button=$('chooseSessionFolder');if(button)button.onclick=()=>chooseSessionFolder();const disconnect=$('disconnectSessionFolder');if(disconnect)disconnect.onclick=async()=>{try{await datasetTransaction('readwrite',store=>store.delete('session-folder'));sessionFolder=null;updateSessionFolderButton();await refreshRecentSessions()}catch(e){sessionStatus(e.message)}};
   if(!$('recentSessions'))return;
