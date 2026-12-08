@@ -102,7 +102,21 @@ function keyMatches(f,entries,recordings,index=buildKeyMatchIndex(entries,record
  const simple=[...parts].flatMap(id=>index.simpleIDs.get(id)||[]);
  return ordered([...simple,...index.complexIDs.filter(o=>o.pattern.test(base))]);
 }
-function match(f,recordings=files,index){if(!key.length)return;const hits=keyMatches(f,key,recordings,index);f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
+function match(f,recordings=files,index){if(!key.length)return;applyKeyHits(f,keyMatches(f,key,recordings,index))}
+function applyKeyHits(f,hits){f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
+
+// Merge a separately imported Key without reassigning metadata on existing recordings.
+function mergeAppendedKeys(oldKey,newKey,oldFiles,newFiles){
+ const oldIndex=buildKeyMatchIndex(oldKey,oldFiles),newIndex=buildKeyMatchIndex(newKey,newFiles),newHits=new Map(),qualified=new Map(),combined=[...oldFiles,...newFiles];let combinedIndex;
+ const identity=r=>r.filename?'file:'+normalizedKeyPath(r.filename):'id:'+keyIDToken(r);
+ const pin=(f,hit)=>{const row={...hit,filename:f.name};qualified.set(identity(row),row)};
+ for(const f of oldFiles)if(f.status==='Matched'){const hits=keyMatches(f,oldKey,oldFiles,oldIndex);if(hits?.length===1)pin(f,hits[0])}
+ for(const f of newFiles){let hits=keyMatches(f,newKey,newFiles,newIndex);if(hits?.length===0)hits=keyMatches(f,oldKey,combined,combinedIndex??=buildKeyMatchIndex(oldKey,combined));newHits.set(f,hits);if(hits?.length===1)pin(f,hits[0])}
+ const occupied=new Set(oldKey.map(identity)),merged=[...oldKey];
+ for(const r of newKey)if(!occupied.has(identity(r)))merged.push(r);
+ // Exact recording paths override original aliases only when a unique scoped match exists.
+ return {rows:[...merged.filter(r=>!qualified.has(identity(r))),...qualified.values()],newHits};
+}
 
 // Count matched recordings separately from those with a usable grouping value.
 function keyCoverage(recordings){

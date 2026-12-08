@@ -1297,6 +1297,25 @@ try{
   const {page,context,errors}=await fresh();
   try{await checkBeamOriginalStart(page);assert.deepEqual(errors,[])}finally{await context.close()}
  });
+ await check('Appending recordings and a Key preserves old matches, edits and QC',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(async()=>{
+    const csv='DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 08:00:01,Left,FR1,1,0\n2025-01-01 08:00:02,Pellet,FR1,1,1';
+    const makeZip=async name=>{const z=new JSZip();z.file('raw/M1.csv',csv);return new File([await z.generateAsync({type:'uint8array'})],name)};
+    const makeKey=(name,group,id)=>new File(['Filename,Group,Mouse_ID\nraw/M1.csv,'+group+','+id+'\n'],name);
+    $('appendFEDData').checked=false;
+    await load([await makeZip('old.zip'),makeKey('old-key.csv','Chow','OLD')],true);
+    const old=files[0];old.meta.Notes='Manual edit';overrides.set(old.name,true);
+    $('appendFEDData').checked=true;
+    await load([await makeZip('new.zip'),makeKey('new-key.csv','HFD','NEW')],true);
+    const idx=buildKeyMatchIndex(key,files);
+    return {oldSame:files[0]===old,old:[old.status,old.meta.Group,old.meta.Mouse_ID,old.meta.Notes,overrides.get(old.name)],new:[files[1].status,files[1].meta.Group,files[1].meta.Mouse_ID],matches:files.map(f=>keyMatches(f,key,files,idx)?.map(r=>r.Mouse_ID)),names:keyMsg,done:$('fedUploadStatus').textContent};
+   });
+   assert.deepEqual(result,{oldSame:true,old:['Matched','Chow','OLD','Manual edit',true],new:['Matched','HFD','NEW'],matches:[['OLD'],['NEW']],names:'old-key.csv + new-key.csv',done:'Import complete'});
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Appending an exact Key path clears the displaced ZIP match but preserves manual edits and QC',async()=>{
   const {context,page,errors}=await fresh();
   try{

@@ -103,30 +103,32 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   }
   await uploadYield();checkImportCancelled();
   if(!append&&!pending.length){uploadProgress('No new recordings loaded',uploadWarnings.length?uploadWarnings[0]+' · Existing recordings retained.':'Existing recordings retained.',1,1);return}
-  const combined=append?[...files,...pending]:pending,matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,combined));
+  const combined=append?[...files,...pending]:pending,mergeExistingKey=append&&key.length>0,matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,mergeExistingKey&&pending.length?pending:combined));
   let autoKey=null;
   if(matchingKeys.length===1){
-   if(!append||!key.length||await appConfirm('Replace the current metadata Key with '+matchingKeys[0].name+'?'))autoKey=matchingKeys[0];
+   autoKey=matchingKeys[0];
   }else if(matchingKeys.length>1){uploadWarnings.push('Multiple matching metadata keys found — choose one on Upload Key.')}
   for(const k of keyCandidates.filter(k=>!matchingKeys.includes(k)))uploadWarnings.push(k.name+' — metadata key did not uniquely match a recording.');
   checkImportCancelled();setImportCancellable(false);
   sources=[...acceptedSources].map(file=>file.webkitRelativePath||file.name);
   if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
   const previousFiles=append&&!autoKey&&key.length&&pending.length?[...files]:[];
+  const mergedKey=autoKey&&mergeExistingKey?mergeAppendedKeys(key,autoKey.rows,files,pending):null;
   files.push(...pending);
   const firstKey=!key.length;
-  if(autoKey){key=autoKey.rows;keyMsg=autoKey.name;focusTask='';}
+  if(autoKey){key=mergedKey?mergedKey.rows:autoKey.rows;keyMsg=mergedKey?(keyMsg?keyMsg+' + ':'')+autoKey.name:autoKey.name;focusTask='';}
   if(key.length){
    let n=0;const all=files.length,added=new Set(pending),index=buildKeyMatchIndex(key,files),previousIndex=previousFiles.length?buildKeyMatchIndex(key,previousFiles):undefined;
    const matchProgress=uploadProgressBatch();
    for(const f of files){
     const pause=matchProgress('Matching metadata · '+n+' / '+all,f.name,n,all);if(pause)await pause;
-    if(autoKey||added.has(f)){const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};match(f,files,index);if(effectiveSession(f)!==before)calc(f)}
+    if(mergedKey){if(added.has(f)){const before=effectiveSession(f);applyKeyHits(f,mergedKey.newHits.get(f));if(effectiveSession(f)!==before)calc(f)}}
+    else if(autoKey||added.has(f)){const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};match(f,files,index);if(effectiveSession(f)!==before)calc(f)}
     else if(previousFiles.length){const before=effectiveSession(f);reconcileAppendedKey(f,previousFiles,files,previousIndex,index);if(effectiveSession(f)!==before)calc(f)}
     n++;
    }
   }
-  if(autoKey)reconcileQCOverridesAfterKeyImport(firstKey);
+  if(autoKey&&!mergedKey)reconcileQCOverridesAfterKeyImport(firstKey);
   if(typeof fedAnalytics!=='undefined')fedAnalytics.record('import',pending);
   // A connector default belongs to the recordings, not to global grouping preferences.
   if(preferredGroup==='Genotype')for(const f of pending)f.preferGenotypeGrouping=true;
