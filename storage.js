@@ -14,7 +14,7 @@ function applyProtocolSettings(p,temporary=false){
  Object.assign(slice,sliceDefaults,p?.slice||{});
  if(temporary)Object.assign(qc,qcDefaults,{trials:p?.trials??0,hours:p?.hours??0,excludeRTC:qc.excludeRTC});
  else{qc.trials=p?p.trials:qcDefaults.trials;qc.hours=p?p.hours:qcDefaults.hours}
- gx=temporary?(p?.gx||'Group'):(p?p.gx:'Group');gh=temporary?(p?.gh||''):(p?p.gh:'');
+ gx=temporary?(p?.gx||'Group'):(p?p.gx:(sspGenotypeDefault()?'Genotype':'Group'));gh=temporary?(p?.gh||''):(p?p.gh:'');
  autoGroup=temporary?(p?.autoGroup??true):(p?p.autoGroup:true);autoSex=temporary?(p?.autoSex??false):(p?p.autoSex:false);
  circLightsOff=Number.isFinite(p?.circLightsOff)?p.circLightsOff:18;
  excludeCircadianGaps=p?.excludeCircadianGaps===true;fr1CommonDuration=p?.fr1CommonDuration===true;
@@ -619,4 +619,4 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  const projectAutosaveControl=$('projectAutosave');
  if(projectAutosaveControl){projectAutosaveControl.checked=projectAutosaveEnabled;projectAutosaveControl.onchange=()=>{try{localStorage.setItem('fedviz-project-autosave',projectAutosaveControl.checked?'on':'off')}catch{}if(projectAutosaveControl.checked){if(projectAutosaveConflict)showProjectAutosaveConflict();else{projectAutosaveStatus('');scheduleProjectAutosave()}}else{clearTimeout(projectAutosaveTimer);projectAutosaveTimer=null;projectAutosaveStatus('Autosave off')}}}
 
-function transitionProtocol(next){if(next===selectedProtocol)return false;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));applyProtocolPreferences();return true}
+function transitionProtocol(next){if(next===selectedProtocol)return false;if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();selectedProtocol=next;applyProtocolSettings(savedProtocolSettings(next));if(sspGenotypeDefault()&&hasGenotypeColumn(selectedFiles())){gx='Genotype';autoGroup=true}applyProtocolPreferences();return true}
