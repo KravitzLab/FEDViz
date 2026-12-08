@@ -6,6 +6,7 @@ import {checkBanditRestarts} from './bandit-restarts.mjs';
 import {checkSSPDriveKey} from './ssp-drive-key.mjs';
 import {checkWorkbookKeyVisibility} from './workbook-key-visibility.mjs';
 import {checkBeamOriginalStart} from './beam-original-start.mjs';
+import {checkBeamExcludedSourceQC,checkQCExclusionSummary,checkQCWarningSessionChange} from './qc-consistency.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const base = process.env.FEDVIZ_TEST_URL || 'http://127.0.0.1:8000/';
@@ -23,7 +24,10 @@ const scientificChecks=new Set([
  'Scale and session round trip benchmarks',
  'Probable FED restarts split Bandit sequences without inventing reversals',
  'BEAM dated source files match a single undated key row',
- 'RL worker preserves optimizer outputs and cancellation'
+ 'RL worker preserves optimizer outputs and cancellation',
+ 'BEAM QC survives excluding a mouse source',
+ 'QC rule exclusions agree across Key and analysis',
+ 'QC warnings follow Key session-type changes'
 ]);
 function advisory(name,fn){
  try{fn()}catch(e){
@@ -116,6 +120,15 @@ try{
    assert.equal(result.completed,true);assert.equal(result.canceled,false);assert.equal(result.stale,false);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
+ });
+ for(const [name,verify] of [
+  ['BEAM QC survives excluding a mouse source',checkBeamExcludedSourceQC],
+  ['QC rule exclusions agree across Key and analysis',checkQCExclusionSummary],
+  ['QC warnings follow Key session-type changes',checkQCWarningSessionChange]
+ ])await check(name,async()=>{
+  const {page,context,errors}=await fresh();
+  try{await verify(page,tab);assert.deepEqual(errors,[]);}
+  finally{await context.close()}
  });
  await check('Independent Python oracle: behavioral metrics across adversarial trial windows',async()=>{
   const {page,context,errors}=await fresh();

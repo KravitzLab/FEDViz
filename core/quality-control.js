@@ -46,8 +46,11 @@ function reconcileQCOverridesAfterKeyImport(firstKey){
  }else overrides.clear();
  for(const name of duplicateReviewExclusions)overrides.set(name,true);
 }
-function excludedFile(f,issues=failures(f)){return issues.length>0||(overrides.get(f.name)??keyExcludes(f))}
-function reasons(f,issues=failures(f)){let r=[...issues];if(keyExcludes(f)&&overrides.get(f.name)!==false)r.unshift('Key');if(overrides.get(f.name)===true)r.push('Manually excluded');return r}
+// Keep the public predicates unary: array callbacks also pass an index.
+function excludedFile(f){return excludedWithIssues(f,failures(f))}
+function excludedWithIssues(f,issues){return issues.length>0||(overrides.get(f.name)??keyExcludes(f))}
+function reasons(f){return reasonsWithIssues(f,failures(f))}
+function reasonsWithIssues(f,issues){let r=[...issues];if(keyExcludes(f)&&overrides.get(f.name)!==false)r.unshift('Key');if(overrides.get(f.name)===true)r.push('Manually excluded');return r}
 function setExclude(f,value,fromDuplicateReview=false){if(!fromDuplicateReview&&failures(f).length)return;pushMetadataUndo([f]);duplicateReviewExclusions.delete(f.name);const auto=keyExcludes(f);if(value===auto)overrides.delete(f.name);else overrides.set(f.name,value);rememberMetadata()}
 function exclusionPanel(){
  if(beamOnly())return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+beamSourceGroups().map(g=>'<details><summary>'+esc(g.id||g.sources[0].name)+' · '+g.sources.length+' files</summary>'+g.sources.map(f=>'<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+files.indexOf(f)+'"> '+esc(f.name.split(/[\\\\/]/).pop())+'</label>').join('')+'</details>').join('')+'</div></details>';
@@ -68,16 +71,21 @@ function qcChip(reason,n){return '<span class="qc-chip" style="'+qcStyle(reason)
 function qcReport(){
  const scoped=selectedFiles();
  if(beamOnly()){const units=beamUnitStatus(),counts=new Map();for(const u of units.filter(u=>u.excluded))for(const reason of new Set(u.reasons))counts.set(reason,(counts.get(reason)||0)+1);return [...counts].map(([reason,n])=>qcChip(reason,n)).join(' ')}
- const heading=$('keyExclusionCount');if(heading)heading.textContent=scoped.filter(excludedFile).length+' of '+scoped.length+' recordings excluded';
+ const excluded=scoped.map(f=>({f,issues:failures(f)})).filter(({f,issues})=>excludedWithIssues(f,issues));
+ const heading=$('keyExclusionCount');if(heading)heading.textContent=excluded.length+' of '+scoped.length+' recordings excluded';
  const counts=new Map();
- for(const f of scoped.filter(excludedFile)){
-   for(const reason of new Set(reasons(f)))counts.set(reason,(counts.get(reason)||0)+1);
+ for(const {f,issues} of excluded){
+   for(const reason of new Set(reasonsWithIssues(f,issues)))counts.set(reason,(counts.get(reason)||0)+1);
  }
  return Object.keys(qcColors).filter(reason=>counts.has(reason)).map(reason=>qcChip(reason,counts.get(reason))).join(' ');
 }
 function qcWarnings(f){const warnings=[],seen=new Set(),a=qcSlice(f).rows;let duplicates=0,backward=0,invalid=0,resets=0,gaps=0,unknown=0,conflicts=0;for(let i=0;i<a.length;i++){const r=a[i],p=a[i-1],k=JSON.stringify(r);if(seen.has(k))duplicates++;seen.add(k);if(!finite(r.t))invalid++;if(p&&finite(r.t)&&finite(p.t)){if(r.t<p.t)backward++;if(r.t-p.t>3600000)gaps++;}if(p&&['pc','lc','rc'].some(k=>finite(r[k])&&finite(p[k])&&r[k]<p[k]))resets++;if(choice(r)){if(!['Left','Right'].includes(r.rich))unknown++;if(finite(r.pr)&&r.pr!==50&&r.rich&&r.rich!==(r.pr>50?'Right':'Left'))conflicts++;}}for(const [n,label] of [[duplicates,'duplicate parsed rows'],[backward,'backward timestamps'],[invalid,'invalid timestamps'],[resets,'counter resets'],[gaps,'gaps >1 hour'],[unknown,'choices with unknown rich side'],[conflicts,'rich-side conflicts']])if(n)warnings.push(n+' '+label);if(!secondsOK(qcSlice(f)))warnings.push('Seconds resolution unavailable or invalid timestamps');if(f.status==='Ambiguous'||f.status==='Unmatched')warnings.push('Metadata '+f.status.toLowerCase());const id=f.meta.Mouse_ID||f.meta.id;if(id&&files.some(g=>g!==f&&(g.meta.Mouse_ID||g.meta.id)===id))warnings.push('Repeated mouse ID: recordings may not be independent');return warnings}
 const investigationCache=new WeakMap();
-function investigationWarnings(f){const selected=qcSlice(f),old=investigationCache.get(f);if(old&&old.rows===selected.rows)return old.warnings;const warnings=computeInvestigationWarnings(f);investigationCache.set(f,{rows:selected.rows,warnings});return warnings}
+function investigationWarnings(f){
+ const selected=qcSlice(f),session=effectiveSession(f),old=investigationCache.get(f);
+ if(old&&old.rows===selected.rows&&old.session===session)return old.warnings;
+ const warnings=computeInvestigationWarnings(f);investigationCache.set(f,{rows:selected.rows,session,warnings});return warnings;
+}
 function computeInvestigationWarnings(f){
  const rtc=rtcIssues(f),original=f.rows;f=qcSlice(f);
  const rowNumbers=new Map(original.map((r,i)=>[r,i+2]));const locations={invalid:[],backward:[],gap:[],reset:[],restart:[],jam:[],prob:[]};let previousRow;
