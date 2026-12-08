@@ -136,7 +136,7 @@ function investigationPlot(f,reason,el){
  }else if(reason==='Recording gaps'){
   for(let i=1;i<a.length;i++)if(a[i].t-a[i-1].t>28800000)shapes.push({type:'rect',xref:'x',yref:'paper',x0:x[i-1],x1:x[i],y0:0,y1:1,fillcolor:'rgba(220,150,55,.22)',line:{width:0},layer:'below'});
  }
- if(!byRow&&reason==='Recording gaps'){const pellet=traces[0],bridge=qcGapBridge(x,pellet.y,unit);if(bridge.x.length)traces.push({type:'scatter',mode:'lines',name:'Unobserved gap',x:bridge.x,y:bridge.y,line:{color:document.documentElement.dataset.theme==='dark'?'#a9c8e6':'#253b52',width:1.3,dash:'dash',shape:'linear'},opacity:.65,hoverinfo:'skip',connectgaps:false,showlegend:false})}
+ if(!byRow&&reason==='Recording gaps'){const pellet=traces[0],bridge=qcGapBridge(x,pellet.y,unit);if(bridge.x.length)traces.push({type:'scatter',mode:'lines',name:'Unobserved gap',x:bridge.x,y:bridge.y,line:{color:'#e05252',width:1.6,dash:'dash',shape:'linear'},opacity:.95,hoverinfo:'skip',connectgaps:false,showlegend:false})}
  if(!byRow&&reason!=='Missing seconds'){
   for(const tr of traces.filter(t=>t.mode==='lines'&&t.x===x)){const xx=[],yy=[];for(let i=0;i<x.length;i++){if(i&&(x[i]-x[i-1])*unit>4*3600000){xx.push((x[i]+x[i-1])/2);yy.push(null)}xx.push(x[i]);yy.push(tr.y[i])}tr.x=xx;tr.y=yy}
  }
