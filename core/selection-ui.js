@@ -35,15 +35,9 @@ function showEmptyAnalysis(){
  if($('emptyUpload'))bind('emptyUpload',()=>switchTab(0));
 }
 // Visualize exact retained rows; gray traces retain the original recorded values.
-function selectionRawPreview(fs,eligible){
- const el=$('selectionRawPlot');if(!el)return;
- const beam=beamOnly(fs),endAligned=fs.length&&fs.every(legacyDateEnd)||!syncActive()&&((modeTime()&&slice.timeEdge==='Last')||(!modeTime()&&modeTrials()&&slice.trialEdge==='Last'));
- const traces=[],allowed=new Set(eligible),hour=3600000;
- let xmin=Infinity,xmax=-Infinity;
- for(const [fileIndex,f] of fs.entries()){
-  const p=profile(f),bounds=alignedBounds(f),anchor=syncActive()?(endAligned?bounds.end:bounds.start):(endAligned?p.last:p.first);
-  if(!finite(anchor))continue;
-  const retained=new Set(allowed.has(f)?sliceRows(f):[]),valid=f.rows.filter(r=>finite(r.t)),hasCounter=valid.some(r=>finite(r.pc)),x=[],y=[],rx=[],ry=[];
+function computeSelectionPreviewData(f,beam,anchor,keptRows){
+  const retained=new Set(keptRows||[]),valid=f.rows.filter(r=>finite(r.t)),hasCounter=valid.some(r=>finite(r.pc)),x=[],y=[],rx=[],ry=[];
+  const hour=3600000;let xmin=Infinity,xmax=-Infinity;
   let count=0,prev=null,prevValue=NaN,prevKept=false;
   if(beam){
    // Centered three-hour smoothing of hourly means, separately for retained and discarded segments.
@@ -66,9 +60,30 @@ function selectionRawPreview(fs,eligible){
    }
    prev=r;prevValue=value;prevKept=kept;
   }
+ return {x,y,rx,ry,xmin,xmax};
+}
+// The selected row array is stable for an unchanged selection signature.
+ // A null retained array denotes an ineligible recording, not a full selection.
+const selectionPreviewDataCache=new WeakMap();
+function cachedSelectionPreviewData(f,beam,anchor,keptRows){
+ const old=selectionPreviewDataCache.get(f.rows);
+ if(old&&old.length===f.rows.length&&old.beam===beam&&old.anchor===anchor&&old.keptRows===keptRows)return old.data;
+ const data=computeSelectionPreviewData(f,beam,anchor,keptRows);
+ selectionPreviewDataCache.set(f.rows,{length:f.rows.length,beam,anchor,keptRows,data});return data;
+}
+function selectionRawPreview(fs,eligible){
+ const el=$('selectionRawPlot');if(!el)return;
+ const beam=beamOnly(fs),endAligned=fs.length&&fs.every(legacyDateEnd)||!syncActive()&&((modeTime()&&slice.timeEdge==='Last')||(!modeTime()&&modeTrials()&&slice.trialEdge==='Last'));
+ const traces=[],allowed=new Set(eligible);
+ let xmin=Infinity,xmax=-Infinity;
+ for(const [fileIndex,f] of fs.entries()){
+  const p=profile(f),bounds=alignedBounds(f),anchor=syncActive()?(endAligned?bounds.end:bounds.start):(endAligned?p.last:p.first);
+  if(!finite(anchor))continue;
+  const {x,y,rx,ry,xmin:lo,xmax:hi}=cachedSelectionPreviewData(f,beam,anchor,allowed.has(f)?sliceRows(f):null);
+  xmin=Math.min(xmin,lo);xmax=Math.max(xmax,hi);
   const line={width:1.2,...(beam?{}:{shape:'hv'})},name=esc(f.name);
-  if(!beam||y.some(v=>v!=null))traces.push({type:'scatter',mode:'lines',name,x,y,line:{...line,color:'#9ca3af'},opacity:.32,hoverinfo:'skip',connectgaps:false});
-  if(!beam||ry.some(v=>v!=null))traces.push({type:'scatter',mode:'lines',name,x:rx,y:ry,line:{...line,color:palette[fileIndex%palette.length]},opacity:.85,connectgaps:false,hovertemplate:'%{fullData.name}<br>Hours: %{x:.2f}<br>'+ (beam?'Smoothed activity: %{y:.2f}%':'Pellets: %{y}')+'<extra></extra>'});
+  if(!beam||y.some(v=>v!=null))traces.push({type:'scatter',mode:'lines',name,x:x.slice(),y:y.slice(),line:{...line,color:'#9ca3af'},opacity:.32,hoverinfo:'skip',connectgaps:false});
+  if(!beam||ry.some(v=>v!=null))traces.push({type:'scatter',mode:'lines',name,x:rx.slice(),y:ry.slice(),line:{...line,color:palette[fileIndex%palette.length]},opacity:.85,connectgaps:false,hovertemplate:'%{fullData.name}<br>Hours: %{x:.2f}<br>'+ (beam?'Smoothed activity: %{y:.2f}%':'Pellets: %{y}')+'<extra></extra>'});
  }
  if(!traces.length){if(el._fullLayout)Plotly.purge(el);el.textContent='No readable recording timestamps.';return}
  // Shade only common time-window exclusions; trial and block cutoffs vary by recording.

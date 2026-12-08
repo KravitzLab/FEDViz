@@ -215,6 +215,20 @@ function runScientificValidation(){
   test('Choice history cohorts preserve secondary groups',[2,1,1],()=>{
    const old=[gx,gh];try{gx='Group';gh='Sex';const a=rec([],'a'),b=rec([],'b');a.meta={Group:'A',Sex:'M'};b.meta={Group:'A',Sex:'F'};const groups=dynamicsGroups([{f:a},{f:b}]);return [groups.length,...groups.map(g=>g.a.length)]}finally{[gx,gh]=old}
   });
+  test('Selection preview cache respects retained rows, anchor, gaps and source replacement',true,()=>{
+   const f={rows:[{t:0,pc:0,e:'Left',concat:0},{t:1000,pc:0,e:'Right',concat:0},{t:2000,pc:1,e:'Pellet',concat:0},{t:1000,pc:0,e:'Left',concat:1}]};
+   const kept=f.rows.slice(1,3),a=cachedSelectionPreviewData(f,false,0,kept);
+   if(a!==cachedSelectionPreviewData(f,false,0,kept)||!a.x.includes(null)||a.ry[0]!==null||a.ry[1]!==0)return false;
+   if(JSON.stringify(a)!==JSON.stringify(computeSelectionPreviewData(f,false,0,kept)))return false;
+   const b=cachedSelectionPreviewData(f,false,0,null),c=cachedSelectionPreviewData(f,false,1000,kept);
+   if(b===a||b.ry.some(v=>v!==null)||c===a||c.x[0]!==-1000/3600000)return false;
+   f.rows=[{t:0,pc:9,e:'Pellet'}];return cachedSelectionPreviewData(f,false,0,f.rows).y[0]===9;
+  });
+  test('Selection preview cache preserves BEAM smoothing and retained boundaries',true,()=>{
+   const f={rows:Array.from({length:12},(_,i)=>({t:i*1800000,activity:i%2?.4:.2}))};
+   const kept=f.rows.slice(3,8),a=cachedSelectionPreviewData(f,true,0,kept),b=cachedSelectionPreviewData(f,true,0,kept);
+   return a===b&&a.ry.some(v=>v!==null)&&a.y.some(v=>v!==null)&&JSON.stringify(a)===JSON.stringify(computeSelectionPreviewData(f,true,0,kept))&&cachedSelectionPreviewData(f,true,0,null)!==a;
+  });
   test('Upload preview cache preserves FED gaps, fallback and source replacement',true,()=>{
    const f={rows:[{t:0,e:'Pellet',pc:1,concat:'a'},{t:3600000,e:'Pellet',pc:2,concat:'a'},{t:0,e:'Pellet',pc:0,concat:'b'},{t:3600000,e:'Status',pc:0,concat:'b'}]};
    const a=cachedUploadPreviewData(f,false,true),b=cachedUploadPreviewData(f,false,true);
