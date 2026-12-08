@@ -188,6 +188,20 @@ function runScientificValidation(){
   test('Shortcut accepts filename key',1,()=>shortcutKeyRows([{File:'m1.csv',Group:'Chow'}]).length);
   test('Naive prioritized in default group order',['Naive','LAP','Sham'],()=>defaultGroupOrder(['LAP','Naive','Sham'].map(g=>({meta:{Group:g}})),'Group'));
   test('Group drag moves category without changing membership',['Naive','Sham','LAP'],()=>movedGroupOrder(['LAP','Naive','Sham'],0,2));
+  test('BEAM undated Key rejects conflicting original identities and paths',[null,null,1],()=>{
+   const beam=(name,id)=>({name,sessionType:'BEAM',meta:{Mouse_ID:'M1'},baseMeta:{Mouse_ID:id}});
+   const a=beam('A/BEAM01_2026120100.csv','M1'),b=beam('A/BEAM01_2026120200.csv','M1'),c=beam('B/BEAM01_2026120300.csv','M2'),d=beam('A/BEAM01_2026120400.csv','M2');
+   const key=[{filename:'BEAM01.csv',Mouse_ID:'M1'}];
+   return [keyMatches(a,key,[a,b,c]),keyMatches(a,key,[a,b,d]),keyMatches(a,key,[a,b]).length];
+  });
+  test('Behavioral dynamics splits inferred restarts and preserves ordinary intervals',[2,1,2],()=>{
+   const a=[row(0,'Pellet',{lc:20,rc:20,pc:20}),row(.001,'Status',{lc:0,rc:0,pc:0}),row(.002,'Pellet',{lc:1,rc:0,pc:1})];
+   markCounterRestarts(a);
+   return [dynamicsSegments(a).length,dynamicsSegments([row(0),row(1)]).length,dynamicsSegments([row(0),row(9)]).length];
+  });
+  test('Choice history cohorts preserve secondary groups',[2,1,1],()=>{
+   const old=[gx,gh];try{gx='Group';gh='Sex';const a=rec([],'a'),b=rec([],'b');a.meta={Group:'A',Sex:'M'};b.meta={Group:'A',Sex:'F'};const groups=dynamicsGroups([{f:a},{f:b}]);return [groups.length,...groups.map(g=>g.a.length)]}finally{[gx,gh]=old}
+  });
   test('Metadata exact path wins','A',()=>keyMatches(rec([],'a/m1.csv'),[{filename:'a/m1.csv',Group:'A'},{filename:'b/m1.csv',Group:'B'}],[])[0].Group);
   test('Metadata rejects substring ID',0,()=>keyMatches(rec([],'m10.csv'),[{id:'m1'}],[]).length);
   test('Metadata accepts delimited ID',1,()=>keyMatches(rec([],'FED_m1_run.csv'),[{id:'m1'}],[]).length);

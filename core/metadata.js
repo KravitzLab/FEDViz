@@ -46,13 +46,28 @@ function keyMatches(f,entries,recordings){
  if(isBeam(f)){
   const dailyPath=r=>recordingPath(r).replace(/_20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])$/,'');
   const stable=dailyPath(f);
+  // Use original identities, not metadata already overwritten by a Key.
+  const identity=r=>String(r.baseMeta?.Mouse_ID||r.baseMeta?.id||(!r.generatedMouseID&&!r.baseMeta?(r.meta?.Mouse_ID||r.meta?.id):'')||'').trim().toLowerCase();
+  const compatible=(matches,peers)=>{
+   const ids=new Set(peers.map(identity).filter(Boolean));
+   for(const k of matches){const id=String(k.Mouse_ID||k.id||'').trim().toLowerCase();if(id)ids.add(id)}
+   return ids.size<=1?matches:null;
+  };
+  const peers=recordings.filter(r=>isBeam(r)&&dailyPath(r)===stable);
+  if(!peers.includes(f))peers.push(f);
   if(stable!==path){
    hits=at(stable);
-   if(hits.length)return hits;
+   if(hits.length)return compatible(hits,peers);
    hits=archiveHits(stable,dailyPath,true);
-   if(hits===null||hits.length)return hits;
+   if(hits===null)return null;
+   if(hits.length)return compatible(hits,peers);
    hits=at(stable.split('/').pop());
-   if(hits.length)return hits;
+   if(hits.length){
+    const same=recordings.filter(r=>isBeam(r)&&dailyPath(r).split('/').pop()===stable.split('/').pop());
+    if(!same.includes(f))same.push(f);
+    if(new Set(same.map(dailyPath)).size>1)return null;
+    return compatible(hits,same);
+   }
   }
  }
  const ids=entries.filter(k=>!k.filename&&(k.id||k.Mouse_ID));

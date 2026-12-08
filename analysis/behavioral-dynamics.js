@@ -8,7 +8,7 @@ function dynamicsSegments(rows){
  const out=[];let run=[],prev=null;
  for(const r of rows){
   if(!finite(r.t)){if(run.length)out.push(run);run=[];prev=null;continue}
-  if(prev&&(r.concat!==prev.concat||r.e==='Startup'||r.t<prev.t||r.t-prev.t>dynamicsGap)){if(run.length)out.push(run);run=[]}
+  if(prev&&(recordingSequenceBoundary(prev,r)||r.t-prev.t>dynamicsGap)){if(run.length)out.push(run);run=[]}
   run.push(r);prev=r;
  }if(run.length)out.push(run);return out;
 }
