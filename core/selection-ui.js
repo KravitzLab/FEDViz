@@ -250,7 +250,8 @@ function slicer(){
  $('syncMinute').onchange=refresh;
  for(const k of ['omitInitialBlock','omitFinalBlock'])if($(k))$(k).onchange=()=>{slice[k]=$(k).checked;savePreferences();refresh()};
  function updateLimitRange(unit,root){
-  const minId=unit+'Min',maxId=unit+'N',hi=Math.max(1,slice[maxId]??(unit==='time'?36:300)),lo=Math.max(0,Math.min(slice[minId]??0,hi)),max=Number($(maxId).max);
+  const minId=unit+'Min',maxId=unit+'N',hi=Math.max(unit==='time'?0.01:1,slice[maxId]??(unit==='time'?36:300)),lo=Math.max(0,Math.min(slice[minId]??0,hi)),max=Number($(maxId).max);
+  if(unit==='time'){for(const [id,v] of [[minId,lo],[maxId,hi]])$(id).step=v%4===0?'4':'any'}
   $(minId).value=lo;$(maxId).value=hi;$(minId+'Value').textContent=lo;$(maxId+'Value').textContent=hi;
   $(root).style.setProperty('--hours-lo',100*lo/max+'%');$(root).style.setProperty('--hours-hi',100*hi/max+'%');
   $(minId).style.zIndex=lo===hi&&hi===max?'3':'2';$(maxId).style.zIndex=lo===hi&&hi===max?'2':'3';
@@ -260,12 +261,17 @@ function slicer(){
  for(const [unit,root] of [['time','hoursRange'],['trial','trialsRange']]){
   const minId=unit+'Min',maxId=unit+'N',fallback=unit==='time'?36:300;
   for(const id of [minId,maxId]){
-   $(id).oninput=e=>{const value=+e.target.value;if(id===minId)slice[minId]=Math.min(value,slice[maxId]??fallback);else slice[maxId]=Math.max(unit==='time'?4:10,value,slice[minId]??0);updateLimitRange(unit,root);schedulePreview()};
+   $(id).oninput=e=>{const value=unit==='time'?Math.round(+e.target.value/4)*4:+e.target.value;if(id===minId)slice[minId]=Math.min(value,slice[maxId]??fallback);else slice[maxId]=Math.max(unit==='time'?4:10,value,slice[minId]??0);updateLimitRange(unit,root);schedulePreview()};
    $(id).onchange=()=>{clearTimeout(previewTimer);savePreferences();refresh()};
+  }
+  if(unit==='time')for(const id of [minId,maxId]){
+   const output=$(id+'Value');output.tabIndex=0;output.setAttribute('role','button');output.setAttribute('aria-label',id===minId?'Edit required hours':'Edit analyzed hours');output.title='Double-click or press Enter to enter exact hours';
+   const edit=()=>{if(output.querySelector('input'))return;const before=slice[id]??(id===minId?0:fallback),field=document.createElement('input');field.type='number';field.step='any';field.min=id===minId?'0':'0.01';field.max=String(id===minId?slice[maxId]??fallback:+$(maxId).max);field.value=String(before);field.setAttribute('aria-label',output.getAttribute('aria-label'));field.className='exact-hours-input';output.replaceChildren(field);let finished=false;const finish=commit=>{if(finished)return;finished=true;const n=field.valueAsNumber;if(commit&&Number.isFinite(n)&&n>=+field.min&&n<=+field.max){slice[id]=id===minId?n:Math.max(n,slice[minId]??0);clearTimeout(previewTimer);savePreferences()}updateLimitRange(unit,root);refresh();};field.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.stopPropagation();finish(e.key==='Enter')}});field.addEventListener('blur',()=>finish(true));field.focus();field.select()};
+   output.ondblclick=edit;output.onkeydown=e=>{if(e.target===output&&(e.key==='Enter'||e.key===' ')){e.preventDefault();edit()}};
   }
   $(root).querySelector('.hours-range-track').addEventListener('pointerdown',e=>{
    if(e.target.matches('input'))return;
-   const r=e.currentTarget.getBoundingClientRect(),max=+$(maxId).max,value=Math.max(0,Math.min(max,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*max/Number($(maxId).step))*Number($(maxId).step)));
+   const r=e.currentTarget.getBoundingClientRect(),max=+$(maxId).max,value=Math.max(0,Math.min(max,Math.round((e.clientX-r.left-8)/Math.max(1,r.width-16)*max/(unit==='time'?4:10))*(unit==='time'?4:10)));
    const id=Math.abs(value-(slice[minId]??0))<Math.abs(value-(slice[maxId]??fallback))?minId:maxId;const el=$(id);el.focus();el.value=value;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'));
   });
  }
