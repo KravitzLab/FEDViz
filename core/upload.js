@@ -39,7 +39,8 @@ function shortcutKeyRows(rows){
  return rows.map(keyRow).map(({match_status,...r})=>r).filter(r=>r.filename||r.Mouse_ID||r.id);
 }
 function shortcutKeyMatches(rows,recordings){
- return recordings.some(f=>keyMatches(f,rows,recordings)?.length===1);
+ const index=buildKeyMatchIndex(rows,recordings);
+ return recordings.some(f=>keyMatches(f,rows,recordings,index)?.length===1);
 }
 async function load(list,continuingDrop=false,preferredGroup=''){
  if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){appAlert('Clear the synthetic sample before appending recordings.');return}
@@ -100,11 +101,11 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   const firstKey=!key.length;
   if(autoKey){key=autoKey.rows;keyMsg=autoKey.name;focusTask='';}
   if(key.length){
-   let n=0;const all=files.length,added=new Set(pending);
+   let n=0;const all=files.length,added=new Set(pending),index=buildKeyMatchIndex(key,files),previousIndex=previousFiles.length?buildKeyMatchIndex(key,previousFiles):undefined;
    for(const f of files){
     uploadProgress('Matching metadata · '+n+' / '+all,f.name,n,all);await uploadYield();
-    if(autoKey||added.has(f)){const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};match(f,files);if(effectiveSession(f)!==before)calc(f)}
-    else if(previousFiles.length){const before=effectiveSession(f);reconcileAppendedKey(f,previousFiles,files);if(effectiveSession(f)!==before)calc(f)}
+    if(autoKey||added.has(f)){const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};match(f,files,index);if(effectiveSession(f)!==before)calc(f)}
+    else if(previousFiles.length){const before=effectiveSession(f);reconcileAppendedKey(f,previousFiles,files,previousIndex,index);if(effectiveSession(f)!==before)calc(f)}
     n++;
    }
   }

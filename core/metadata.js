@@ -12,25 +12,47 @@ function archiveRelativeKeyPath(path){
  const boundary=path.indexOf('.zip/');
  return boundary<0?'':path.slice(boundary+5);
 }
-function keyMatches(f,entries,recordings){
+const keyDailyPath=r=>normalizedKeyPath(r.name).replace(/_20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])$/,'');
+const keyIDToken=k=>String(k.Mouse_ID||k.id||'').trim().toLowerCase();
+// Batch-local structural lookup. Read mutable metadata identities at match time.
+function buildKeyMatchIndex(entries,recordings){
+ const named=new Map(),ids=new Map(),patterns=[],paths=new Map(),stems=new Map(),aliases=new Map(),dailyPaths=new Map(),dailyAliases=new Map(),beamPaths=new Map(),beamBases=new Map();
+ const add=(map,k,v)=>{let a=map.get(k);if(!a)map.set(k,a=[]);a.push(v)};
+ for(const k of entries){
+  if(k.filename){add(named,normalizedKeyPath(k.filename),k);continue}
+  if(!(k.id||k.Mouse_ID))continue;
+  const id=keyIDToken(k);if(!id)continue;
+  const item={k,order:patterns.length};add(ids,id,item);
+  const escaped=id.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  patterns.push({...item,id,pattern:new RegExp('(?:^|[^a-z0-9])'+escaped+'(?:$|[^a-z0-9])','i')});
+ }
+ const simpleIDs=new Map(),complexIDs=[];
+ for(const item of patterns){if(/^[a-z0-9]+$/.test(item.id))add(simpleIDs,item.id,item);else complexIDs.push(item)}
+ for(const r of recordings){
+  const p=normalizedKeyPath(r.name),d=keyDailyPath(r);
+  add(paths,p,r);add(stems,stem(r.name),r);add(aliases,archiveRelativeKeyPath(p),r);
+  add(dailyPaths,d,r);add(dailyAliases,archiveRelativeKeyPath(d),r);
+  if(isBeam(r)){add(beamPaths,d,r);add(beamBases,d.split('/').pop(),r)}
+ }
+ return {named,ids,simpleIDs,complexIDs,paths,stems,aliases,dailyPaths,dailyAliases,beamPaths,beamBases};
+}
+function keyMatches(f,entries,recordings,index=buildKeyMatchIndex(entries,recordings)){
  const path=normalizedKeyPath(f.name),base=path.split('/').pop();
- const named=entries.filter(k=>k.filename).map(k=>({k,path:normalizedKeyPath(k.filename)}));
- const at=path=>named.filter(o=>o.path===path).map(o=>o.k);
- const recordingPath=r=>normalizedKeyPath(r.name);
+ const at=path=>index.named.get(path)||[];
  // A direct recording path takes precedence over an archive-relative alias.
  // A full internal path shared by multiple archives needs a qualified Key.
- function archiveHits(path,project=recordingPath,repeatedPath=false){
+ function archiveHits(path,daily=false){
   const relative=archiveRelativeKeyPath(path);
   if(!relative.includes('/'))return [];
   const hits=at(relative);
   if(!hits.length)return [];
-  const others=recordings.filter(r=>r!==f).map(project);
-  if(others.includes(relative))return [];
-  return others.some(p=>(!repeatedPath||p!==path)&&archiveRelativeKeyPath(p)===relative)?null:hits;
+  const paths=daily?index.dailyPaths:index.paths,aliases=daily?index.dailyAliases:index.aliases;
+  if((paths.get(relative)||[]).some(r=>r!==f))return [];
+  return (aliases.get(relative)||[]).some(r=>r!==f&&(!daily||keyDailyPath(r)!==path))?null:hits;
  }
  let hits=at(path);
  if(hits.length){
-  if(path.includes('/')?recordings.filter(r=>recordingPath(r)===path).length>1:recordings.filter(r=>stem(r.name)===base).length>1)return null;
+  if(path.includes('/')?(index.paths.get(path)||[]).length>1:(index.stems.get(base)||[]).length>1)return null;
   return hits;
  }
  hits=archiveHits(path);
@@ -38,13 +60,13 @@ function keyMatches(f,entries,recordings){
  // Fall back to a basename only when the Key deliberately has no directory.
  hits=at(base);
  if(hits.length){
-  if(recordings.filter(r=>stem(r.name)===base).length>1)return null;
+  if((index.stems.get(base)||[]).length>1)return null;
   return hits;
  }
  // BEAM daily exports append YYYYMMDDHH to a stable recording name.
  // Preserve a stable basename Key, but if it specifies a directory, keep it.
  if(isBeam(f)){
-  const dailyPath=r=>recordingPath(r).replace(/_20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])$/,'');
+  const dailyPath=keyDailyPath;
   const stable=dailyPath(f);
   // Use original identities, not metadata already overwritten by a Key.
   const identity=r=>String(r.baseMeta?.Mouse_ID||r.baseMeta?.id||(!r.generatedMouseID&&!r.baseMeta?(r.meta?.Mouse_ID||r.meta?.id):'')||'').trim().toLowerCase();
@@ -55,31 +77,32 @@ function keyMatches(f,entries,recordings){
    for(const k of matches){const id=String(k.Mouse_ID||k.id||'').trim().toLowerCase();if(id)ids.add(id)}
    return ids.size<=1?matches:null;
   };
-  const peers=recordings.filter(r=>isBeam(r)&&dailyPath(r)===stable);
+  const peers=[...(index.beamPaths.get(stable)||[])];
   if(!peers.includes(f))peers.push(f);
   if(stable!==path){
    hits=at(stable);
    if(hits.length)return compatible(hits,peers);
-   hits=archiveHits(stable,dailyPath,true);
+   hits=archiveHits(stable,true);
    if(hits===null)return null;
    if(hits.length)return compatible(hits,peers);
    hits=at(stable.split('/').pop());
    if(hits.length){
-    const same=recordings.filter(r=>isBeam(r)&&dailyPath(r).split('/').pop()===stable.split('/').pop());
+    const same=[...(index.beamBases.get(stable.split('/').pop())||[])];
     if(!same.includes(f))same.push(f);
     if(new Set(same.map(dailyPath)).size>1)return null;
     return compatible(hits,same);
    }
   }
  }
- const ids=entries.filter(k=>!k.filename&&(k.id||k.Mouse_ID));
- const token=k=>String(k.Mouse_ID||k.id||'').trim().toLowerCase();
- const known=[f.meta.Mouse_ID,f.meta.id].map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
- hits=ids.filter(k=>known.includes(token(k)));if(hits.length)return hits;
- const parts=base.split(/[^a-z0-9]+/).filter(Boolean);
- return ids.filter(k=>{const id=token(k);if(!id)return false;const escaped=id.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(?:^|[^a-z0-9])'+escaped+'(?:$|[^a-z0-9])','i').test(base)});
+ const known=new Set([f.meta.Mouse_ID,f.meta.id].map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+ const ordered=items=>items.sort((a,b)=>a.order-b.order).map(o=>o.k);
+ const explicit=[...known].flatMap(id=>index.ids.get(id)||[]);
+ if(explicit.length)return ordered(explicit);
+ const parts=new Set(base.split(/[^a-z0-9]+/).filter(Boolean));
+ const simple=[...parts].flatMap(id=>index.simpleIDs.get(id)||[]);
+ return ordered([...simple,...index.complexIDs.filter(o=>o.pattern.test(base))]);
 }
-function match(f,recordings=files){if(!key.length)return;const hits=keyMatches(f,key,recordings);f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
+function match(f,recordings=files,index){if(!key.length)return;const hits=keyMatches(f,key,recordings,index);f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
 
 // Count matched recordings separately from those with a usable grouping value.
 function keyCoverage(recordings){
@@ -109,11 +132,11 @@ function importedKeyFields(row){
 }
 // Appending can make an old ZIP alias ambiguous, or yield its relative path to
 // a newly loaded exact path. Remove only the cells still carrying old Key data.
-function reconcileAppendedKey(f,previousRecordings,recordings){
+function reconcileAppendedKey(f,previousRecordings,recordings,previousIndex,currentIndex){
  if(f.status!=='Matched')return;
- const previous=keyMatches(f,key,previousRecordings);
+ const previous=keyMatches(f,key,previousRecordings,previousIndex);
  if(previous?.length!==1)return;
- const current=keyMatches(f,key,recordings);
+ const current=keyMatches(f,key,recordings,currentIndex);
  if(current?.length===1&&current[0]===previous[0])return;
  const inherited=importedKeyFields(previous[0]),edited=new Set();
  for(const [field,value] of Object.entries(f.meta)){
@@ -128,7 +151,7 @@ function reconcileAppendedKey(f,previousRecordings,recordings){
   if(field==='Mouse_ID')delete f.generatedMouseID;
  }
  // Do not let the removed Mouse_ID or id seed a fallback to another Key row.
- const next=keyMatches(f,key,recordings);
+ const next=keyMatches(f,key,recordings,currentIndex);
  f.status=next===null||next.length>1?'Ambiguous':next.length===1?'Matched':'Unmatched';
  if(next?.length===1)for(const [field,value] of Object.entries(importedKeyFields(next[0]))){
   if(edited.has(field))continue;
@@ -152,11 +175,12 @@ function plausibleInferredMouseID(filename){
 function inferredMouseID(filename){return plausibleInferredMouseID(filename)||String(filename||'').split(/[\\/]/).pop().replace(/\.csv$/i,'');}
 function resetRecordingMetadata(f){f.meta={...f.baseMeta};f.status='No key';delete f.generatedMouseID;}
 function fillMissingMouseIDs(recordings){
+ let index;
  for(const f of recordings){
   if(String(f.meta.Mouse_ID||'').trim()&&f.meta.Mouse_ID!==f.generatedMouseID)continue;
   const explicit=String(f.meta.id||'').trim();
   // Restore explicit key IDs even when an older session marked the same value as generated.
-  const hits=key.length?keyMatches(f,key,recordings):[];
+  const hits=key.length?keyMatches(f,key,recordings,index??=buildKeyMatchIndex(key,recordings)):[];
   const keyID=hits?.length===1?String(hits[0].Mouse_ID||hits[0].id||'').trim():'';
   if(keyID||explicit){f.meta.Mouse_ID=keyID||explicit;delete f.generatedMouseID;continue}
   // Repeated IDs are expected across tasks. Cross-task matching rejects duplicates within a task.

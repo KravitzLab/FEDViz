@@ -202,6 +202,15 @@ function runScientificValidation(){
   test('Choice history cohorts preserve secondary groups',[2,1,1],()=>{
    const old=[gx,gh];try{gx='Group';gh='Sex';const a=rec([],'a'),b=rec([],'b');a.meta={Group:'A',Sex:'M'};b.meta={Group:'A',Sex:'F'};const groups=dynamicsGroups([{f:a},{f:b}]);return [groups.length,...groups.map(g=>g.a.length)]}finally{[gx,gh]=old}
   });
+  test('Indexed metadata matching preserves mixed candidate order and live identity',true,()=>{
+   const rows=[{id:'A+1'},{id:'m1'},{id:'a+1'},{filename:'x/m2.csv'},{filename:'m2.csv'}],a={name:'m1_A+1.csv',meta:{}},b={name:'x/m2.csv',meta:{}},recordings=[a,b],index=buildKeyMatchIndex(rows,recordings);
+   const first=keyMatches(a,rows,recordings,index);a.meta.Mouse_ID='m1';const next=keyMatches(a,rows,recordings,index);
+   return first.length===3&&first.every((k,i)=>k===rows[i])&&next.length===1&&next[0]===rows[1]&&keyMatches(b,rows,recordings,index)[0]===rows[3];
+  });
+  test('Indexed metadata matches 1000 qualified filenames',true,()=>{
+   const recordings=Array.from({length:1000},(_,i)=>({name:'folder'+i+'/m.csv',meta:{}})),rows=recordings.map((r,i)=>({filename:r.name,Group:String(i)})),index=buildKeyMatchIndex(rows,recordings);
+   return recordings.every((r,i)=>keyMatches(r,rows,recordings,index)[0]===rows[i]);
+  });
   test('Metadata exact path wins','A',()=>keyMatches(rec([],'a/m1.csv'),[{filename:'a/m1.csv',Group:'A'},{filename:'b/m1.csv',Group:'B'}],[])[0].Group);
   test('Metadata rejects substring ID',0,()=>keyMatches(rec([],'m10.csv'),[{id:'m1'}],[]).length);
   test('Metadata accepts delimited ID',1,()=>keyMatches(rec([],'FED_m1_run.csv'),[{id:'m1'}],[]).length);
