@@ -38,12 +38,19 @@ function learningCohort(records){
 }
 function learningCohortRecords(fs){const records=fs.filter(isBandit).map(f=>({f,...learningRecord(f)}));const cohort=learningCohort(records);return {...cohort,records}}
 // Task-specific learning measures, separate from Bandit accuracy.
+// Cache only recording-local observations, never group-dependent cutoffs or slopes.
+const instrumentalLearningCache=new WeakMap();
+function instrumentalLearningBins(rows,bin){
+ const old=instrumentalLearningCache.get(rows);if(old&&old.bin===bin)return old;
+ const valid=rows.filter(r=>finite(r.t)&&probabilityChoiceEligible(r)).map(r=>+(r.e===r.rich)*100);
+ const values=Array.from({length:Math.floor(valid.length/bin)},(_,i)=>mean(valid.slice(i*bin,(i+1)*bin)));
+ const result={bin,values,valid:valid.length,omitted:rows.filter(r=>['Left','Right','Poke'].includes(r.e)).length-valid.length};instrumentalLearningCache.set(rows,result);return result;
+}
 function instrumentalLearningRecords(fs,mode,bin){
  const pr=mode==='PR1',key='Learning_index_pp_per_100_pokes';
  const records=fs.filter(pr?isPR1:isFR1).map(f=>{
-  const valid=f.rows.filter(r=>finite(r.t)&&probabilityChoiceEligible(r)).map(r=>+(r.e===r.rich)*100);
-  const values=Array.from({length:Math.floor(valid.length/bin)},(_,i)=>mean(valid.slice(i*bin,(i+1)*bin)));
-  return {f,progress:{values},v:{Learning_valid_pokes:valid.length,Learning_omitted_pokes:f.rows.filter(r=>['Left','Right','Poke'].includes(r.e)).length-valid.length}};
+  const {values,valid,omitted}=instrumentalLearningBins(f.rows,bin);
+  return {f,progress:{values:values.slice()},v:{Learning_valid_pokes:valid,Learning_omitted_pokes:omitted}};
  });
  const {cutoff,omittedGroups,complete}=learningCommonWindow(records);
  for(const r of records){const n=cutoff,a=r.progress.values,ok=complete(r,n),mid=(n-1)/2,den=n*(n*n-1)/12;r.v[key]=ok?a.slice(0,n).reduce((s,v,i)=>s+(i-mid)*v,0)/den*100/bin:NaN;r.v.Learning_included=ok;r.v.Learning_common_pokes=n*bin;r.v.Learning_progress_bins=ok?n:0;r.v.Learning_bin_pokes=bin;r.v.Learning_early_poke_accuracy_pct=ok?a[0]:NaN;r.v.Learning_late_poke_accuracy_pct=ok?a[n-1]:NaN}
