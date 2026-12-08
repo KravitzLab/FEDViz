@@ -107,7 +107,8 @@ function computeRawSliceWindow(f){
   if(slice.timeEdge==='First')last=Math.min(last,start+span);
   else first=Math.max(first,end-span);
  }
- const selected=rows.slice(from,to).filter(r=>finite(r.t)?r.t>=first&&r.t<=last:!modeTime()&&!syncActive());
+ const selected=[],keepUntimed=!modeTime()&&!syncActive();
+ for(let i=from;i<to;i++){const r=rows[i];if(finite(r.t)?r.t>=first&&r.t<=last:keepUntimed)selected.push(r);}
  return {rows:selected,first,last};
 }
 function computeRawSliceRows(f){return computeRawSliceWindow(f).rows}
@@ -138,8 +139,9 @@ function sliceFile(f,calculate=true){
 // Eligibility uses the selected time/trial window before incomplete-block trimming.
 // Metric exposure and retained rows still reflect the actual trimmed analysis.
 function preBlockWindow(f){
- const {window,raw}=selectionEntry(f);
- return {minutes:(window.last-window.first)/60000,trials:raw.filter(choice).length};
+ const entry=selectionEntry(f);
+ if(entry.rawTrials===undefined){let n=0;for(const r of entry.raw)if(choice(r))n++;entry.rawTrials=n;}
+ return {minutes:(entry.window.last-entry.window.first)/60000,trials:entry.rawTrials};
 }
 function meetsWindow(f,checkLength=false){
  const p=profile(f),{start,end}=alignedBounds(f);
