@@ -242,9 +242,9 @@ function uploadPelletPreview(scopedFiles=null,staged=false){
  return rendered;
 }
 function keyFilenameCell(f,i){
- const full=String(f.name),label=esc(full);
- const select=!key.length?'<button type="button" class="group-file-select" data-group-select="'+i+'" aria-pressed="false" title="Click or drag to select files">'+label+'</button>':label;
- return '<div class="key-filename-cell" title="'+esc(full)+'">'+select+'</div>';
+ const full=String(f.name),base=full.split(/[\\/]/).pop()||full,short=full.length>55?(base.length>55?base.slice(0,24)+'…'+base.slice(-26):'…/'+base):full,label=esc(short),expand=short!==full;
+ const select=!key.length?'<button type="button" class="group-file-select" data-group-select="'+i+'" aria-pressed="false" title="Click or drag to select files">'+label+'</button>':'<span class="key-filename-short">'+label+'</span>';
+ return '<div class="key-filename-cell" title="'+esc(full)+'">'+select+(expand?'<details class="key-path-expand"><summary aria-label="Show full filename" title="Show full filename">…</summary><span class="key-full-path">'+esc(full)+'</span></details>':'')+'</div>';
 }
 // Track download feedback by recording identity and actual export contents, not unrelated preference changes.
 let keyDownloadRecords=[],keyDownloadBaseline='',keyDownloadCurrent='',keyDownloadTimer=0;

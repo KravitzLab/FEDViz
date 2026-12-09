@@ -660,3 +660,5 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 
 /* Give crowded task comparisons full-width plots instead of narrow companion panels. */
 #taskCircadian .circadian-row:has(#circMetric0Phase),#plots #taskMeals .meal-plots{grid-template-columns:minmax(0,1fr)!important;gap:8px}#taskCircadian .circ-slider{max-width:850px}#plots:has(#taskCircadian) .dashboard-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))!important}
+
+#keyTable .key-path-expand{display:inline-block;flex:none;margin:0}#keyTable .key-path-expand summary{cursor:pointer;list-style:none;font-size:12px;color:var(--mute);padding:2px 6px;border:1px solid var(--line);border-radius:4px}#keyTable .key-path-expand summary::-webkit-details-marker{display:none}#keyTable .key-path-expand[open]{display:block;width:100%}#keyTable .key-filename-cell:has(.key-path-expand[open]){flex-wrap:wrap;max-width:420px}#keyTable .key-full-path{display:block;white-space:normal;overflow-wrap:anywhere;max-width:420px;font-size:12px;padding:5px 0;user-select:text}
