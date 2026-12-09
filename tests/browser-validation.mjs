@@ -272,7 +272,7 @@ try{
    await choose('Bandit');
    await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
    assert.equal(await page.locator('#keyTable tbody tr').count(),1);
-   await page.evaluate(()=>{qc.trials=3});
+   await page.evaluate(()=>{qc.pellets=3});
    const getCSV=async selector=>{
     const promise=page.waitForEvent('download');await page.locator(selector).click();
     const bytes=await readFile(await (await promise).path());
@@ -287,7 +287,7 @@ try{
    assert.deepEqual(qcKey.rows.map(r=>r.Exclude),['Yes','Yes','Yes']);
    await tab(page,'Key');
    await load('roundtrip.csv',archive.bytes);
-   await page.evaluate(()=>{qc.trials=0;banditSwitchMin=0});
+   await page.evaluate(()=>{qc.pellets=0;banditSwitchMin=0});
    assert.deepEqual(await page.evaluate(()=>files.map(f=>[f.status,f.meta.Mouse_ID,f.meta.Group,f.meta.DOB,excludedFile(f),resolveMouseIdentity(f).provenance])),[
     ['Matched','001','Control','2024-01-01',false,'explicit'],['Matched','002','HFD','2024-01-02',false,'explicit'],['Matched','FED003','HFD','2024-01-03',true,'inferred']
    ]);
@@ -682,7 +682,7 @@ try{
      f.meta={...f.meta,Mouse_ID:'mouse'+i,Genotype:protocol==='Free'?'Other':genotype,Group:protocol==='Free'?'Other':'Baseline'};
      return f;
     })).flat();
-    selectedProtocol='FR1';Object.assign(qc,qcDefaults,{trials:0,hours:0,switches:0});
+    selectedProtocol='FR1';Object.assign(qc,qcDefaults,{pellets:0,hours:0,switches:0});
     Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,mode:'All data'});
     const out=JSON.stringify(sessionSnapshot());files=[];return out;
    });
@@ -770,7 +770,7 @@ try{
     assert.equal(fromAnalysis.length,expected);
     if(variant==='time')assert.deepEqual(fromAnalysis.find(r=>r[0]==='b.csv'),['b.csv','0','']);
     await tab(page,'Stats');assert.deepEqual(await csv('statsMetricsOut'),fromAnalysis);
-    if(variant==='time')assert.deepEqual(await page.evaluate(()=>{const prev=qc.trials;qc.trials=1;const kept=analyzed().map(f=>f.name);qc.trials=prev;return kept}),['a.csv']);
+    if(variant==='time')assert.deepEqual(await page.evaluate(()=>{const prev=qc.pellets;qc.pellets=1;const kept=analyzed().map(f=>f.name);qc.pellets=prev;return kept}),['a.csv']);
     await tab(page,'Quality Control');
     await page.locator('#excludePanel label[title="a.csv"] input').check();
     await page.locator('#excludePanel label[title="b.csv"] input').check();
@@ -879,7 +879,7 @@ try{
       const f=parse(group+'.csv',data.join('\n'));f.meta={...f.meta,Mouse_ID:group,Group:group};return f;
      };
      files=[make('Early',17),make('Late',20)];selectedProtocol='FR1';
-     Object.assign(qc,qcDefaults,{trials:0,hours:0,switches:0});
+     Object.assign(qc,qcDefaults,{pellets:0,hours:0,switches:0});
      Object.assign(slice,sliceDefaults,{syncMode:mode==='ClockTime'?mode:'DateTime',syncMinute:1080,syncDay:mode==='ClockTime'?null:Date.UTC(2025,0,2)/86400000,syncManual:true,requireFull:mode==='DateTimeEnd',mode:mode==='DateTimeEnd'?'Time':'All data',timeEdge:mode==='DateTimeEnd'?'Last':null,timeN:24,timeMin:0});
      const out=JSON.stringify(sessionSnapshot());files=[];return out;
     },mode);
@@ -939,7 +939,7 @@ try{
       lines.push('2025-01-02 18:00:00,Right,'+protocol+','+n+','+n);
       const f=parse(name,lines.join('\n'));f.meta={...f.meta,Group:'A',Mouse_ID:letter+i};return f;
      })).flat();
-     selectedProtocol='FR1';Object.assign(qc,qcDefaults,{trials:0,hours:0,switches:0});
+     selectedProtocol='FR1';Object.assign(qc,qcDefaults,{pellets:0,hours:0,switches:0});
      Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true,mode:'All data'});return JSON.stringify(sessionSnapshot());
     }
     const out=[build('A',false),build('B',true)];files=[];return out;
