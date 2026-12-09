@@ -37,8 +37,9 @@
  function clearRoyal(m){
   for(const el of m.sparkles||[])el.remove();m.sparkles=[];m.royalStage=null;m.el.classList.remove('royal-vanish','royal-appear');
  }
- // The original royal keeps its coat and necklace; only the crown grants teleportation.
+ // Only the original purple royal can teleport; the crown is transferable.
  function styleTrueRoyal(m){
+     m.trueRoyal=true;
      const coat=['#c4afe8','#9980c4','#dfd0f5'];
      const body=m.svg.querySelector('.mouse-body');
      for(const node of body.querySelectorAll('[fill="#8d98a4"],[fill="#929da8"]'))node.setAttribute('fill',coat[0]);
@@ -96,7 +97,7 @@
   header.append(burst);(m.sparkles||=[]).push(burst);
  }
  function teleport(m,hit){
-  if(m.teleportCooldown>0)return;
+  if(!m.trueRoyal||!m.crown||m.teleportCooldown>0)return;
   const {max}=limits(),dir=hit<m.x+33?1:-1,dist=100+Math.random()*80;
   m.target=clamp(m.x+dir*dist,0,max);if(Math.abs(m.target-m.x)<Math.min(75,max/2))m.target=clamp(m.x-dir*dist,0,max);
   m.royalStage='vanish';m.royalPause=.35;m.wait=0;m.flee=0;m.cooldown=5;m.teleportCooldown=2;
@@ -110,8 +111,9 @@
   }
   encounters=encounters.filter(o=>o.a!==m&&o.b!==m);
   if(m.crown&&!hover){
-   // A successful pointerdown always drops the crown, even during teleport cooldown.
-   m.teleportCooldown=0;teleport(m,hit);return;
+   // Only the purple royal teleports; other crown holders drop it and jump.
+   if(m.trueRoyal){m.teleportCooldown=0;teleport(m,hit);return}
+   dropCrown(m);
   }
   if(!hover)m.jump=.32;
   m.wait=0;m.cooldown=5;m.flee=1.2;
