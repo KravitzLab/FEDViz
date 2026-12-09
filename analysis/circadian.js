@@ -93,9 +93,9 @@ function computeCircProfile(f,metrics){
  return clock;
 }
 function circValue(b,m){return b?.samples?.[m]?median(b.samples[m]):b&&b.weights[m]>0?b.sums[m]/b.weights[m]:NaN}
-function circadian(fs){
+function circadian(fs,embedded=false){
  $('metricsCSV').style.display='none';
- const metrics=picked.filter(circMetricSupported);
+ const metrics=embedded?['Total_pellets']:picked.filter(circMetricSupported);
  $('body').innerHTML='<div class="circadian-row"><div class="circ-slider"><label for="circOff">Lights off (ZT12): <output id="circOffValue">'+String(circLightsOff).padStart(2,'0')+':00</output></label><input id="circOff" type="range" min="6" max="30" step="1" value="'+(circLightsOff<6?circLightsOff+24:circLightsOff)+'"><div class="circ-ticks"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span><span>02:00</span><span>06:00</span></div></div></div>'+metrics.map((m,i)=>'<div class="circadian-row">'+plotDiv('circMetric'+i)+plotDiv('circMetric'+i+'Phase')+'</div>').join('')+(metrics.length?'':'<p>Select time-resolved metrics in Metrics to plot.</p>');
  const hasGaps=fs.some(f=>circSelectedGaps(f,...circBounds(f)).length>0);
  const profiles=fs.map(f=>({f,clock:circProfile(f,metrics)})).filter(o=>o.clock),hours=Array.from({length:25},(_,i)=>i+6);
@@ -103,10 +103,10 @@ function circadian(fs){
  function drawCircadian(){
   const full=profiles.filter(({clock})=>clock.reduce((sum,b)=>sum+b.exposure,0)>=24-1e-9).length,short=profiles.length-full,invalid=fs.length-profiles.length;
   $('summary').innerHTML=(short?'<span class="circadian-duration-warning">Warning: '+short+' of '+fs.length+' files contain less than 24 hours of data.</span>':full+' of '+fs.length+' files contain at least 24 hours of data.')+(invalid?' <span class="circadian-duration-warning">'+invalid+' files omitted from circadian analysis: unusable timestamps or span exceeds 366 days.</span>':'');
-  if(hasGaps){const gapControl=document.createElement('label');gapControl.style.cssText='display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;color:var(--ink)';gapControl.innerHTML='<input type="checkbox" id="excludeCircGaps" '+(excludeCircadianGaps?'checked':'')+'> Omit suspected recording gaps (>8 h) from exposure';$('summary').append(gapControl);$('excludeCircGaps').onchange=e=>{excludeCircadianGaps=e.target.checked;savePreferences();circadian(fs)}}
+  if(hasGaps){const gapControl=document.createElement('label');gapControl.style.cssText='display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;color:var(--ink)';gapControl.innerHTML='<input type="checkbox" id="excludeCircGaps" '+(excludeCircadianGaps?'checked':'')+'> Omit suspected recording gaps (>8 h) from exposure';$('summary').append(gapControl);$('excludeCircGaps').onchange=e=>{excludeCircadianGaps=e.target.checked;savePreferences();circadian(fs,embedded)}}
   $('summary').append(document.createTextNode(' Day/night estimates require at least 9 hours of coverage across distinct clock hours per phase.'));
   $('body').style.setProperty('--circ-gap-spacing',hasGaps?'12px':'0px');
-  $('body').querySelector('.circadian-row').style.marginTop='var(--circ-gap-spacing)';
+  target.querySelector('.circadian-row').style.marginTop='var(--circ-gap-spacing)';
   $('circCSV').onclick=()=>save('FED3_Circadian_hourly',profiles.flatMap(({f,clock})=>Array.from({length:24},(_,zt)=>{const h=(zt+circLightsOff+12)%24,b=clock[h];return {filename:f.name,...f.meta,ZT:zt,Clock_hour:h,Observed_hours:b.exposure,...Object.fromEntries(metrics.map(m=>[m==='Total_pokes'?'Pokes_per_hour':m==='Total_pellets'?'Pellets_per_hour':m+(circCountMetrics.has(m)?'_per_hour':''),circValue(b,m)]))}})));
   $('circCSV').disabled=!profiles.length||!metrics.length;
   metrics.forEach((metric,i)=>{

@@ -20,7 +20,7 @@ function dashboard(){$('plots').dataset.dashboardView=view;cancelRLFit();$('qcBu
  const available=new Set(availableMetricNames(fs));const prefKey=metricPreferenceKey();if(Array.isArray(metricPrefs[prefKey]))picked=[...metricPrefs[prefKey]];picked=[...defaultMetrics.filter(m=>picked.includes(m)),...picked.filter(m=>!defaultMetrics.includes(m))].filter(m=>available.has(m));
  for(const id of ['pngZip','pdf','metricsCSV'])$(id).disabled=!fs.length;
  if(!fs.length){showEmptyAnalysis();return}
- if(multiTask()&&view==='Analysis'){$('body').innerHTML='<p class="stats-compact-note">Descriptive comparisons across tasks. Totals depend on recording duration; repeated mice require paired statistics.</p><div class="dashboard-grid">'+picked.map((m,i)=>'<div class="mini-card">'+plotDiv('m'+i)+'</div>').join('')+'</div>';picked.forEach((m,i)=>plotMetric('m'+i,m,fs));return}
+ if(multiTask()&&view==='Analysis'){$('body').innerHTML='<p class="stats-compact-note">Descriptive comparisons across tasks. Totals depend on recording duration; repeated mice require paired statistics.</p><h2>Circadian feeding</h2><div id="taskCircadian"></div><h2>Meals and grazing</h2><div id="taskMeals"></div><h2>Selected metrics</h2><div class="dashboard-grid">'+picked.map((m,i)=>'<div class="mini-card">'+plotDiv('m'+i)+'</div>').join('')+'</div>';circadian(fs,true);mealAnalysis(fs,false,true);$('metricsCSV').style.display='';picked.forEach((m,i)=>plotMetric('m'+i,m,fs));return}
  if(view==='Daily Analysis'){dailyAnalysis(fs);reportAnalyzedRecordings(fs.filter(f=>dailyRecords(f).length));return}
  if(view==='Circadian'){circadian(fs);reportAnalyzedRecordings(fs);return}
  if(view==='Meal analysis'){mealAnalysisWithMicrostructure(fs);reportAnalyzedRecordings(fs.filter(secondsOK));return}
