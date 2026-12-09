@@ -109,13 +109,11 @@
    for(const other of [encounter.a,encounter.b]){other.social=false;other.wait=0;other.cooldown=5;other.el.classList.remove('sniffing');next(other)}
   }
   encounters=encounters.filter(o=>o.a!==m&&o.b!==m);
-  if(m.crown){
-   if(!hover){teleport(m,hit);return}
-   const rect=m.el.getBoundingClientRect();
-   const gap=Math.max(0,rect.left-e.clientX,e.clientX-rect.right,rect.top-e.clientY,e.clientY-rect.bottom);
-   if(gap<=20&&!(m.teleportCooldown>0)){teleport(m,hit,false);return}
+  if(m.crown&&!hover){
+   // A successful pointerdown always drops the crown, even during teleport cooldown.
+   m.teleportCooldown=0;teleport(m,hit);return;
   }
-  m.wait=0;m.cooldown=5;m.flee=hover&&m.crown?0:1.2;
+  m.wait=0;m.cooldown=5;m.flee=1.2;
   const dir=hit<m.x+33?1:-1,dist=110+Math.random()*100;
   m.target=clamp(m.x+dir*dist,0,max);
   if(Math.abs(m.target-m.x)<45)m.target=clamp(m.x-dir*dist,0,max);
@@ -176,8 +174,8 @@
    const r=m.el.getBoundingClientRect();
    const gap=Math.hypot(Math.max(0,r.left-e.clientX,e.clientX-r.right),Math.max(0,r.top-e.clientY,e.clientY-r.bottom));
    if(gap>50)continue;
-   const now=performance.now(),urgent=m.crown&&gap<=20&&!(m.teleportCooldown>0);
-   if(!urgent&&now-(m.lastHover??-Infinity)<180)continue;
+   const now=performance.now();
+   if(now-(m.lastHover??-Infinity)<180)continue;
    m.lastHover=now;flee(m,e,true);
   }
  },{passive:true});
