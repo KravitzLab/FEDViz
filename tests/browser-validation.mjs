@@ -298,15 +298,20 @@ try{
     return {bytes,rows:await page.evaluate(raw=>Papa.parse(raw,{header:true,skipEmptyLines:true}).data,bytes.toString())};
    };
    const archive=await getCSV('#exportKey');
+   assert.ok(archive.rows.every(r=>r.ExclusionNotes.includes('Too few pellets')));
+   assert.ok(archive.rows[2].ExclusionNotes.includes('Key'));
    assert.deepEqual(archive.rows.map(r=>[r.filename,r.Mouse_ID,r.Group,r.DOB,r.Exclude]),[
     ['FED001.csv','001','Control','2024-01-01',''],['FED002.csv','002','HFD','2024-01-02',''],['FED003.csv','','HFD','2024-01-03','1']
    ]);
    await tab(page,'Quality Control');
    const qcKey=await getCSV('#exportUpdatedKey');
    assert.deepEqual(qcKey.rows.map(r=>r.Exclude),['Yes','Yes','Yes']);
+   assert.deepEqual(qcKey.rows.map(r=>r.ExclusionNotes),archive.rows.map(r=>r.ExclusionNotes));
    await tab(page,'Key');
    await load('roundtrip.csv',archive.bytes);
    await page.evaluate(()=>{qc.pellets=0;banditSwitchMin=0});
+   assert.ok(await page.evaluate(()=>files.every(f=>!Object.hasOwn(f.meta,'ExclusionNotes'))));
+   assert.equal(await page.locator('#keyTable th').filter({hasText:'ExclusionNotes'}).count(),1);
    assert.deepEqual(await page.evaluate(()=>files.map(f=>[f.status,f.meta.Mouse_ID,f.meta.Group,f.meta.DOB,excludedFile(f),resolveMouseIdentity(f).provenance])),[
     ['Matched','001','Control','2024-01-01',false,'explicit'],['Matched','002','HFD','2024-01-02',false,'explicit'],['Matched','FED003','HFD','2024-01-03',true,'inferred']
    ]);
