@@ -201,6 +201,8 @@ function exportKeyRow(f){
  const row={filename:f.name,Session_type:f.meta.Session_type??'',Group:f.meta.Group??'',Exclude:excluded?'Yes':'No',...f.meta};row.filename=f.name;row.Exclude=excluded?'Yes':'No';
  if(notesKey!=='Notes')delete row[notesKey];
  row.Notes=notes.join('; ');
+ for(const k of Object.keys(row))if(norm(k)==='exclusionnotes')delete row[k];
+ row.ExclusionNotes=excluded?reasonsWithIssues(f,rs).join('; '):'';
  return row;
 }
 function prQCPlot(f,id,sharedHours){
