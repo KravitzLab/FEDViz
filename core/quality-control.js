@@ -154,7 +154,7 @@ function investigationPlot(f,reason,el){
  Plotly.newPlot(plot,traces,{height:180,margin:{t:18,l:44,r:155,b:36},hovermode:'closest',showlegend:true,legend:{orientation:'v',x:1.25,xanchor:'left',y:1,yanchor:'top',font:{size:9}},xaxis:{title:byRow?'Recording row':useDays?'Days':'Elapsed hours',showgrid:false},yaxis:{title:'Pellets',showgrid:false,rangemode:'tozero'},yaxis2:{title:reason==='Potential pellet jam'?'Motor turns':'Poke counters',overlaying:'y',side:'right',showgrid:false,rangemode:'tozero',visible:traces.some(t=>t.yaxis==='y2')},shapes,font:{size:11}},{responsive:true,displayModeBar:false,displaylogo:false});
 }
 function bindInvestigationPlots(){
- document.querySelectorAll('[data-investigation]').forEach(button=>button.onclick=()=>{
+ document.querySelectorAll('[data-investigation]').forEach(button=>{button.onclick=()=>{
   const panel=button.closest('tr').nextElementSibling.querySelector('.investigation-plot');
   const active=button.dataset.investigation+':'+button.dataset.reason;
   const same=panel.dataset.active===active&&!panel.hidden;
@@ -162,6 +162,7 @@ function bindInvestigationPlots(){
   panel.replaceChildren();panel.hidden=same;panel.closest('tr').hidden=same;panel.dataset.active=active;
   button.closest('td').querySelectorAll('[data-investigation]').forEach(b=>b.setAttribute('aria-expanded',String(b===button&&!same)));
   if(!same)investigationPlot(files[Number(button.dataset.investigation)],button.dataset.reason,panel);
+ };button.onkeydown=e=>{if(!['ArrowUp','ArrowDown'].includes(e.key)||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;const row=button.closest('tr'),table=row.closest('tbody');const rows=[...table.rows].filter(r=>r.querySelector('[data-investigation]')),next=rows[rows.indexOf(row)+(e.key==='ArrowDown'?1:-1)];e.preventDefault();if(!next)return;const chips=[...next.querySelectorAll('[data-investigation]')],target=chips.find(b=>b.dataset.reason===button.dataset.reason)||chips[0];if(!target)return;for(const open of table.querySelectorAll('[data-investigation][aria-expanded="true"]'))if(open!==target)open.click();if(target.getAttribute('aria-expanded')!=='true')target.click();target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});};
  });
 }
 function investigationList(retained){
