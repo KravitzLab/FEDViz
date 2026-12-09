@@ -1284,10 +1284,16 @@ try{
     }
     await page.waitForFunction(()=>keyMsg==='first-key.csv'&&!importInProgress()&&files.every(f=>f.status==='Matched'));
     assert.deepEqual(await read(),{count:3,rows:[{group:'HFD',excluded:false,manual:false},{group:'Chow',excluded:true,manual:true},{group:'Chow',excluded:false,manual:false}]});
-    // Replacing an already loaded Key keeps the existing Key replacement behavior.
+    // Replacing a Key also preserves independent QC decisions for blank Exclude cells.
     await tab(page,'Key');
     await page.locator('#keyInput').setInputFiles({name:'replacement-key.csv',mimeType:'text/csv',buffer:Buffer.from(keyCSV)});
     await page.waitForFunction(()=>keyMsg==='replacement-key.csv');
+    assert.deepEqual((await read()).rows.map(f=>f.excluded),[false,true,false]);
+    assert.deepEqual((await read()).rows.map(f=>f.manual),[false,true,false]);
+    // An explicit Include in a subsequent Key clears the manual exclusion.
+    const explicitKey=keyCSV.replace('m2.csv,Chow,\n','m2.csv,Chow,0\n');
+    await page.locator('#keyInput').setInputFiles({name:'explicit-key.csv',mimeType:'text/csv',buffer:Buffer.from(explicitKey)});
+    await page.waitForFunction(()=>keyMsg==='explicit-key.csv');
     assert.deepEqual((await read()).rows.map(f=>f.excluded),[false,false,false]);
     assert.deepEqual(errors,[]);
    }finally{await context.close()}
