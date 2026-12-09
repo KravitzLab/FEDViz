@@ -657,3 +657,6 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 /* Keep the loaded-data import sidebar free of redundant dividers. */
 .layout:has(#upload.active):has(#clearBtn:not([hidden]))>.side>#protocolPicker{border-bottom:0}
 #uploadSidebarOptions:has(#clearBtn:not([hidden])) #uploadActionsDivider{display:none!important;border:0;margin:0}
+
+/* Give crowded task comparisons full-width plots instead of narrow companion panels. */
+#taskCircadian .circadian-row:has(#circMetric0Phase),#plots #taskMeals .meal-plots{grid-template-columns:minmax(0,1fr)!important;gap:8px}#taskCircadian .circ-slider{max-width:850px}#plots:has(#taskCircadian) .dashboard-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))!important}
