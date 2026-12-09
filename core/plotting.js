@@ -1,3 +1,10 @@
+// Secondary groups share circular silhouettes; primary colors remain on the outline.
+function secondaryCircleMarker(primary,index=0,options={}){
+ const variant=Math.max(0,index)%4,white='#ffffff';
+ const tint=c=>{if(!/^#[0-9a-f]{6}$/i.test(c))return '#d5d5d5';return '#'+[1,3,5].map(i=>Math.round((parseInt(c.slice(i,i+2),16)+255)/2).toString(16).padStart(2,'0')).join('')};
+ const fill=variant===0?primary:variant===2?(Array.isArray(primary)?primary.map(tint):tint(primary)):white;
+ return {...options,color:fill,symbol:variant===3?'circle-dot':'circle',line:{color:primary,width:variant===0?1:1.8}};
+}
 // Shared scatter traces preserve recording/mouse provenance for QC previews.
 function scatterMarkerTrace({x,y,ids,idKey,name,marker,...options}){
  return {type:'scatter',mode:'markers',x,y,text:ids.map(id=>esc(id)),customdata:ids.map(id=>({[idKey]:id})),name,marker,...options};
