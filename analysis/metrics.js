@@ -1,5 +1,18 @@
 // FEDViz — analysis/metrics.js
 // Timing outliers are omitted from timing metrics only; event rows remain intact.
+// Ordinary pokes on either port; never bridge acquisition breaks.
+function medianInterPokeInterval(rows){
+ let previous=null,last=NaN;const intervals=[];
+ for(const r of rows){
+  if(!finite(r.t)||recordingSequenceBoundary(previous,r)||(previous&&finite(previous.t)&&r.t-previous.t>8*3600000))last=NaN;
+  if(finite(r.t)&&(choice(r)||r.e==='Poke')){
+   if(finite(last)&&r.t>=last)intervals.push((r.t-last)/1000);
+   last=r.t;
+  }
+  previous=r;
+ }
+ return median(intervals);
+}
 function timingMetrics(rows){
  return {RetrievalTime:median(rows.map(r=>r.rt).filter(x=>finite(x)&&x>=0&&x<10)),PokeTime:median(rows.map(r=>r.pt).filter(x=>finite(x)&&x>0&&x<1))};
 }
@@ -37,4 +50,4 @@ function recordingMetricInputs(rows){
  }
  return {pellets,pokes,left,right,leftTimeout,leftWithPellet,conflicts,target,active,timed,span:timed?(hi-lo)/86400000:0};
 }
-function calc(f){if(isBeam(f)){beamCalc(f);return}const a=f.rows,{pellets,pokes,left,right,leftTimeout,leftWithPellet,conflicts,target,active,timed,span}=recordingMetricInputs(a);let observedDays=finite(f.observedDurationHours)?f.observedDurationHours/24:finite(f.observedStart)&&finite(f.alignedEnd)?(f.alignedEnd-f.observedStart)/86400000:span;let daily=observedDays>0?pellets/observedDays:NaN;f.m={...behavior(a),...additionalMetrics(f,pellets,pokes,observedDays),Total_pellets:pellets,Total_pokes:pokes,PokesPerPellet:pellets?pokes/pellets:NaN,...timingMetrics(a),Daily_Pellets:daily,Recording_hours:timed?observedDays*24:NaN,Event_span_hours:timed?span*24:NaN,Probability_conflict_trials:conflicts,Active_Pokes:target?active:NaN,Inactive_Pokes:target?target-active:NaN,Accuracy:active/target,LeftinTimeOut:leftTimeout,'Left Poke with Pellet':leftWithPellet,Left_Poke:left,Right_Poke:right};const phases=phaseBehavior(a);for(const [side,values] of Object.entries(phases))for(const [k,v] of Object.entries(values))f.m[k+'_'+side]=v;if(isBandit(f))Object.assign(f.m,reversalMetrics(a));if(isPRExp(f)){f.prExp=prExpSummary(a);Object.assign(f.m,f.prExp.metrics)}else{delete f.prExp;if(isPR1(f))Object.assign(f.m,prMetrics(a))}if(isFR1(f)||isPR1(f)){for(const k of Object.keys(f.m))if(k.startsWith('PeakAccuracy'))delete f.m[k];f.windows=[]}else f.windows=rev(a,11)}
+function calc(f){if(isBeam(f)){beamCalc(f);return}const a=f.rows,{pellets,pokes,left,right,leftTimeout,leftWithPellet,conflicts,target,active,timed,span}=recordingMetricInputs(a);let observedDays=finite(f.observedDurationHours)?f.observedDurationHours/24:finite(f.observedStart)&&finite(f.alignedEnd)?(f.alignedEnd-f.observedStart)/86400000:span;let daily=observedDays>0?pellets/observedDays:NaN;f.m={...behavior(a),...additionalMetrics(f,pellets,pokes,observedDays),Total_pellets:pellets,Total_pokes:pokes,PokesPerPellet:pellets?pokes/pellets:NaN,...timingMetrics(a),Median_inter_poke_interval_s:f.secondsOK===true?medianInterPokeInterval(a):NaN,Daily_Pellets:daily,Recording_hours:timed?observedDays*24:NaN,Event_span_hours:timed?span*24:NaN,Probability_conflict_trials:conflicts,Active_Pokes:target?active:NaN,Inactive_Pokes:target?target-active:NaN,Accuracy:active/target,LeftinTimeOut:leftTimeout,'Left Poke with Pellet':leftWithPellet,Left_Poke:left,Right_Poke:right};const phases=phaseBehavior(a);for(const [side,values] of Object.entries(phases))for(const [k,v] of Object.entries(values))f.m[k+'_'+side]=v;if(isBandit(f))Object.assign(f.m,reversalMetrics(a));if(isPRExp(f)){f.prExp=prExpSummary(a);Object.assign(f.m,f.prExp.metrics)}else{delete f.prExp;if(isPR1(f))Object.assign(f.m,prMetrics(a))}if(isFR1(f)||isPR1(f)){for(const k of Object.keys(f.m))if(k.startsWith('PeakAccuracy'))delete f.m[k];f.windows=[]}else f.windows=rev(a,11)}
