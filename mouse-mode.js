@@ -10,7 +10,7 @@
   if(Math.random()<.4){const center=rect.left-base.left+rect.width/2;m.target=clamp(center+(m.x<center?-60:8),0,max)}
   else m.target=Math.random()*max;
  }
- function draw(m){const {max,y}=limits();m.x=clamp(m.x,0,max);m.el.style.transform='translate('+m.x.toFixed(1)+'px,'+Math.max(0,y-m.lane)+'px)';m.svg.style.transform='scaleX('+m.dir+')'}
+ function draw(m){const {max,y}=limits();m.x=clamp(m.x,0,max);m.el.style.transform='translate('+m.x.toFixed(1)+'px,'+(Math.max(0,y-m.lane)-14*Math.sin(Math.PI*clamp((m.jump||0)/.32,0,1)))+'px)';m.svg.style.transform='scaleX('+m.dir+')'}
  // Brief nose-to-nose greetings, then either follow or head off separately.
  function social(dt){
   const {max}=limits();
@@ -86,7 +86,7 @@
  }
  function pickupCrown(m,before){
   const g=groundCrown;
-  if(!g||m.crown||m.royalStage||(g.former===m&&g.cooldown>0)||m.x===before)return;
+  if(!g||m.crown||m.royalStage||m.jump>0||(g.former===m&&g.cooldown>0)||m.x===before)return;
   if(g.x<Math.min(before,m.x)-12||g.x>Math.max(before,m.x)+12)return;
   g.el.remove();groundCrown=null;grantRoyal(m);m.teleportCooldown=0;
  }
@@ -95,12 +95,12 @@
   for(let i=0;i<24;i++){const p=document.createElement('i'),a=i*2*Math.PI/24,d=22+Math.random()*35;p.style.setProperty('--dx',Math.round(Math.cos(a)*d)+'px');p.style.setProperty('--dy',Math.round(Math.sin(a)*d*.8)+'px');p.style.setProperty('--size',(5+Math.random()*8).toFixed(1)+'px');p.style.setProperty('--delay',(Math.random()*.12).toFixed(2)+'s');burst.append(p)}
   header.append(burst);(m.sparkles||=[]).push(burst);
  }
- function teleport(m,hit,drop=true){
+ function teleport(m,hit){
   if(m.teleportCooldown>0)return;
   const {max}=limits(),dir=hit<m.x+33?1:-1,dist=100+Math.random()*80;
   m.target=clamp(m.x+dir*dist,0,max);if(Math.abs(m.target-m.x)<Math.min(75,max/2))m.target=clamp(m.x-dir*dist,0,max);
   m.royalStage='vanish';m.royalPause=.35;m.wait=0;m.flee=0;m.cooldown=5;m.teleportCooldown=2;
-  m.el.classList.remove('walking','sniffing','fleeing');m.el.classList.add('royal-vanish');if(drop)dropCrown(m);sparkle(m);
+  m.el.classList.remove('walking','sniffing','fleeing');m.el.classList.add('royal-vanish');dropCrown(m);sparkle(m);
  }
  function flee(m,e,hover=false){
   if(!enabled||reduced.matches||m.royalStage)return;
@@ -113,6 +113,7 @@
    // A successful pointerdown always drops the crown, even during teleport cooldown.
    m.teleportCooldown=0;teleport(m,hit);return;
   }
+  if(!hover)m.jump=.32;
   m.wait=0;m.cooldown=5;m.flee=1.2;
   const dir=hit<m.x+33?1:-1,dist=110+Math.random()*100;
   m.target=clamp(m.x+dir*dist,0,max);
@@ -125,6 +126,7 @@
   if(groundCrown)groundCrown.cooldown=Math.max(0,groundCrown.cooldown-dt);
   social(dt);
   for(const m of mice){
+   m.jump=Math.max(0,(m.jump||0)-dt);
    m.flee=Math.max(0,(m.flee||0)-dt);m.el.classList.toggle('fleeing',m.flee>0);
    m.teleportCooldown=Math.max(0,(m.teleportCooldown||0)-dt);
    if(m.royalStage){
