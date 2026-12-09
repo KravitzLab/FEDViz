@@ -50,7 +50,7 @@ export async function checkSSPDriveKey({fresh,tab}){
    await p.locator('#appSettings summary').click();
    const wrong=await p.evaluate(()=>{window.__validSSPPicker=window.showDirectoryPicker;window.showDirectoryPicker=async()=>({name:'Wrong folder',kind:'directory',async *entries(){throw Error('Wrong folder must not be scanned')}});return true});
    await p.locator('#sspDriveFolder').click();
-   await p.waitForFunction(()=>$('sspDriveStatus').textContent==='Choose a folder named Behavior.');
+   await p.waitForFunction(()=>$('sspDriveStatus').textContent==='Error: Choose a folder named "Behavior"');
    assert.equal(await p.locator('#sspDriveQuick').getAttribute('data-connected'),'false');
    await p.evaluate(()=>{window.showDirectoryPicker=window.__validSSPPicker});
    await p.locator('#sspDriveFolder').click();
