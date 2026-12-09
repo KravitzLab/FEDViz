@@ -193,11 +193,11 @@ function scheduleBarRowLegends(){
 }
 window.addEventListener('resize',scheduleBarRowLegends);
 const plotCodeRequests=new WeakMap();
-function plotWithCode(id,data,layout,config={},exportData=null){
+function plotWithCode(id,data,layout,config={},exportData=null,{nativeLegend=false}={}){
  const el=typeof id==='string'?$(id):id;
  if(!el)return;
  const token={};plotCodeRequests.set(el,token);
- const barLegend=data.some(t=>t.type==='bar')&&data.some(t=>t.showlegend===true&&t.mode==='markers')&&!!(gx||gh);
+ const barLegend=!nativeLegend&&data.some(t=>t.type==='bar')&&data.some(t=>t.showlegend===true&&t.mode==='markers')&&!!(gx||gh);
  if(barLegend){el.dataset.barRowLegend='';layout={...layout,legend:{...layout.legend,orientation:'v',x:1.02,xanchor:'left',y:1,yanchor:'top'},showlegend:true}}
  else delete el.dataset.barRowLegend;
  const existing=el.querySelector('.fed-plot-code');if(existing)existing.remove();
