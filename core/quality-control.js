@@ -185,8 +185,29 @@ function investigationList(retained){
  };
  return '<section style="margin:8px 0 42px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">'+(beam?'Mice / recordings to investigate':'Files to investigate')+' ('+flagged.length+' of '+groups.length+')'+(flagged.length?'':'. <span class="qc-no-warnings">No warnings detected.</span>')+'</h3>'+(flagged.length&&!beam?'<div style="display:flex;gap:6px"><button type="button" id="investigationSelectAll" title="Exclude all selectable flagged recordings">Exclude all flagged</button><button type="button" id="investigationSelectNone" title="Clear manual exclusions for selectable flagged recordings">Clear manual exclusions</button></div>':'')+'</div>'+(flagged.length?'<div class="scroll"><table><thead><tr><th style="width:44px;text-align:center;padding:4px 6px">'+(beam?'Source files / exclude':'Exclude')+'</th><th>'+(beam?'Mouse ID / filename':'Filename')+'</th><th>Warnings (click to inspect graph)</th></tr></thead><tbody>'+flagged.map(row).join('')+'</tbody></table></div>':'')+'</section>';
 }
+// Both Key downloads include every loaded recording. Keep the live QC settings
+// for the visible selection and use each other task's own settings and window.
+function keyExportRows(recordings,makeRow){
+ const currentTasks=new Set(selectedTasks()),others=new Map(),rows=new Map();
+ for(const f of recordings){
+  const task=recordingProtocol(f);
+  if(currentTasks.has(task)){rows.set(f,makeRow(f));continue}
+  if(!others.has(task))others.set(task,[]);
+  others.get(task).push(f);
+ }
+ if(others.size){
+  const current=captureTemporaryProtocolState();
+  try{for(const [task,taskFiles] of others){
+   selectedProtocol=task;
+   applyProtocolSettings(savedProtocolSettings(task),true);
+   applyDefaultSynchronization(taskFiles);
+   for(const f of taskFiles)rows.set(f,makeRow(f));
+  }}finally{restoreTemporaryProtocolState(current)}
+ }
+ return recordings.map(f=>rows.get(f));
+}
 function exportKeyRow(f){
- const excluded=excludedFile(f), rs=failures(f), notesKey=Object.keys(f.meta).find(k=>k.trim().toLowerCase()==='notes')||'Notes';
+ const rs=failures(f),excluded=excludedWithIssues(f,rs),notesKey=Object.keys(f.meta).find(k=>k.trim().toLowerCase()==='notes')||'Notes';
  const notes=String(f.meta[notesKey]??'').split(';').map(x=>x.trim()).filter(Boolean);
  const add=x=>{if(!notes.some(n=>n.toLowerCase()===x.toLowerCase()))notes.push(x)};
  if(excluded){
@@ -222,7 +243,7 @@ function prQCPlot(f,id,sharedHours){
  Plotly.newPlot(id,traces,{height:long?225:175,margin:{t:4,l:44,r:12,b:35},showlegend:false,xaxis:{title:{text:'Elapsed hours',font:{size:9}},range:[0,sharedHours],showgrid:false},yaxis:{title:{text:'Pellets / block',font:{size:9}},rangemode:'tozero',showgrid:false},shapes,font:{size:9}},{responsive:true,displayModeBar:false});
 }
 function inspect(){
- bind('exportUpdatedKey',()=>save('FEDViz_key',files.map(exportKeyRow)));
+ bind('exportUpdatedKey',()=>save('FEDViz_key',keyExportRows(files,exportKeyRow)));
  const retained=new Set();
  const sourceFiles=selectedFiles(),beam=beamOnly(sourceFiles),scoped=beam?beamSelectedCohort().recordings:sourceFiles,cardIndex=f=>scoped.indexOf(f),ps=scoped.map(f=>profile(qcSlice(f)));const sharedHours=Math.max(1,maximum(ps.map(p=>p.minutes/60),0));qc.switches=selectedSwitchMinimum();
  $('qcSidebarControls').innerHTML='<div class="qc-grid">'+rangeControl('qTrials','Minimum pellets',0,maximum(ps.map(p=>p.pellets),qc.pellets||1),qc.pellets)+rangeControl('qSwitch',pr1Only()?'Minimum runs':'Minimum switches',0,maximum(pr1Only()?scoped.map(qcRunCount):ps.map(p=>p.switches),Math.max(3,qc.switches)),qc.switches)+rangeControl('qHours','Minimum recording duration (h)',0,Math.max(1,qc.hours,Math.ceil(maximum(scoped.map(qcHours),0))),qc.hours,1)+'</div>';

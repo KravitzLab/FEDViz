@@ -1,3 +1,4 @@
+import {checkScopedAndSupplementalKeys} from './scoped-key-import.mjs';
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
 import {checkExtendedReference,checkScaleAndRecovery} from './extended-reference.mjs';
@@ -265,22 +266,23 @@ try{
  await check('Key download round-trips all tasks without turning QC filters into Key exclusions',async()=>{
   const {page,context,errors}=await fresh();
   try{
-   const recording=(name,task,minute)=>{
+   const recording=(name,task,minute,morePellets=false)=>{
     const body=['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count',
      '2025-01-01 08:'+minute+':01,Left,'+task+',1,0',
      '2025-01-01 08:'+minute+':02,Pellet,'+task+',1,1',
      '2025-01-01 22:'+minute+':01,Left,'+task+',2,1',
      '2025-01-01 22:'+minute+':02,Pellet,'+task+',2,2'];
+    if(morePellets)body.push('2025-01-01 22:'+minute+':03,Pellet,'+task+',2,3','2025-01-01 22:'+minute+':04,Pellet,'+task+',2,4');
     return {name,mimeType:'text/csv',buffer:Buffer.from(body.join('\n'))};
    };
-   await page.locator('#fileInput').setInputFiles([recording('FED001.csv','Bandit80','00'),recording('FED002.csv','FR1','01'),recording('FED003.csv','FR1','02')]);
-   await page.waitForFunction(()=>files.length===3&&!importInProgress());
+   await page.locator('#fileInput').setInputFiles([recording('FED001.csv','Bandit80','00'),recording('FED002.csv','FR1','01'),recording('FED003.csv','FR1','02'),recording('FED004.csv','Bandit80','03',true)]);
+   await page.waitForFunction(()=>files.length===4&&!importInProgress());
    await tab(page,'Key');
    const load=async(name,buffer)=>{
     await page.locator('#keyInput').setInputFiles({name,mimeType:'text/csv',buffer});
     await page.waitForFunction(n=>keyMsg===n,name);
    };
-   await load('master.csv',Buffer.from('filename,Mouse_ID,Group,DOB\nFED001.csv,001,Control,2024-01-01\nFED002.csv,002,HFD,2024-01-02\nFED003.csv,,HFD,2024-01-03\n'));
+   await load('master.csv',Buffer.from('filename,Mouse_ID,Group,DOB\nFED001.csv,001,Control,2024-01-01\nFED002.csv,002,HFD,2024-01-02\nFED003.csv,,HFD,2024-01-03\nFED004.csv,004,Control,2024-01-04\n'));
    const choose=async n=>{
     await page.locator('#protocolTicks button').filter({hasText:n}).click();
     await page.waitForFunction(n=>selectedProtocol.startsWith(n),n);
@@ -288,32 +290,50 @@ try{
    await choose('FR1');
    await page.getByRole('checkbox',{name:'Exclude FED003.csv'}).check();
    await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
+   await tab(page,'Quality Control');
    await choose('Bandit');
+   const setRange=async(id,v)=>page.locator('#'+id).evaluate((el,value)=>{
+    el.value=String(value);if(+el.value!==value)throw new Error('QC fixture slider clipped');
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+   },v);
+   await setRange('qSwitch',0);
+   await setRange('qTrials',3);
+   await tab(page,'Key');
    await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
-   assert.equal(await page.locator('#keyTable tbody tr').count(),1);
-   await page.evaluate(()=>{qc.pellets=3});
+   assert.equal(await page.locator('#keyTable tbody tr').count(),2);
+   const state=()=>page.evaluate(()=>JSON.stringify({current:captureTemporaryProtocolState(),stored:protocolSettings,overrides:[...overrides]}));
    const getCSV=async selector=>{
     const promise=page.waitForEvent('download');await page.locator(selector).click();
     const bytes=await readFile(await (await promise).path());
     return {bytes,rows:await page.evaluate(raw=>Papa.parse(raw,{header:true,skipEmptyLines:true}).data,bytes.toString())};
    };
-   const archive=await getCSV('#exportKey');
-   assert.ok(archive.rows.every(r=>r.ExclusionNotes.includes('Too few pellets')));
-   assert.ok(archive.rows[2].ExclusionNotes.includes('Key'));
+   const beforeArchive=await state(),archive=await getCSV('#exportKey');
+   assert.equal(await state(),beforeArchive);
+   assert.deepEqual(archive.rows.map(r=>r.ExclusionNotes),['Too few pellets','','Key','']);
    assert.deepEqual(archive.rows.map(r=>[r.filename,r.Mouse_ID,r.Group,r.DOB,r.Exclude]),[
-    ['FED001.csv','001','Control','2024-01-01',''],['FED002.csv','002','HFD','2024-01-02',''],['FED003.csv','','HFD','2024-01-03','1']
+    ['FED001.csv','001','Control','2024-01-01',''],['FED002.csv','002','HFD','2024-01-02',''],['FED003.csv','','HFD','2024-01-03','1'],['FED004.csv','004','Control','2024-01-04','']
    ]);
    await tab(page,'Quality Control');
-   const qcKey=await getCSV('#exportUpdatedKey');
-   assert.deepEqual(qcKey.rows.map(r=>r.Exclude),['Yes','Yes','Yes']);
+   const beforeQC=await state(),qcKey=await getCSV('#exportUpdatedKey');
+   assert.equal(await state(),beforeQC);
+   assert.deepEqual(qcKey.rows.map(r=>r.Exclude),['Yes','No','Yes','No']);
    assert.deepEqual(qcKey.rows.map(r=>r.ExclusionNotes),archive.rows.map(r=>r.ExclusionNotes));
+   await choose('FR1');
+   const fromFR1=await getCSV('#exportUpdatedKey');
+   assert.deepEqual(fromFR1.rows,qcKey.rows);
+   await tab(page,'Key');
+   await load('qc-roundtrip.csv',qcKey.bytes);
+   assert.deepEqual(await page.evaluate(()=>analyzed().map(f=>f.name)),['FED002.csv']);
    await tab(page,'Key');
    await load('roundtrip.csv',archive.bytes);
-   await page.evaluate(()=>{qc.pellets=0;banditSwitchMin=0});
+   await choose('Bandit');
+   await tab(page,'Quality Control');
+   await setRange('qTrials',0);
+   await tab(page,'Key');
    assert.ok(await page.evaluate(()=>files.every(f=>!Object.hasOwn(f.meta,'ExclusionNotes'))));
    assert.equal(await page.locator('#keyTable th').filter({hasText:'ExclusionNotes'}).count(),1);
    assert.deepEqual(await page.evaluate(()=>files.map(f=>[f.status,f.meta.Mouse_ID,f.meta.Group,f.meta.DOB,excludedFile(f),resolveMouseIdentity(f).provenance])),[
-    ['Matched','001','Control','2024-01-01',false,'explicit'],['Matched','002','HFD','2024-01-02',false,'explicit'],['Matched','FED003','HFD','2024-01-03',true,'inferred']
+    ['Matched','001','Control','2024-01-01',false,'explicit'],['Matched','002','HFD','2024-01-02',false,'explicit'],['Matched','FED003','HFD','2024-01-03',true,'inferred'],['Matched','004','Control','2024-01-04',false,'explicit']
    ]);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
@@ -1327,6 +1347,7 @@ try{
   const {page,context,errors}=await fresh();
   try{await checkBeamOriginalStart(page);assert.deepEqual(errors,[])}finally{await context.close()}
  });
+ await check('SSPsyGene Key aliases stay scoped and supplemental Keys apply without replacing edits',()=>checkScopedAndSupplementalKeys({fresh,tab}));
  await check('Appending recordings and a Key preserves old matches, edits and QC',async()=>{
   const {page,context,errors}=await fresh();
   try{

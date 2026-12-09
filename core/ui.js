@@ -248,11 +248,11 @@ function keyFilenameCell(f,i){
 }
 // Track download feedback by recording identity and actual export contents, not unrelated preference changes.
 let keyDownloadRecords=[],keyDownloadBaseline='',keyDownloadCurrent='',keyDownloadTimer=0;
-function keyDownloadFeedback(downloaded=false){
+function keyDownloadFeedback(downloaded=false,exportRows=null){
  const button=$('exportKey'),status=$('keyDownloadStatus');if(!button||!status)return;
  const scoped=files;button.disabled=!scoped.length||importInProgress()||datasetBusy;
  if(!scoped.length){keyDownloadRecords=[];keyDownloadBaseline=keyDownloadCurrent='';status.hidden=true;return}
- const signature=JSON.stringify(scoped.map(archivalKeyRow));
+ const signature=JSON.stringify(exportRows??keyExportRows(scoped,archivalKeyRow));
  const same=scoped.length===keyDownloadRecords.length&&scoped.every((f,i)=>f===keyDownloadRecords[i]);
  if(!same){keyDownloadRecords=[...scoped];keyDownloadBaseline=keyDownloadCurrent=signature;clearTimeout(keyDownloadTimer);status.hidden=true;button.classList.remove('key-download-glow')}
  const changed=signature!==keyDownloadCurrent;keyDownloadCurrent=signature;

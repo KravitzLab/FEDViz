@@ -103,7 +103,13 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   }
   await uploadYield();checkImportCancelled();
   if(!append&&!pending.length){uploadProgress('No new recordings loaded',uploadWarnings.length?uploadWarnings[0]+' · Existing recordings retained.':'Existing recordings retained.',1,1);return}
-  const combined=append?[...files,...pending]:pending,mergeExistingKey=append&&key.length>0,matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,mergeExistingKey&&pending.length?pending:combined));
+  const sspImport=preferredGroup==='Genotype';
+  if(sspImport)for(const k of keyCandidates){
+   const scope=sspKeyScope(k.name);
+   if(scope)k.rows=k.rows.map(row=>({...row,_fedvizSSPKeyScope:scope}));
+  }
+  const combined=append?[...files,...pending]:pending,mergeExistingKey=append&&key.length>0,supplementOnly=mergeExistingKey&&!pending.length;
+  const matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,mergeExistingKey&&pending.length?pending:combined));
   let autoKey=null;
   if(matchingKeys.length===1){
    autoKey=matchingKeys[0];
@@ -113,7 +119,12 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   sources=[...acceptedSources].map(file=>file.webkitRelativePath||file.name);
   if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
   const previousFiles=append&&!autoKey&&key.length&&pending.length?[...files]:[];
-  const mergedKey=autoKey&&mergeExistingKey?mergeAppendedKeys(key,autoKey.rows,files,pending):null;
+  let mergedKey=autoKey&&mergeExistingKey?mergeAppendedKeys(key,autoKey.rows,files,pending,sspImport,supplementOnly):null;
+  if(supplementOnly&&mergedKey&&!mergedKey.newHits.size){
+   uploadWarnings.push(autoKey.name+' — no unmatched recordings updated. To replace existing matches, use Upload Key.');
+   autoKey=mergedKey=null;
+  }
+  const previousScopes=sspImport?new Set(files.map(f=>sspKeyScope(f.name))):null;
   files.push(...pending);
   const firstKey=!key.length;
   if(autoKey){key=mergedKey?mergedKey.rows:autoKey.rows;keyMsg=mergedKey?(keyMsg?keyMsg+' + ':'')+autoKey.name:autoKey.name;focusTask='';}
@@ -122,8 +133,18 @@ async function load(list,continuingDrop=false,preferredGroup=''){
    const matchProgress=uploadProgressBatch();
    for(const f of files){
     const pause=matchProgress('Matching metadata · '+n+' / '+all,f.name,n,all);if(pause)await pause;
-    if(mergedKey){if(added.has(f)){const before=effectiveSession(f);applyKeyHits(f,mergedKey.newHits.get(f));if(effectiveSession(f)!==before)calc(f)}}
-    else if(autoKey||added.has(f)){const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};match(f,files,index);if(effectiveSession(f)!==before)calc(f)}
+    if(mergedKey){
+     if(mergedKey.newHits.has(f)){
+      const before=effectiveSession(f),hits=mergedKey.newHits.get(f);
+      if(supplementOnly)applySupplementalKeyHit(f,hits[0]);else applyKeyHits(f,hits);
+      if(effectiveSession(f)!==before)calc(f);
+     }
+    }
+    else if(autoKey||added.has(f)){
+     const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};
+     applyKeyHits(f,keyMatches(f,key,files,index,!sspImport||!!autoKey||appendAllowsUnscopedKey(f,previousScopes,true)));
+     if(effectiveSession(f)!==before)calc(f);
+    }
     else if(previousFiles.length){const before=effectiveSession(f);reconcileAppendedKey(f,previousFiles,files,previousIndex,index);if(effectiveSession(f)!==before)calc(f)}
     n++;
    }
