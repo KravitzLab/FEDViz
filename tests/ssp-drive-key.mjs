@@ -55,7 +55,16 @@ export async function checkSSPDriveKey({fresh,tab}){
    await p.evaluate(()=>{window.showDirectoryPicker=window.__validSSPPicker});
    await p.locator('#sspDriveFolder').click();
    await p.waitForFunction(()=>document.getElementById('sspDriveImport').title.includes('5 L1 ZIP archives'));
-   const alignment=await p.evaluate(()=>{const gene=$('sspDriveGene'),button=$('sspDriveFolder'),status=$('sspDriveStatus'),before=gene.getBoundingClientRect();const text=status.textContent;status.textContent='Finding five tasks and Excel Key…';const after=gene.getBoundingClientRect(),link=button.getBoundingClientRect();status.textContent=text;return {stable:Math.abs(before.top-after.top)<1,above:link.bottom<=after.top+1}});assert.deepEqual(alignment,{stable:true,above:true});
+   assert.ok(await p.locator('#sspDriveFolder').isHidden());
+   assert.equal(await p.locator('#sspDriveGene option').first().textContent(),'Change folder…');
+   await p.evaluate(()=>{window.showDirectoryPicker=async()=>{throw new DOMException('Cancelled','AbortError')}});
+   await p.locator('#sspDriveGene').selectOption('__change_behavior_folder__');
+   assert.equal(await p.locator('#sspDriveGene').inputValue(),'001_FIXTURE');
+   assert.ok(await p.locator('#sspDriveImport').isEnabled());
+   await p.evaluate(()=>{window.showDirectoryPicker=window.__validSSPPicker});
+   await p.locator('#sspDriveGene').selectOption('__change_behavior_folder__');
+   await p.waitForFunction(()=>$('sspDriveGene').value==='001_FIXTURE'&&!$('sspDriveImport').disabled);
+   const alignment=await p.evaluate(()=>{const gene=$('sspDriveGene'),status=$('sspDriveStatus'),before=gene.getBoundingClientRect();const text=status.textContent;status.textContent='Finding five tasks and Excel Key…';const after=gene.getBoundingClientRect();status.textContent=text;return Math.abs(before.top-after.top)<1});assert.equal(alignment,true);
    await p.locator('#sspDriveImport').click();
    await p.waitForFunction(()=>files.length===5&&!importInProgress()&&$('fedUploadStatus').textContent==='Import complete');
    const read=()=>p.evaluate(()=>({detail:$('fedUploadDetail').textContent,gx,selectedProtocol,records:files.map(f=>[recordingProtocol(f),f.status,f.meta.Genotype||null]),videoReads:window.__videoReads()}));
