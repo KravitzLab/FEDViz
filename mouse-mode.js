@@ -155,12 +155,12 @@
   stop();if(groundCrown){groundCrown.el.remove();groundCrown=null}for(const m of mice){clearRoyal(m);m.el.remove()}mice=[];encounters=[];enabled=on;
   button.setAttribute('aria-pressed',String(on));button.title=on?'Turn off mouse mode':'Turn on mouse mode';button.setAttribute('aria-label',button.title);
   if(on){
-   const count=1+Math.floor(Math.random()*4),{max}=limits();
+   const count=2+Math.floor(Math.random()*4),{max}=limits();
    const royalIndex=Math.random()<.50?Math.floor(Math.random()*count):-1;
    for(let i=0;i<count;i++){
     const el=template.cloneNode(true);el.removeAttribute('id');el.hidden=false;header.append(el);
     const m={el,svg:el.querySelector('svg'),x:max*(i+.5)/count,target:0,wait:Math.random()*1.5,dir:1,speed:28+Math.random()*24,lane:i%2*9,social:false,cooldown:0};
-    m.svg.style.filter=['none','brightness(1.18)','brightness(.83)','sepia(.18)'][i];
+    m.svg.style.filter=['none','brightness(1.18)','brightness(.83)','sepia(.18)','brightness(1.05) sepia(.12)'][i];
     // At most one royal mouse per activation, with a light purple coat.
     if(i===royalIndex){styleTrueRoyal(m);grantRoyal(m)}
     el.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();try{el.setPointerCapture(e.pointerId)}catch{}flee(m,e)});
