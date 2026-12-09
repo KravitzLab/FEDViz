@@ -17,8 +17,11 @@ function recordingProtocol(f){
  return 'Unknown';
 }
 function protocolCounts(){const counts=new Map();for(const f of files){const p=recordingProtocol(f);counts.set(p,(counts.get(p)||0)+1)}return counts}
-function selectedFiles(){return selectedProtocol?files.filter(f=>recordingProtocol(f)===selectedProtocol):[]}
-function protocolMode(){return /^Bandit/i.test(selectedProtocol)?'Bandit':selectedProtocol==='PRExp'?'PR1':selectedProtocol||'Bandit'}
+function selectedTasks(value=selectedProtocol){if(!value)return [];if(value.startsWith('Tasks:')){try{return JSON.parse(value.slice(6))}catch{return []}}return [value]}
+function multiTask(){return selectedTasks().length>1}
+function selectedFiles(){const tasks=new Set(selectedTasks());return files.filter(f=>tasks.has(recordingProtocol(f)))}
+function taskSelection(options,current,index,shift,toggle){const p=options[index];if(!p)return current;const old=selectedTasks(current);let next=shift?options.slice(Math.min(index,Math.max(0,options.indexOf(old[0]))),Math.max(index,Math.max(0,options.indexOf(old[0])))+1):toggle?(old.includes(p)?old.filter(x=>x!==p):[...old,p]):[p];if(!next.length)next=[p];next=options.filter(x=>next.includes(x));if(next.length>1&&next.some(x=>x==='BEAM'||x==='Unknown'||x.startsWith('Bandit mixed')))return current;return next.length>1?'Tasks:'+JSON.stringify(next):next[0]||''}
+function protocolMode(){if(multiTask())return 'Multi-task';return /^Bandit/i.test(selectedProtocol)?'Bandit':selectedProtocol==='PRExp'?'PR1':selectedProtocol||'Bandit'}
 function analysisProtocolLabel(mode,recordings){
  if(mode!=='PR1')return mode;
  const labels=[...new Set(recordings.map(f=>String(effectiveSession(f)||'').trim().toLowerCase()).filter(isPRSession))];
@@ -33,22 +36,22 @@ function compareProtocolOrder(a,b){
 }
 function reconcileProtocols(){
  const counts=protocolCounts(),signature=[...counts.keys()].sort().join('|'),previous=selectedProtocol;
- if(!counts.has(selectedProtocol)){const next=[...counts.keys()].sort(compareProtocolOrder)[0]||'';transitionProtocol(next)}
+ if(!selectedTasks().length||selectedTasks().some(p=>!counts.has(p))){const next=[...counts.keys()].sort(compareProtocolOrder)[0]||'';transitionProtocol(next)}
  protocolSignature=signature;
  const logo=document.querySelector('.fedviz-logo');if(logo){const beam=selectedProtocol==='BEAM';logo.alt=beam?'BEAMViz':'FEDViz';if(beam){beamTransparentLogo().then(src=>{if(selectedProtocol==='BEAM')logo.src=src}).catch(console.error)}else logo.src='icons/fedviz-logo.png';}
  applyDefaultSynchronization();
  const panel=$('protocolPicker'),select=$('protocolSelect');
  panel.hidden=counts.size<2&&!selectedProtocol.startsWith('Bandit mixed')&&selectedProtocol!=='Unknown';
  const options=[...counts.keys()].sort(compareProtocolOrder);
- select.min=0;select.max=Math.max(0,options.length-1);select.step=1;select.value=Math.max(0,options.indexOf(selectedProtocol));
+ select.min=0;select.max=Math.max(0,options.length-1);select.step=1;select.value=Math.max(0,options.indexOf(selectedTasks()[0]));
  select.dataset.protocols=JSON.stringify(options);
  select.setAttribute('aria-valuetext',selectedProtocol||'Choose session type');
  $('protocolSlider').hidden=counts.size<2;
  $('protocolSlider').style.width='100%';
  $('protocolSlider').style.setProperty('--protocol-count',Math.max(2,options.length));
  $('protocolTicks').style.gridTemplateColumns='repeat('+Math.max(2,options.length)+',minmax(0,1fr))';
- $('protocolTicks').innerHTML=options.map((p,i)=>'<button type="button" class="protocol-tick'+(p===selectedProtocol?' selected':'')+'" data-protocol-index="'+i+'" aria-pressed="'+(p===selectedProtocol)+'">'+(esc(p)+' <small>('+(p==='BEAM'?beamSourceGroups(files.filter(isBeam)).length:counts.get(p))+ (p==='BEAM'?' mice':'') +')</small>')+'</button>').join('');
- $('protocolTicks').querySelectorAll('button').forEach(b=>b.onclick=()=>{select.value=b.dataset.protocolIndex;select.dispatchEvent(new Event('change'))});
+ $('protocolTicks').innerHTML=options.map((p,i)=>'<button type="button" class="protocol-tick'+(selectedTasks().includes(p)?' selected':'')+'" data-protocol-index="'+i+'" aria-pressed="'+(p===selectedProtocol)+'">'+(esc(p)+' <small>('+(p==='BEAM'?beamSourceGroups(files.filter(isBeam)).length:counts.get(p))+ (p==='BEAM'?' mice':'') +')</small>')+'</button>').join('');
+ $('protocolTicks').querySelectorAll('button').forEach(b=>b.onclick=e=>{if(e.shiftKey||e.ctrlKey||e.metaKey){const next=taskSelection(options,selectedProtocol,Number(b.dataset.protocolIndex),e.shiftKey,e.ctrlKey||e.metaKey);if(transitionProtocol(next)){render();savePreferences();rememberMetadata()}return}select.value=b.dataset.protocolIndex;select.dispatchEvent(new Event('change'))});
  const message=$('protocolMessage');message.classList.toggle('protocol-warning',selectedProtocol.startsWith('Bandit mixed')||selectedProtocol==='Unknown');
  const mixedNotice=counts.size>1?'Select dataset ':'';
  message.textContent=(selectedProtocol==='Unknown'?'Warning: session type is unknown. Assign Session_type in the metadata key before interpreting behavioral results. ':'')+mixedNotice.trimEnd();
@@ -56,6 +59,7 @@ function reconcileProtocols(){
  if(page===1&&view==='Cross-task'){panel.hidden=true}else{select.hidden=false;select.style.display=''}
  const analysisTab=document.querySelector('[data-tab="Analysis"]'),mode=protocolMode(),label=analysisProtocolLabel(mode,selectedFiles());analysisTab.textContent=selectedProtocol?(label+' Analysis'):'Analysis';analysisTab.title=selectedProtocol?(mode==='PR1'?label:selectedProtocol)+' Analysis':'Analysis';analysisTab.setAttribute('aria-label',analysisTab.title);
  const free=freeFeedOnly();for(const tab of document.querySelectorAll('.top-nav [data-panel="plots"]')){tab.disabled=counts.size>1&&!selectedProtocol;if(tab.dataset.tab==='Analysis')tab.hidden=free;if(tab.dataset.tab==='Meal analysis')tab.hidden=beamOnly();if(tab.dataset.tab==='Circadian')tab.hidden=beamOnly();if(tab.dataset.tab==='Daily Analysis'&&beamOnly())tab.hidden=true;if(tab.dataset.tab==='Learning')tab.hidden=!['Bandit','FR1','PR1'].includes(protocolMode());if(tab.dataset.tab==='Daily Analysis')tab.hidden=beamOnly()||!betaTestingEnabled;if(tab.dataset.tab==='Cross-task')tab.hidden=!betaTestingEnabled;if(tab.dataset.tab==='Meal Initiation')tab.hidden=!betaTestingEnabled||beamOnly();if(tab.dataset.tab==='Reinforcement Learning')tab.hidden=!betaTestingEnabled||protocolMode()!=='Bandit'}if(view==='Meal Initiation'&&(!betaTestingEnabled||beamOnly()))view=beamOnly()?'Analysis':'Meal analysis';if(view==='Cross-task'&&!betaTestingEnabled)view='Stats';if(view==='Reinforcement Learning'&&(!betaTestingEnabled||protocolMode()!=='Bandit'))view='Circadian';if(view==='Behavioral Variability')view='Circadian';if(!betaTestingEnabled&&['Daily Analysis'].includes(view))view='Circadian';if(beamOnly()&&['Meal analysis','Circadian','Daily Analysis'].includes(view))view='Analysis';if(free&&view==='Analysis')view='Circadian';if(view==='Learning'&&!['Bandit','FR1','PR1'].includes(protocolMode()))view='Circadian';
+ if(multiTask()){message.textContent='Compare tasks · Ctrl/Cmd-click to toggle; Shift-click for range. BEAM and unknown/mixed schedules must be selected alone.';analysisTab.textContent='Task comparison';analysisTab.hidden=false;const supported=['Analysis','Correlational analyses','PCA','Data Selection','Quality Control'];for(const tab of document.querySelectorAll('.top-nav [data-panel="plots"]')){tab.disabled=!supported.includes(tab.dataset.tab);if(tab.disabled)tab.title='Unavailable for multi-task comparison';else if(tab.dataset.tab!=='Analysis')tab.removeAttribute('title')}if(!supported.includes(view))view='Analysis'}else for(const tab of document.querySelectorAll('.top-nav [data-panel="plots"]'))if(tab.title==='Unavailable for multi-task comparison')tab.removeAttribute('title');
  if(counts.size>1&&!selectedProtocol)page=0;
 }
 

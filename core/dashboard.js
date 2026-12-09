@@ -1,6 +1,6 @@
 // FEDViz — core/dashboard.js
 function reportAnalyzedRecordings(fs){if(typeof fedAnalytics!=='undefined'&&$('body').querySelector('.js-plotly-plot'))fedAnalytics.record('analysis',fs)}
-function metricPreferenceKey(){return selectedProtocol==='PRExp'?'PRExp':protocolMode()}
+function metricPreferenceKey(){if(multiTask())return 'Multi-task';return selectedProtocol==='PRExp'?'PRExp':protocolMode()}
 function dashboard(){$('plots').dataset.dashboardView=view;cancelRLFit();$('qcBulkActions').replaceChildren();cancelClustering();const downloads=$('analysisDownloads');downloads.open=false;downloads.querySelectorAll('[data-special-download]').forEach(b=>b.remove());downloads.hidden=!['Stats','Cross-task','Analysis','Correlational analyses','PCA','Circadian','Daily Analysis','Meal analysis','Learning','Reinforcement Learning','Meal Initiation'].includes(view);$('cohortStrip').hidden=true;resetColorLookup();invalidateMetadataMetrics();stopQCPlots();$('body').querySelectorAll('.js-plotly-plot').forEach(el=>Plotly.purge(el));
  const analysis=view==='Analysis'||view==='Correlational analyses'||view==='PCA'||view==='Circadian'||view==='Daily Analysis'||view==='Meal analysis'||view==='Learning'||view==='Reinforcement Learning'||view==='Meal Initiation'||view==='Stats';if(analysis)$('summary').textContent='';else updateSummary();
  for(const id of ['pngZip','pdf','metricsCSV'])$(id).style.display=analysis&&view!=='Stats'?'':'none';
@@ -20,6 +20,7 @@ function dashboard(){$('plots').dataset.dashboardView=view;cancelRLFit();$('qcBu
  const available=new Set(availableMetricNames(fs));const prefKey=metricPreferenceKey();if(Array.isArray(metricPrefs[prefKey]))picked=[...metricPrefs[prefKey]];picked=[...defaultMetrics.filter(m=>picked.includes(m)),...picked.filter(m=>!defaultMetrics.includes(m))].filter(m=>available.has(m));
  for(const id of ['pngZip','pdf','metricsCSV'])$(id).disabled=!fs.length;
  if(!fs.length){showEmptyAnalysis();return}
+ if(multiTask()&&view==='Analysis'){$('body').innerHTML='<p class="stats-compact-note">Descriptive comparisons across tasks. Totals depend on recording duration; repeated mice require paired statistics.</p><div class="dashboard-grid">'+picked.map((m,i)=>'<div class="mini-card">'+plotDiv('m'+i)+'</div>').join('')+'</div>';picked.forEach((m,i)=>plotMetric('m'+i,m,fs));return}
  if(view==='Daily Analysis'){dailyAnalysis(fs);reportAnalyzedRecordings(fs.filter(f=>dailyRecords(f).length));return}
  if(view==='Circadian'){circadian(fs);reportAnalyzedRecordings(fs);return}
  if(view==='Meal analysis'){mealAnalysisWithMicrostructure(fs);reportAnalyzedRecordings(fs.filter(secondsOK));return}
