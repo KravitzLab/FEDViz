@@ -150,7 +150,8 @@ function stagedUploadView(pending,append){
  for(const id of ['loadedKeyCoverage','duplicateReview','keyMessage'])$(id).hidden=true;
  const duplicates=new Set(),seen=new Map();for(const f of staged)if(f.contentFingerprint){const previous=seen.get(f.contentFingerprint);if(previous){duplicates.add(previous);duplicates.add(f)}else seen.set(f.contentFingerprint,f)}
  renderUploadRecordingTable(scoped,duplicates);
- return uploadPelletPreview(scoped,true);
+ // Keep the existing graph unchanged until the completed dataset is rendered.
+
 }
 // Preview unfiltered, unsynchronized device counters on their recorded clock.
 let uploadPreviewFocus=null;
