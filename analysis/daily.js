@@ -103,7 +103,7 @@ function dailyAnalysis(fs){
      const v=r.v[m];if(dailyShowRaw){x.push(days[di]+offset+((j*.61803399)%1-.5)*.45/groups.length);y.push(v);customdata.push({fedRecording:r.filename});text.push(esc(r.filename)+' · Day '+days[di]+' · '+r.hours.toFixed(2)+' h')}
      rows.push({filename:r.filename,group:g,day:days[di],hours:r.hours,value:v,...(gh?{secondary_group:h}:{})});
     }
-    if(dailyShowRaw&&x.length)data.push({type:'scatter',mode:'markers',x,y,text,customdata,showlegend:false,marker:{color:c,symbol:['circle','x','diamond','square'][hi%4],size:6,opacity:.6},hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
+    if(dailyShowRaw&&x.length)data.push({type:'scatter',mode:'markers',x,y,text,customdata,showlegend:false,marker:secondaryCircleMarker(c,hi,{size:6,opacity:.85}),hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
    }
   }
   $('dailyMetric'+i).dataset.metric=m;$('dailyMetric'+i).dataset.helpMetric=m;$('dailyMetric'+i).dataset.helpContext='daily';
