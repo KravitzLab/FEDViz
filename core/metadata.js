@@ -174,7 +174,7 @@ function reconcileAppendedKey(f,previousRecordings,recordings,previousIndex,curr
  }
 }
 
-function keyRow(r){let out={},canonical={exclude:'Exclude',id:'id',group:'Group',filename:'filename',file:'filename',mouseid:'Mouse_ID',sessiontype:'Session_type',sex:'Sex',genotype:'Genotype',strain:'Strain',weight5friday:'Weight5_Friday',weightbaseline:'Weight_Baseline',weightfinal:'Weight_Final',weightgain:'Weight_gain',weightgainpct:'Weight_gain_pct'};for(let [k,v] of Object.entries(r)){let n=norm(k);if(n&&v!=null&&String(v).trim())out[canonical[n]||k.replace(/\$/g,'').trim()]=String(v).trim()}return out}
+function keyRow(r){let out={},canonical={exclude:'Exclude',id:'id',group:'Group',filename:'filename',file:'filename',mouseid:'Mouse_ID',sessiontype:'Session_type',sex:'Sex',genotype:'Genotype',strain:'Strain',weight5friday:'Weight5_Friday',weightbaseline:'Weight_Baseline',weightfinal:'Weight_Final',weightgain:'Weight_gain',weightgainpct:'Weight_gain_pct'};for(let [k,v] of Object.entries(r)){let n=norm(k);if(n&&n!=='exclusionnotes'&&v!=null&&String(v).trim())out[canonical[n]||k.replace(/\$/g,'').trim()]=String(v).trim()}return out}
 
 // Prefer explicit identifiers. Strip only recognizable recording dates, task labels and FED device prefixes when a subject label remains.
 function plausibleInferredMouseID(filename){
@@ -210,6 +210,8 @@ function archivalKeyRow(f){
  const {filename:ignoredFilename,match_status:ignoredStatus,Exclude='',...meta}=f.meta;
  const exclude=overrides.has(f.name)?(overrides.get(f.name)?'Yes':'No'):Exclude;
  const row={filename:f.name,Session_type:'',Group:'',Exclude:exclude,Mouse_ID:'',...meta};
+ for(const k of Object.keys(row))if(norm(k)==='exclusionnotes')delete row[k];
+ row.ExclusionNotes=excludedFile(f)?reasons(f).join('; '):'';
  // Do not turn a display-only fallback into a verified subject ID on reimport.
  if(row.Mouse_ID===f.generatedMouseID)row.Mouse_ID='';
  return row;
