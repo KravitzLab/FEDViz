@@ -168,16 +168,44 @@ function observationPlotCode(id,info,layout){
  const notes=(layout.annotations||[]).filter(a=>a.xref==='paper'&&a.yref==='paper'&&a.text).map(a=>plain(a.text));if(notes.length)lines.push('ax.set_title('+py(notes.join(' '))+', fontsize=10)');
  lines.push('sns.despine()','fig.tight_layout()','plt.show()','');return lines.join('\n');
 }
+// One secondary-group legend per visual row of bar plots, including responsive layouts.
+let barLegendFrame=0;
+function scheduleBarRowLegends(){
+ if(barLegendFrame)return;
+ barLegendFrame=requestAnimationFrame(()=>{
+  barLegendFrame=0;
+  const plots=[...document.querySelectorAll('#body .plot[data-bar-row-legend]')].filter(el=>el._fullLayout&&el.getClientRects().length);
+  const rows=[];
+  for(const el of plots){
+   const rect=el.getBoundingClientRect(),parent=el.closest('.dashboard-grid,.pr-overview,.bandit-overview,.meal-plots,.dynamics-grid')||el.parentElement;
+   let row=rows.find(r=>r.parent===parent&&Math.abs(r.top-rect.top)<8);
+   if(!row){row={parent,top:rect.top,plots:[]};rows.push(row)}
+   row.plots.push({el,left:rect.left});
+  }
+  for(const row of rows){
+   row.plots.sort((a,b)=>a.left-b.left);
+   for(const {el} of row.plots){
+    const show=el===row.plots.at(-1).el;
+    if(el._fullLayout.showlegend!==show)Plotly.relayout(el,{showlegend:show});
+   }
+  }
+ });
+}
+window.addEventListener('resize',scheduleBarRowLegends);
 const plotCodeRequests=new WeakMap();
 function plotWithCode(id,data,layout,config={},exportData=null){
  const el=typeof id==='string'?$(id):id;
  if(!el)return;
  const token={};plotCodeRequests.set(el,token);
+ const barLegend=data.some(t=>t.type==='bar')&&data.some(t=>t.showlegend===true&&t.mode==='markers')&&!!(gx||gh);
+ if(barLegend){el.dataset.barRowLegend='';layout={...layout,legend:{...layout.legend,orientation:'v',x:1.02,xanchor:'left',y:1,yanchor:'top'},showlegend:true}}
+ else delete el.dataset.barRowLegend;
  const existing=el.querySelector('.fed-plot-code');if(existing)existing.remove();
  const result=(el._fullLayout?Plotly.react:Plotly.newPlot)(el,data,layout,{...config,displayModeBar:false});
  if(groupPlotRefreshPending)groupPlotRefreshPending.push(Promise.resolve(result));
  Promise.resolve(result).then(()=>{
   if(!el.isConnected||plotCodeRequests.get(el)!==token)return;
+  if(barLegend)scheduleBarRowLegends();
   
   const button=document.createElement('button');button.type='button';button.className='fed-plot-code';button.textContent='Export plot code';button.title='Download Python script with the plotted dataframe and code';
   button.onclick=()=>{const script=exportData?observationPlotCode(el.id,exportData,layout):pythonPlotCode(el.id,data,layout),blob=new Blob([script],{type:'text/x-python;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FEDViz_'+String(el.id).replace(/[^a-z0-9_-]/gi,'_')+'_'+plotDownloadStamp()+'.py';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
