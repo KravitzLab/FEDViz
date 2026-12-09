@@ -47,7 +47,7 @@ function correlationMatrix(fs,preserveSelection=false){
  const signed=o=>o.fit?Math.sign(o.fit.slope)*Math.sqrt(o.fit.r2):null;
  function preview(id,p,large=false){
   const {a,b,valid,fits}=correlationPairDetail(rows,p,separate),traces=[];
-  for(const g of groups)for(const [k,h] of hues.entries()){const v=valid.filter(r=>r.g===g&&r.h===h);if(v.length)traces.push(scatterMarkerTrace({x:v.map(r=>r.v[a]),y:v.map(r=>r.v[b]),ids:v.map(r=>r.f.name),idKey:'fedRecording',name:esc(g+(gh?' | '+h:'')),marker:{color:color(g),symbol:['circle','x','diamond','square'][k%4],size:7,opacity:.6},showlegend:large}))}
+  for(const g of groups)for(const [k,h] of hues.entries()){const v=valid.filter(r=>r.g===g&&r.h===h);if(v.length)traces.push(scatterMarkerTrace({x:v.map(r=>r.v[a]),y:v.map(r=>r.v[b]),ids:v.map(r=>r.f.name),idKey:'fedRecording',name:esc(g+(gh?' | '+h:'')),marker:secondaryCircleMarker(color(g),k,{size:7,opacity:.85}),showlegend:large}))}
   for(const o of fits){if(!o.fit)continue;traces.push(scatterFitTrace(o.x,o.fit,{color:separate?color(o.name):'#454545',width:2},{name:esc(o.name)+' fit'}))}
   if(large){
    // Explicit bin counts: the bundled Plotly build supports bar traces.
