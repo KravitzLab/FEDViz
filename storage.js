@@ -7,13 +7,13 @@ function restoredProtocol(name){
  if(protocolSettings.PR1&&!protocolSettings.PRExp)protocolSettings.PRExp={...protocolSettings.PR1};
  return 'PRExp';
 }
-function captureProtocolSettings(){return {slice:{...slice},trials:qc.trials,hours:qc.hours,gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration,banditSwitchMin,prRunMin}}
+function captureProtocolSettings(){return {slice:{...slice},pellets:qc.pellets,hours:qc.hours,gx,gh,autoGroup,autoSex,circLightsOff,excludeCircadianGaps,fr1CommonDuration,banditSwitchMin,prRunMin}}
 // Interactive switching and temporary cross-task collection intentionally use different defaults.
 function savedProtocolSettings(task){return Object.hasOwn(protocolSettings,task)?protocolSettings[task]:null}
 function applyProtocolSettings(p,temporary=false){
  Object.assign(slice,sliceDefaults,p?.slice||{});
- if(temporary)Object.assign(qc,qcDefaults,{trials:p?.trials??0,hours:p?.hours??0,excludeRTC:qc.excludeRTC});
- else{qc.trials=p?p.trials:qcDefaults.trials;qc.hours=p?p.hours:qcDefaults.hours}
+ if(temporary)Object.assign(qc,qcDefaults,{pellets:p?.pellets??0,hours:p?.hours??0,excludeRTC:qc.excludeRTC});
+ else{qc.pellets=p?.pellets??qcDefaults.pellets;qc.hours=p?p.hours:qcDefaults.hours}
  gx=temporary?(p?.gx||'Group'):(p?p.gx:'Group');gh=temporary?(p?.gh||''):(p?p.gh:'');
  autoGroup=temporary?(p?.autoGroup??true):(p?p.autoGroup:true);autoSex=temporary?(p?.autoSex??false):(p?p.autoSex:false);
  circLightsOff=Number.isFinite(p?.circLightsOff)?p.circLightsOff:18;
@@ -29,7 +29,7 @@ function restoreTemporaryProtocolState(s){
  invalidateMetadataMetrics();resetColorLookup();
 }
 
-function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {multivariate:multivariatePreferenceSnapshot(),discovery:discoveryPreferenceSnapshot(),protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},trials:qc.trials,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,prRunMin,gx,gh,autoGroup,autoSex,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
+function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {multivariate:multivariatePreferenceSnapshot(),discovery:discoveryPreferenceSnapshot(),protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},pellets:qc.pellets,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,prRunMin,gx,gh,autoGroup,autoSex,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
 function savePreferences(){try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}scheduleProjectAutosave()}
 function restorePreferences(snapshot){
  try{
@@ -42,7 +42,7 @@ function restorePreferences(snapshot){
   if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;
   slice.mode=slice.trialEdge?(slice.timeEdge?'Both':'Trials'):(slice.timeEdge?'Time':'All data');
   slice.trialN=Math.round(bounded(v.trialN,1,100000000,300));slice.trialMin=finite(v.trialMin)?Math.min(slice.trialN,Math.max(0,Math.round(v.trialMin))):null;slice.timeN=bounded(v.timeN,0.01,1000000,36);slice.timeMin=finite(v.timeMin)?Math.min(slice.timeN,Math.max(0,v.timeMin)):null;
-  qc.trials=Math.round(bounded(p.trials,0,100000000,0));qc.hours=Math.round(bounded(p.hours,0,1000000,0));qc.excludeRTC=p.excludeRTC===true;banditSwitchMin=Math.round(bounded(p.banditSwitchMin,0,1000000,1));prRunMin=Math.round(bounded(p.prRunMin,0,1000000,0));for(const [task,settings] of Object.entries(protocolSettings))if(settings&&typeof settings==='object'&&/^Bandit/i.test(task)&&!Number.isFinite(settings.banditSwitchMin))settings.banditSwitchMin=banditSwitchMin;qc.switches=selectedSwitchMinimum();
+  qc.pellets=Math.round(bounded(p.pellets,0,100000000,0));qc.hours=Math.round(bounded(p.hours,0,1000000,0));qc.excludeRTC=p.excludeRTC===true;banditSwitchMin=Math.round(bounded(p.banditSwitchMin,0,1000000,1));prRunMin=Math.round(bounded(p.prRunMin,0,1000000,0));for(const [task,settings] of Object.entries(protocolSettings))if(settings&&typeof settings==='object'&&/^Bandit/i.test(task)&&!Number.isFinite(settings.banditSwitchMin))settings.banditSwitchMin=banditSwitchMin;qc.switches=selectedSwitchMinimum();
   if(typeof p.gx==='string')gx=p.gx;if(typeof p.gh==='string')gh=p.gh;autoGroup=p.autoGroup!==false;autoSex=p.autoSex===true;
   for(const mode of Object.keys(p.metricPrefs||{}).filter(k=>/^(?:FR1Analysis|(?:(?:Daily|Meal|BanditAnalysis|Correlations):)?(?:Bandit|FR1|PR1|PRExp|FREE_FEED|BEAM))$/.test(k)))if(Array.isArray(p.metricPrefs?.[mode]))metricPrefs[mode]=p.metricPrefs[mode].filter(x=>typeof x==='string');
   for(const mode of ['Bandit','FR1','PR1','FREE_FEED','BEAM'])if(!Array.isArray(metricPrefs[mode])){const legacy=[...(mode==='FR1'?['FR1Analysis']:[]),'BanditAnalysis:'+mode,'Correlations:'+mode,'Meal:'+mode,'Daily:'+mode].find(k=>Array.isArray(metricPrefs[k]));if(legacy)metricPrefs[mode]=[...metricPrefs[legacy]];}
