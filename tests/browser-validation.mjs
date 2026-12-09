@@ -243,6 +243,25 @@ try{
    await page.locator('#keyDownloadStatus').filter({hasText:'Key download started'}).waitFor();
   }finally{await context.close()}
  });
+ await check('Minimum pellets uses reward events across FED tasks and resets legacy trial thresholds',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(()=>{
+    Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});Object.assign(qc,qcDefaults);
+    banditSwitchMin=0;prRunMin=0;
+    const csv=task=>['DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count','2025-01-01 08:00:01,Left,'+task+',1,100','2025-01-01 08:00:02,Left,'+task+',2,100','2025-01-01 08:00:03,Pellet,'+task+',2,101'].join('\n');
+    const results=['FR1','PR1','PRExp','Bandit80','FREE_FEED'].map((task,i)=>{
+     const f=parse('fixture'+i+'.csv',csv(task));files=[f];selectedProtocol=recordingProtocol(f);
+     qc.pellets=1;const equal=!failures(f).includes('Too few pellets');
+     qc.pellets=2;return [task,equal,failures(f).includes('Too few pellets')];
+    });
+    applyProtocolSettings({trials:50,hours:0},true);const legacy=qc.pellets;
+    applyProtocolSettings({pellets:7,hours:0},true);return {results,legacy,saved:qc.pellets};
+   });
+   assert.deepEqual(result,{results:['FR1','PR1','PRExp','Bandit80','FREE_FEED'].map(t=>[t,true,true]),legacy:0,saved:7});
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Key download round-trips all tasks without turning QC filters into Key exclusions',async()=>{
   const {page,context,errors}=await fresh();
   try{
