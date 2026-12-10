@@ -82,7 +82,7 @@ function dailyAnalysis(fs){
   $('body').innerHTML='<p class="daily-insufficient" role="status">Daily Analysis requires at least 2 daily windows (6 pm–6 pm). Only '+days.length+' daily '+(days.length===1?'window is':'windows are')+' available in the current selection.</p>' +shortNotice+gapNotice;
   return;
  }
- const available=new Set(dailyMetricNames(records)),metrics=['Recording_hours',...picked.filter(m=>available.has(m))],groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh),buckets=dailyBuckets(records,metrics,gx,gh),groupColors=new Map(groups.map(g=>[g,color(g)]));
+ const available=new Set(dailyMetricNames(records)),metrics=['Recording_hours',...picked.filter(m=>available.has(m))],groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh,'secondary'),buckets=dailyBuckets(records,metrics,gx,gh),groupColors=new Map(groups.map(g=>[g,color(g)]));
  $('summary').textContent=records.length+' recording-days'+(new Set(records.map(r=>r.name)).size===fs.length?'':' · '+new Set(records.map(r=>r.name)).size+' of '+fs.length+' recordings');
  $('metricsCSV').disabled=!records.length;
  $('pngZip').disabled=$('pdf').disabled=!records.length||!metrics.length;

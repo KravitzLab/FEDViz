@@ -67,7 +67,7 @@ function reversalMetrics(rows){
  function choiceHistoryPlots(fs){
   const fits=fs.map(f=>({f,m:choiceHistory(f.rows)})).filter(o=>o.m),x=[-1,-2,-3,-4,-5],traces=[];
   for(const {g,h,name,a:v} of dynamicsGroups(fits)){
-   const legendKey=JSON.stringify([g,h]),dash=['solid','dash','dot','dashdot'][gh?uniqueGroups(fs,gh).indexOf(h)%4:0];
+   const legendKey=JSON.stringify([g,h]),dash=['solid','dash','dot','dashdot'][gh?uniqueGroups(fs,gh,'secondary').indexOf(h)%4:0];
    const samples=x.map((_,i)=>v.map(o=>o.m.b[1+i]).filter(Number.isFinite)),y=samples.map(a=>a.length?mean(a):null);
    const ci=samples.map((a,i)=>a.length>1?jStat.studentt.inv(.975,a.length-1)*Math.sqrt(a.reduce((sum,q)=>sum+(q-y[i])**2,0)/(a.length-1)/a.length):null);
    const c=color(g),rgb=c.match(/^#([0-9a-f]{6})$/i),fill=rgb?'rgba('+[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16)).join(',')+',0.18)':'rgba(128,128,128,0.18)';

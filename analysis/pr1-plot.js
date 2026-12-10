@@ -2,7 +2,7 @@
 function prDemandChart(fs){
  const data=[],shapes=[],annotations=[],x=Array.from({length:120},(_,i)=>10**(2*i/119));
  for(const {g,h,name,a} of dynamicsGroups(fs.map(f=>({f})))){
-  const legendKey=JSON.stringify([g,h]),dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh).indexOf(h)%6]:'solid';
+  const legendKey=JSON.stringify([g,h]),dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh,'secondary').indexOf(h)%6]:'solid';
   const fits=a.map(({f})=>f.m).filter(m=>finite(m.Demand_alpha_FR)&&finite(m.Demand_beta_FR));
   if(!fits.length)continue;
   const c=color(g),rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.22)';
@@ -29,7 +29,7 @@ function prExpReachChart(fs){
   ?'Each curve averages the percentage of completed runs reaching each logged poke cost, weighting recordings equally. Repeated prices count once per run. '+pricedRuns.toLocaleString()+'/'+runs.toLocaleString()+' runs had valid prices; '+fitCount+'/'+fs.length+' recordings had enough data to fit a half-reach price.'
   :'No completed runs with valid logged FR. If you opened a session saved before FR was retained, reimport the original CSVs. Pellet counts do not depend on logged price.');
  for(const {g,h,name,a} of dynamicsGroups(priced.map(f=>({f})))){
-  const dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh).indexOf(h)%6]:'solid';
+  const dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh,'secondary').indexOf(h)%6]:'solid';
   const records=a.map(({f})=>f.prExp);
   const x=[...new Set(records.flatMap(r=>r.prices))].sort((a,b)=>a-b),indices=records.map(()=>0);
   const y=x.map(p=>mean(records.map(({endsFR},i)=>{

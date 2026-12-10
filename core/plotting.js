@@ -14,9 +14,9 @@ function scatterFitTrace(x,fit,line,options={}){
  return {type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(v=>fit.intercept+fit.slope*v),line,showlegend:false,...options};
 }
 // FEDViz — core/plotting.js
-const group=(f,col)=>{const value=col?col.split(' ⊕ ').map(c=>String(c==='Task'&&multiTask()?recordingProtocol(f):c==='Session_type'?(String(f.meta[c]||f.sessionType||'').trim().toUpperCase()||'Unassigned'):f.meta[c]||'Unassigned')).join(' | '):'All';return multiTask()&&col===gx&&col!==gh&&col!=='Task'?recordingProtocol(f)+(col&&value!==recordingProtocol(f)?' | '+value:''):value},palette=['#38ad86','#819ffc','#c693e1','#8b6bab','#b78332','#587b85'],uniqueGroups=(fs,c)=>orderedGroups(defaultGroupOrder(fs,c),c),section=(title,html)=>'<section><h2>'+esc(title)+'</h2>'+html+'</section>',btn=(label,id)=>'<button id="'+id+'">'+esc(label)+'</button>',plotDiv=id=>'<div class="plot" id="'+id+'"></div>',active=()=> (beamOnly()?beamSelectedCohort().recordings:selectedFiles()).filter(f=>!excludedFile(f)),summary=f=>f.analysisValues||({filename:f.name,...f.meta,...f.m,...mealMetrics(f),...(isBandit(f)?{ChoiceHistory_AUC:choiceHistory(f.rows)?.auc??NaN}:{}),Weight:num(f.meta.Weight5_Friday),...(f.rl||{}),...Object.fromEntries(metadataMetrics().map(k=>[k,metadataNumber(f.meta[k])]))});
+const group=(f,col,role=col===gx?'primary':'metadata')=>{const value=col?col.split(' ⊕ ').map(c=>String(c==='Task'&&multiTask()?recordingProtocol(f):c==='Session_type'?(String(f.meta[c]||f.sessionType||'').trim().toUpperCase()||'Unassigned'):f.meta[c]||'Unassigned')).join(' | '):'All';return multiTask()&&role==='primary'&&col!=='Task'?recordingProtocol(f)+(col&&value!==recordingProtocol(f)?' | '+value:''):value},palette=['#38ad86','#819ffc','#c693e1','#8b6bab','#b78332','#587b85'],uniqueGroups=(fs,c,role)=>orderedGroups(defaultGroupOrder(fs,c,role),c),section=(title,html)=>'<section><h2>'+esc(title)+'</h2>'+html+'</section>',btn=(label,id)=>'<button id="'+id+'">'+esc(label)+'</button>',plotDiv=id=>'<div class="plot" id="'+id+'"></div>',active=()=> (beamOnly()?beamSelectedCohort().recordings:selectedFiles()).filter(f=>!excludedFile(f)),summary=f=>f.analysisValues||({filename:f.name,...f.meta,...f.m,...mealMetrics(f),...(isBandit(f)?{ChoiceHistory_AUC:choiceHistory(f.rows)?.auc??NaN}:{}),Weight:num(f.meta.Weight5_Friday),...(f.rl||{}),...Object.fromEntries(metadataMetrics().map(k=>[k,metadataNumber(f.meta[k])]))});
 const groupOrders=new Map();
-function defaultGroupOrder(fs,c){return uniq(fs.map(f=>group(f,c))).sort((a,b)=>Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(b))-Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(a))||a.localeCompare(b))}
+function defaultGroupOrder(fs,c,role){return uniq(fs.map(f=>group(f,c,role))).sort((a,b)=>Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(b))-Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(a))||a.localeCompare(b))}
 function orderedGroups(groups,column){const saved=groupOrders.get(column)||[];return [...saved.filter(g=>groups.includes(g)),...groups.filter(g=>!saved.includes(g))]}
 function movedGroupOrder(groups,from,to){const out=[...groups];if(from===to||from<0||to<0||from>=out.length||to>=out.length)return out;out.splice(to,0,out.splice(from,1)[0]);return out}
 function reorderPlotGroups(shown,from,to,column){
@@ -64,7 +64,7 @@ function bindPlotSliderRedraw(slider,update,draw){
 function plot(id,data,x,y,extra={},exportData=null){if(!data.some(t=>(t.x||t.y||[]).length)){ $(id).innerHTML='<p>No eligible observations for this view.</p>';return}plotWithCode(id,data,{height:370,margin:{l:75,r:30,t:25,b:85},font:{family:'Inter, Arial',color:'#21364c'},colorway:palette,legend:{orientation:'h',y:-.24},xaxis:{title:x,showline:true,showgrid:false,zeroline:false,automargin:true},yaxis:{title:y,showline:true,showgrid:false,zeroline:false,automargin:true},...extra},{responsive:true,displayModeBar:false,displaylogo:false,toImageButtonOptions:{format:'png',scale:3,filename:'FED3_'+id},modeBarButtonsToAdd:[{name:'Download SVG',icon:Plotly.Icons.disk,click:gd=>Plotly.downloadImage(gd,{format:'svg',filename:'FED3_'+id+'_'+plotDownloadStamp()})}]},exportData)}
 
 // Export the actual displayed trace values (including individual points, CIs and fits).
-function pythonPlotCode(id,data,layout){
+function pythonPlotCode(id,data,layout,observations=null){
  const py=v=>v===null||v===undefined||(typeof v==='number'&&!Number.isFinite(v))?'None':typeof v==='boolean'?(v?'True':'False'):typeof v==='number'?String(v):typeof v==='string'?JSON.stringify(v):Array.isArray(v)||ArrayBuffer.isView(v)?'['+Array.from(v,py).join(', ')+']':'{'+Object.entries(v).map(([k,x])=>py(k)+': '+py(x)).join(', ')+'}';
  const plain=v=>String(v?.text??v??'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
  const arr=v=>Array.isArray(v)||ArrayBuffer.isView(v),at=(v,i)=>arr(v)?v[i]:v;
@@ -83,28 +83,32 @@ function pythonPlotCode(id,data,layout){
    if(arr(t.customdata))row.n=t.customdata[j];
    if(arr(t.marker?.color))row.color=css(t.marker.color[j]);
    if(t.width!==undefined)row.width=at(t.width,j);
-   const formatData=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):Array.isArray(v)||ArrayBuffer.isView(v)?'['+Array.from(v,formatData).join(', ')+']':v&&typeof v==='object'?'{'+Object.entries(v).map(([k,x])=>py(k)+': '+formatData(x)).join(', ')+'}':py(v);
-   lines.push('    {'+Object.entries(row).map(([k,v])=>py(k)+': '+(k==='trace'?py(v):formatData(v))).join(', ')+'},');
+   if(t.marker?.line?.color!==undefined)row.edgecolor=css(at(t.marker.line.color,j));
+   if(t.error_y?.visible!==false&&t.error_y?.array)row.ci=at(t.error_y.array,j);
+   lines.push('    '+py(row)+',');
   }
  });
- lines.push(']','df = pd.DataFrame(df)','','# Plot settings — change these to customize the figure.','sns.set_theme(style="ticks", context="notebook")','fig, ax = plt.subplots(figsize=(6, 4))','');
+ lines.push(']','df = pd.DataFrame(df)');
+ if(observations)lines.push('','# Original recording-level observations (not rounded).','observations = pd.DataFrame('+py(observations.rows)+')');
+ lines.push('','# Plot settings — change these to customize the figure.','sns.set_theme(style="ticks", context="notebook")','fig, ax = plt.subplots(figsize=(6, 4))','');
  const sub=i=>'df[df["trace"] == '+i+']';
  specs.forEach((s,i)=>{
   if(s.invisible)return;
   lines.push('# '+(s.name||s.kind)+' (trace '+i+')','d = '+sub(i));
-  const label=s.label?', label='+py(s.name):'',col='color='+py(s.color),pointColor=arr(data[i].marker?.color)?'d["color"].fillna('+py(s.color)+')':py(s.color);
+  const label=s.label?', label='+py(s.name):'',col='color='+py(s.color),pointColor=arr(data[i].marker?.color)?'d["color"].fillna('+py(s.color)+')':py(s.color),edgeColor=data[i].marker?.line?.color!==undefined?', edgecolor=d["edgecolor"].fillna('+py(s.color)+')':'';
   if(s.kind==='bar'){
    const width=data[i].width!==undefined?'d["width"]':String(Math.max(.1,1-(layout.bargap??.35)));
    let shift=0;if(layout.barmode==='group'&&s.horizontal){const bars=specs.filter(z=>z.kind==='bar'&&z.horizontal);shift=(bars.indexOf(s)-(bars.length-1)/2)*.35}
    if(s.horizontal&&shift){lines.push('positions = list(range(len(d)))','ax.barh([v + '+shift+' for v in positions], d["x"], height=0.35, '+col+', alpha='+s.alpha+label+')','ax.set_yticks(positions, d["y"])')}
-   else lines.push(s.horizontal?'ax.barh(d["y"], d["x"], color='+pointColor+', alpha='+s.alpha+label+')':'ax.bar(d["x"], d["y"], width='+width+', color='+pointColor+', alpha='+s.alpha+', hatch='+py(s.pattern)+label+')');
+   else lines.push(s.horizontal?'ax.barh(d["y"], d["x"], color='+pointColor+', alpha='+s.alpha+label+')':'ax.bar(d["x"], d["y"], width='+width+', color='+pointColor+', alpha='+s.alpha+', hatch='+py(s.pattern)+edgeColor+label+')');
+   if(!s.horizontal&&data[i].error_y?.visible!==false&&data[i].error_y?.array)lines.push('ci = d.dropna(subset=["x", "y", "ci"])','if not ci.empty:','    ax.errorbar(ci["x"], ci["y"], yerr=ci["ci"], fmt="none", ecolor="gray", capsize=3, zorder=4)');
   }else if(s.kind==='band'&&i>0){
    lines.push('lower = '+sub(i-1),'ax.fill_between(d["x"].to_numpy(dtype=float), lower["y"].to_numpy(dtype=float), d["y"].to_numpy(dtype=float), color='+py(css(data[i].fillcolor)||s.color)+', alpha='+s.fillAlpha+', linewidth=0)');
   }else if(s.kind==='histogram'){
    lines.push('ax.hist(d["x"].dropna(), '+col+', alpha='+s.alpha+label+')');
   }else{
    if(s.kind!=='points')lines.push('ax.plot(d["x"], d["y"], '+col+', linewidth='+s.width+', linestyle='+py(s.dash)+', alpha='+s.alpha+label+')');
-   if(s.kind!=='line')lines.push('ax.scatter(d["x"], d["y"], color='+pointColor+', marker='+py(s.marker)+', s='+Number(at(s.size,0)||8)**2+', alpha='+Number(at(s.pointAlpha,0)||.7)+(s.kind==='points'?label:'')+', zorder=3)');
+   if(s.kind!=='line')lines.push('ax.scatter(d["x"], d["y"], color='+pointColor+', marker='+py(s.marker)+', s='+Number(at(s.size,0)||8)**2+', alpha='+Number(at(s.pointAlpha,0)||.7)+(s.kind==='points'?label:'')+edgeColor+', zorder=3)');
   }
   lines.push('');
  });
@@ -208,7 +212,7 @@ function plotWithCode(id,data,layout,config={},exportData=null,{nativeLegend=fal
   if(barLegend)scheduleBarRowLegends();
   
   const button=document.createElement('button');button.type='button';button.className='fed-plot-code';button.textContent='Export plot code';button.title='Download Python script with the plotted dataframe and code';
-  button.onclick=()=>{const script=exportData?observationPlotCode(el.id,exportData,layout):pythonPlotCode(el.id,data,layout),blob=new Blob([script],{type:'text/x-python;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FEDViz_'+String(el.id).replace(/[^a-z0-9_-]/gi,'_')+'_'+plotDownloadStamp()+'.py';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+  button.onclick=()=>{const script=exportData?.traceFaithful?pythonPlotCode(el.id,data,layout,exportData):exportData?observationPlotCode(el.id,exportData,layout):pythonPlotCode(el.id,data,layout),blob=new Blob([script],{type:'text/x-python;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FEDViz_'+String(el.id).replace(/[^a-z0-9_-]/gi,'_')+'_'+plotDownloadStamp()+'.py';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
   el.append(button);
   if(el._fedInspectHandler&&el.removeListener)el.removeListener('plotly_click',el._fedInspectHandler);
   // Only Plotly's click event opens the full QC preview (a tap on touch screens).

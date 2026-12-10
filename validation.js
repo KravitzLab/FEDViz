@@ -9,6 +9,20 @@ function runScientificValidation(){
  };
  try{
   Object.assign(slice,sliceDefaults,{syncMode:'None',omitInitialBlock:false,omitFinalBlock:false});Object.assign(qc,qcDefaults);mealGap=60;mealMinimum=2;
+  test('Task comparison keeps implicit primary Task separate from identical secondary metadata',[true,true,true,true,true],()=>{
+   const old=[selectedProtocol,gx,gh];try{
+    selectedProtocol='Tasks:'+JSON.stringify(['FR1','Bandit100']);gx='';gh='';
+    const a={name:'a.csv',sessionType:'FR1',meta:{Session_type:'FR1',Group:'A'}},b={name:'b.csv',sessionType:'Bandit100',meta:{Session_type:'Bandit100',Group:'A'}};
+    const separate=group(a,gx)!==group(b,gx),none=group(a,gh,'secondary')==='All'&&group(b,gh,'secondary')==='All';
+    const count=uniqueGroups([a,b],gx).length===2;
+    gx=gh='Group';return [separate,none,count,group(a,gx)!==group(b,gx),uniqueGroups([a,b],gh,'secondary').join(',')==='A'];
+   }finally{[selectedProtocol,gx,gh]=old}
+  });
+  test('Task comparison CI is undefined for fewer than two recordings',[null,null,0],()=>[taskComparisonCI([]),taskComparisonCI([1]),taskComparisonCI([1,1])]);
+  test('Trace-faithful Python metric export retains precise values, secondary observations and confidence intervals',[true,true,true,true],()=>{
+   const script=pythonPlotCode('test',[{type:'bar',x:[0,1],y:[.123456789,2],width:.3,marker:{color:['#123456','#654321']},error_y:{array:[null,.23456789],visible:true}}],{xaxis:{tickvals:[0,1],ticktext:['A','B']}},{rows:[{filename:'a',group:'A',secondary_group:'M',value:.123456789}]});
+   return [script.includes('0.123456789'),script.includes('"secondary_group": "M"'),script.includes('ax.errorbar'),script.includes('0.23456789')&&script.includes('"ci": None')];
+  });
   test('Partial block omission does not change QC trial or switch counts',[4,1,2],()=>{const old={...slice};try{Object.assign(slice,sliceDefaults,{syncMode:'None',mode:'Time',timeEdge:'First',timeN:36,timeMin:36,requireFull:false,omitFinalBlock:true});const f=rec([row(0,'Left',{bpc:0}),row(12,'Left',{bpc:20}),row(24,'Right',{bpc:0,rich:'Right'}),row(36,'Right',{bpc:2,rich:'Right'})]);const p=profile(qcSlice(f));return [p.trials,p.switches,sliceRows(f).filter(choice).length]}finally{Object.assign(slice,old)}});
   test('Partial final block does not reduce hours or trial eligibility',[true,true,36,2],()=>{const old={...slice};try{Object.assign(slice,sliceDefaults,{syncMode:'None',mode:'Time',timeEdge:'First',timeN:36,timeMin:36,requireFull:false,omitFinalBlock:true});const a=[row(0,'Left',{bpc:0}),row(12,'Left',{bpc:20}),row(24,'Right',{bpc:0,rich:'Right'}),row(36,'Right',{bpc:2,rich:'Right'})],f=rec(a);const hours=meetsWindow(f),duration=qcHours(f);Object.assign(slice,{mode:'Trials',timeEdge:null,trialEdge:'First',trialN:4,trialMin:4});return [hours,meetsWindow(f),duration,sliceRows(f).filter(choice).length]}finally{Object.assign(slice,old)}});
   test('Minimum and maximum trials retain shorter eligible recordings',[true,false],()=>{const old={...slice};try{Object.assign(slice,sliceDefaults,{syncMode:'None',mode:'Trials',trialEdge:'First',trialN:10,trialMin:2,requireFull:false});const f=rec([row(0,'Left'),row(1,'Right'),row(2,'Left')]);const yes=meetsWindow(f);slice.trialMin=4;return [yes,meetsWindow(f)]}finally{Object.assign(slice,old)}});

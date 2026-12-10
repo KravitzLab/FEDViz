@@ -32,7 +32,7 @@ function cachedReversalBand(sessions){const key=sessions.map(s=>s.id).join(',');
 function revChart(fs){
  const bands=[],curves=[],indices=Array.from({length:60},(_,i)=>i).filter(i=>i!==29),x=indices.map(i=>i-30);
  for(const {g,h,name,a} of dynamicsGroups(fs.map(f=>({f})))){
-  const legendKey=JSON.stringify([g,h]),dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh).indexOf(h)%6]:'solid';
+  const legendKey=JSON.stringify([g,h]),dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh,'secondary').indexOf(h)%6]:'solid';
   const sessions=a.map(({f})=>reversalProfile(f.rows)).filter(s=>s.count.some(n=>n>0));
   if(!sessions.length)continue;
   const interval=cachedReversalBand(sessions),n=indices.map(j=>sessions.filter(r=>r.count[j]>0).length),y=indices.map((j,i)=>n[i]?mean(sessions.filter(r=>r.count[j]>0).map(r=>r.sum[j]/r.count[j])):null),c=color(g),rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.18)';

@@ -111,10 +111,10 @@ function circadian(fs,embedded=false){
   $('circCSV').disabled=!profiles.length||!metrics.length;
   metrics.forEach((metric,i)=>{
    const id='circMetric'+i,label=circMetricLabel(metric),traces=[];
-   for(const g of uniqueGroups(profiles.map(o=>o.f),gx))for(const hue of uniqueGroups(profiles.filter(o=>group(o.f,gx)===g).map(o=>o.f),gh)){
-    const ps=profiles.filter(o=>group(o.f,gx)===g&&group(o.f,gh)===hue),c=color(g),name=gh?g+' | '+hue:g;
+   for(const g of uniqueGroups(profiles.map(o=>o.f),gx))for(const hue of uniqueGroups(profiles.filter(o=>group(o.f,gx)===g).map(o=>o.f),gh,'secondary')){
+    const ps=profiles.filter(o=>group(o.f,gx)===g&&group(o.f,gh,'secondary')===hue),c=color(g),name=gh?g+' | '+hue:g;
     const stats=hours.map(h=>{const v=ps.map(o=>circValue(o.clock[h%24],metric)).filter(finite),m=mean(v),n=v.length,ci=n>1?jStat.studentt.inv(.975,n-1)*Math.sqrt(v.reduce((s,x)=>s+(x-m)**2,0)/(n-1)/n):NaN;return {m,n,ci}});
-    const rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.15)',dash=gh?['solid','dash','dot','dashdot'][uniqueGroups(profiles.map(o=>o.f),gh).indexOf(hue)%4]:'solid';
+    const rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.15)',dash=gh?['solid','dash','dot','dashdot'][uniqueGroups(profiles.map(o=>o.f),gh,'secondary').indexOf(hue)%4]:'solid';
     traces.push({x:hours,y:stats.map(v=>finite(v.ci)?v.m-v.ci:null),mode:'lines',line:{width:0},showlegend:false,hoverinfo:'skip',legendgroup:name},{x:hours,y:stats.map(v=>finite(v.ci)?v.m+v.ci:null),mode:'lines',line:{width:0},fill:'tonexty',fillcolor:rgba,showlegend:false,hoverinfo:'skip',legendgroup:name},{x:hours,y:stats.map(v=>finite(v.m)?v.m:null),customdata:stats.map(v=>v.n),mode:'lines',name:name+' (n='+sampleSizeLabel(stats.map(v=>v.n))+')',legendgroup:name,line:{color:c,width:2,dash},text:hours.map(h=>String(h%24).padStart(2,'0')+':00'),hovertemplate:'Clock hour %{text}: %{y:.2f}<br>n=%{customdata}<extra>%{fullData.name}</extra>'});
    }
    $(id).dataset.helpMetric=metric;$(id).dataset.helpContext='circHour';
@@ -140,10 +140,10 @@ function circPhaseValue(o,metric,p){
 }
 function circPhasePlot(id,profiles,metric,label){
  $(id).dataset.helpMetric=metric;$(id).dataset.helpContext='circPhase';
- const groups=uniqueGroups(profiles.map(o=>o.f),gx),hues=uniqueGroups(profiles.map(o=>o.f),gh),data=[],ticks=[],labels=[];
+ const groups=uniqueGroups(profiles.map(o=>o.f),gx),hues=uniqueGroups(profiles.map(o=>o.f),gh,'secondary'),data=[],ticks=[],labels=[];
  const phase=(o,p)=>circPhaseValue(o,metric,p),crowded=multiTask()&&groups.length*2>=8;
  for(let gi=0;gi<groups.length;gi++)for(let p=0;p<2;p++){const g=groups[gi],x=gi*3+p,ps=profiles.filter(o=>group(o.f,gx)===g);ticks.push(x);const vals=ps.map(o=>phase(o,p)).filter(finite);labels.push((p?'Night':'Day')+'<br><span style="font-size:10px">n='+vals.length+'</span>');data.push({type:'bar',x:[x],y:[mean(vals)],marker:{color:color(g)},opacity:.45,showlegend:false,...(crowded?{error_y:{type:'data',array:[taskComparisonCI(vals)],visible:vals.length>1,thickness:1,width:3}}:{}),hovertemplate:(p?'Night':'Day')+' '+esc(g)+': %{y:.2f}<extra></extra>'});}
- if(!crowded)for(let gi=0;gi<groups.length;gi++){const ps=profiles.filter(o=>group(o.f,gx)===groups[gi]);for(let j=0;j<ps.length;j++){const o=ps[j],a=phase(o,0),b=phase(o,1),dx=((j*.61803399)%1-.5)*.25;if(!finite(a)&&!finite(b))continue;const hueIndex=Math.max(0,hues.indexOf(group(o.f,gh)));data.push({type:'scatter',mode:'lines+markers',x:[gi*3+dx,gi*3+1+dx],y:[finite(a)?a:null,finite(b)?b:null],name:esc(o.f.name),customdata:[{fedRecording:o.f.name},{fedRecording:o.f.name}],showlegend:false,line:{color:color(groups[gi]),width:0.5},marker:secondaryCircleMarker(color(groups[gi]),hueIndex,{size:8,opacity:.85}),opacity:.65});}}
+ if(!crowded)for(let gi=0;gi<groups.length;gi++){const ps=profiles.filter(o=>group(o.f,gx)===groups[gi]);for(let j=0;j<ps.length;j++){const o=ps[j],a=phase(o,0),b=phase(o,1),dx=((j*.61803399)%1-.5)*.25;if(!finite(a)&&!finite(b))continue;const hueIndex=Math.max(0,hues.indexOf(group(o.f,gh,'secondary')));data.push({type:'scatter',mode:'lines+markers',x:[gi*3+dx,gi*3+1+dx],y:[finite(a)?a:null,finite(b)?b:null],name:esc(o.f.name),customdata:[{fedRecording:o.f.name},{fedRecording:o.f.name}],showlegend:false,line:{color:color(groups[gi]),width:0.5},marker:secondaryCircleMarker(color(groups[gi]),hueIndex,{size:8,opacity:.85}),opacity:.65});}}
  // For BEAM environmental measurements, zoom to the observed paired values.
  // Keep a zero baseline for activity, inactivity and all existing FED plots.
  const zoom=profiles.length>0&&profiles.every(o=>isBeam(o.f))&&['temperature','humidity','pressure','lux','battery'].includes(metric);

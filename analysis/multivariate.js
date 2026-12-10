@@ -16,7 +16,7 @@ function standardizedMatrix(matrix){
 }
 function multivariateRows(fs){
  const available=new Set(correlationMetricNames()),requested=uniq(picked.filter(m=>available.has(m)));
- const rows=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh),v}));
+ const rows=correlationMetricRows(fs).map(({f,v})=>({id:f.name,mouseID:f.meta.Mouse_ID||f.meta.id||'',g:group(f,gx),h:group(f,gh,'secondary'),v}));
  return fullCohortPCASelection(rows,requested,false);
 }
 function setMultivariatePlotDownloads(ready){

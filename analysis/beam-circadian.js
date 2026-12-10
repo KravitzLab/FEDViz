@@ -33,8 +33,8 @@ function beamHourly(f,key,rolled){
   for(const [key,title,unit] of computedMetrics){
    for(const r of records){
     const z=beamHourly(r.f,key,true),elapsed=beamHourly(r.f,key,false);r.hours[key]={z,elapsed};
-    for(const [h,v] of elapsed)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'Elapsed hour',Hour:h,Value:v,Unit:unit});
-    for(const [h,v] of z)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh),Metric:key,Time_basis:'ZT hour',Hour:h,Value:v,Unit:unit});
+    for(const [h,v] of elapsed)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh,'secondary'),Metric:key,Time_basis:'Elapsed hour',Hour:h,Value:v,Unit:unit});
+    for(const [h,v] of z)exportRows.push({Filename:r.f.name,Group:group(r.f,gx),Hue:group(r.f,gh,'secondary'),Metric:key,Time_basis:'ZT hour',Hour:h,Value:v,Unit:unit});
     Object.assign(r.v,beamPhaseValues(key,z));
    }
    const prefix=prefixFor(key),label=title+' ('+unit+')',zt=Array.from({length:25},(_,i)=>i+6),max=Math.max(0,...records.flatMap(r=>[...r.hours[key].elapsed.keys()])),elapsed=Array.from({length:Math.min(max+1,10001)},(_,i)=>i);

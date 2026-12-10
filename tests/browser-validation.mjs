@@ -66,6 +66,22 @@ async function tab(page,name){
  await page.evaluate(async()=>{const plots=[...document.querySelectorAll('#body .js-plotly-plot')];await Promise.all(plots.map(p=>p._promises?Promise.all(p._promises):Promise.resolve()));});
 }
 try{
+ await check('Task comparison keeps meal-ineligible recordings exportable and task groups separate',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const state=await page.evaluate(()=>{
+    selectedProtocol='Tasks:'+JSON.stringify(['FR1','Bandit100']);gx='';gh='';
+    const make=(name,sessionType)=>{const f=parse(name,'DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00,Left,'+sessionType+',1,0\n2025-01-01 18:01,Pellet,'+sessionType+',1,1');f.secondsOK=false;return f};
+    const fs=[make('fr.csv','FR1'),make('bandit.csv','Bandit100')];files=fs;
+    $('body').innerHTML='<div id="taskMeals"></div>';
+    $('metricsCSV').disabled=false;
+    mealAnalysis(fs,false,true);
+    return {groups:uniqueGroups(fs,gx),secondary:uniqueGroups(fs,gh,'secondary'),csvEnabled:!$('metricsCSV').disabled,warning:$('taskMeals').textContent.includes('lack seconds resolution'),excluded:$('taskMeals').textContent.includes('fr.csv')};
+   });
+   assert.equal(state.groups.length,2);assert.deepEqual(state.secondary,['All']);assert.ok(state.csvEnabled&&state.warning&&state.excluded);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Stylesheets load and theme switches preserve responsive layout',async()=>{
   for(const width of [1440,390]){
    const {page,context,errors}=await fresh(width,900);
