@@ -1,8 +1,35 @@
 // FEDViz — core/ui.js
 function metadataNumber(v){if(v==null)return NaN;const t=String(v).trim();if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(t))return NaN;const n=Number(t);return finite(n)?n:NaN}
-let metadataMetricCache=null;
-function invalidateMetadataMetrics(){metadataMetricCache=null}
-const excluded=new Set(),colors={},defaultMetrics=['Total_pokes','Total_pellets','Accuracy','PeakAccuracy'],metadataMetrics=()=>{if(metadataMetricCache)return metadataMetricCache;const scoped=selectedAnalysisUnits(),rows=scoped.map(f=>f.meta), reserved=new Set(['choicehistoryauc','id','mouseid','filename','file','matchstatus','exclude','group','genotype','sex','sessiontype','strain','deviceid']), builtIn=new Set(scoped.flatMap(f=>Object.keys({...f.m,Weight:0,...(f.rl||{})})));return metadataMetricCache=uniq(rows.flatMap(Object.keys)).filter(k=>{if(reserved.has(norm(k))||builtIn.has(k))return false;const values=rows.map(r=>r[k]).filter(v=>v!=null&&String(v).trim()!==''&&!/^(na|n\/a|nan|null|none|missing|[-—])$/i.test(String(v).trim()));return values.length>0&&values.filter(v=>finite(metadataNumber(v))).length/values.length>=0.8})},corePlotMetrics=new Set(["Left_Poke","Right_Poke","ChoiceHistory_AUC","Total_pokes","Total_pellets","PokesPerPellet","Daily_Pellets","Recording_hours","RetrievalTime","PokeTime","Median_inter_poke_interval_s","Accuracy","PeakAccuracy","Perseveration_choices","Trials_to_criterion","Reversal_criterion_attainment_pct","Reversal_new_side_attainment_pct","Win-stay","Lose-shift","MedianBreakPoint","MaxBreakPoint","Numberofblocks","Demand_alpha_FR","Demand_beta_FR","Meal_count","Meal_mean_size","Meal_mean_duration_s","Meal_pct_outside","Meal_median_IPI_s","Weight"]),allNames=()=>uniq([...selectedAnalysisUnits().flatMap(f=>Object.keys({...f.m,Weight:0})),...mealKeys,...(selectedFiles().some(isBandit)?["ChoiceHistory_AUC"]:[])].filter(m=>(corePlotMetrics.has(m)||m.startsWith('BEAM_')||m.startsWith('PRExp_'))).concat(metadataMetrics())).filter(m=>!/_Day$|_Night$/.test(m)&&(!nonSwitchingOnly()||!m.startsWith('PeakAccuracy')));let autoGroup=true,autoSex=false,picked=[...defaultMetrics],metricPrefs={},banditSwitchMin=1,view='Data Selection',keyMsg='',advancedX=[],advancedH=[],pairMode='Reference group',comparePairs=new Set(),statRows=[],revRows=[],busy=false;
+// Metadata columns depend on the selected cohort, metadata cells and built-in metric names.
+// Recheck these inputs at render boundaries, but keep the result if they are unchanged.
+let metadataMetricCache=null,metadataMetricDirty=true;
+const metadataReserved=new Set(['choicehistoryauc','id','mouseid','filename','file','matchstatus','exclude','group','genotype','sex','sessiontype','strain','deviceid']);
+function invalidateMetadataMetrics(){metadataMetricDirty=true}
+function metadataColumnInputs(scoped){
+ const rows=scoped.map(f=>f.meta),builtIn=new Set();
+ for(const f of scoped){for(const k of Object.keys(f.m||{}))builtIn.add(k);builtIn.add('Weight');for(const k of Object.keys(f.rl||{}))builtIn.add(k)}
+ const columns=uniq(rows.flatMap(Object.keys)).filter(k=>!metadataReserved.has(norm(k))&&!builtIn.has(k));
+ return {columns,rows};
+}
+function metadataColumnResult(scoped,previous){
+ const {columns,rows}=metadataColumnInputs(scoped);
+ // Capture the string values actually consumed by the classifier, including
+ // missing cells. This catches in-place Key edits and asynchronous RL schemas.
+ const cells=columns.map(k=>rows.map(r=>r[k]==null?'':String(r[k]).trim()));
+ if(previous&&columns.length===previous.columns.length&&columns.every((k,i)=>k===previous.columns[i]&&cells[i].length===previous.cells[i].length&&cells[i].every((v,j)=>v===previous.cells[i][j])))return previous;
+ const result=columns.filter((k,i)=>{
+  let count=0,numeric=0;
+  for(const v of cells[i]){if(!v||/^(na|n\/a|nan|null|none|missing|[-—])$/i.test(v))continue;count++;if(finite(metadataNumber(v)))numeric++}
+  return count>0&&numeric/count>=0.8;
+ });
+ return {columns,cells,result};
+}
+function metadataMetrics(){
+ if(metadataMetricCache&&!metadataMetricDirty)return metadataMetricCache.result;
+ metadataMetricCache=metadataColumnResult(selectedAnalysisUnits(),metadataMetricCache);
+ metadataMetricDirty=false;return metadataMetricCache.result;
+}
+const excluded=new Set(),colors={},defaultMetrics=['Total_pokes','Total_pellets','Accuracy','PeakAccuracy'],corePlotMetrics=new Set(["Left_Poke","Right_Poke","ChoiceHistory_AUC","Total_pokes","Total_pellets","PokesPerPellet","Daily_Pellets","Recording_hours","RetrievalTime","PokeTime","Median_inter_poke_interval_s","Accuracy","PeakAccuracy","Perseveration_choices","Trials_to_criterion","Reversal_criterion_attainment_pct","Reversal_new_side_attainment_pct","Win-stay","Lose-shift","MedianBreakPoint","MaxBreakPoint","Numberofblocks","Demand_alpha_FR","Demand_beta_FR","Meal_count","Meal_mean_size","Meal_mean_duration_s","Meal_pct_outside","Meal_median_IPI_s","Weight"]),allNames=()=>uniq([...selectedAnalysisUnits().flatMap(f=>Object.keys({...f.m,Weight:0})),...mealKeys,...(selectedFiles().some(isBandit)?["ChoiceHistory_AUC"]:[])].filter(m=>(corePlotMetrics.has(m)||m.startsWith('BEAM_')||m.startsWith('PRExp_'))).concat(metadataMetrics())).filter(m=>!/_Day$|_Night$/.test(m)&&(!nonSwitchingOnly()||!m.startsWith('PeakAccuracy')));let autoGroup=true,autoSex=false,picked=[...defaultMetrics],metricPrefs={},banditSwitchMin=1,view='Data Selection',keyMsg='',advancedX=[],advancedH=[],pairMode='Reference group',comparePairs=new Set(),statRows=[],revRows=[],busy=false;
 function bind(id,fn){$(id).onclick=fn}
 // Dismiss only when both pointer-down and click occur outside the dialog rectangle.
 function bindDialogBackdrop(d,{handleCancel=false}={}){

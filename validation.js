@@ -216,6 +216,15 @@ function runScientificValidation(){
   test('Choice history cohorts preserve secondary groups',[2,1,1],()=>{
    const old=[gx,gh];try{gx='Group';gh='Sex';const a=rec([],'a'),b=rec([],'b');a.meta={Group:'A',Sex:'M'};b.meta={Group:'A',Sex:'F'};const groups=dynamicsGroups([{f:a},{f:b}]);return [groups.length,...groups.map(g=>g.a.length)]}finally{[gx,gh]=old}
   });
+  test('Metadata metric cache reuses unchanged columns and detects edits and built-in collisions',true,()=>{
+   const fs=[{meta:{Age:'20',BMI:'2.5',Sex:'F',Code:'bad'},m:{},rl:{}},{meta:{Age:'21',BMI:'NA',Sex:'M',Code:'2'},m:{},rl:{}}];
+   const a=metadataColumnResult(fs,null);
+   if(JSON.stringify(a.result)!==JSON.stringify(['Age','BMI'])||metadataColumnResult(fs,a)!==a)return false;
+   fs[0].meta.Sex='M';if(metadataColumnResult(fs,a)!==a)return false;
+   fs[0].meta.Age='bad';const b=metadataColumnResult(fs,a);if(b===a||b.result.includes('Age'))return false;
+   fs[0].rl.BMI=1;const c=metadataColumnResult(fs,b);if(c.result.includes('BMI'))return false;
+   const d=metadataColumnResult(fs.slice(1),c);return d!==c&&d.result.includes('Age')&&d.result.includes('Code')&&!d.result.includes('BMI');
+  });
   test('Selection preview cache respects retained rows, anchor, gaps and source replacement',true,()=>{
    const f={rows:[{t:0,pc:0,e:'Left',concat:0},{t:1000,pc:0,e:'Right',concat:0},{t:2000,pc:1,e:'Pellet',concat:0},{t:1000,pc:0,e:'Left',concat:1}]};
    const kept=f.rows.slice(1,3),a=cachedSelectionPreviewData(f,false,0,kept);
