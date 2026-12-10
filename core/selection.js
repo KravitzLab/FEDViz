@@ -18,8 +18,8 @@ function resetAlignmentForNewDataset(fs){
  const changed=!alignmentDatasetRows||alignmentDatasetProtocol!==selectedProtocol||rows.length!==alignmentDatasetRows.length||rows.some((r,i)=>r!==alignmentDatasetRows[i]);
  if(changed){alignmentDatasetRows=rows;alignmentDatasetProtocol=selectedProtocol;if(!slice.syncManual&&shortAlignmentSummary(fs).many){slice.syncMode='None';slice.syncDay=null}}
 }
-function applyDefaultSynchronization(fs=selectedFiles()){
- if(beamOnly(fs))fs=beamMouseCohort(fs.filter(beamSourceEligible)).recordings;
+function applyDefaultSynchronization(fs=selectedFiles(),beamRecordings=null){
+ if(beamOnly(fs))fs=beamRecordings??beamMouseCohort(fs.filter(beamSourceEligible)).recordings;
  resetAlignmentForNewDataset(fs);
  if(!slice.syncManual&&fs.length){slice.syncMode=defaultSynchronization(fs);slice.syncDay=null;}
 }

@@ -1,3 +1,4 @@
+import {checkDiscoverySubjectScope} from './discovery-subject-scope.mjs';
 import {checkScopedAndSupplementalKeys} from './scoped-key-import.mjs';
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
@@ -20,6 +21,7 @@ const scope=process.env.FEDVIZ_TEST_SCOPE||'full';
 assert.ok(['full','scientific'].includes(scope),'Unknown validation scope: '+scope);
 const scientificChecks=new Set([
  'Shared in-app scientific validation suite',
+ 'Discovery matches Mouse IDs across tasks only within the same Behavior line',
  'Independent Python oracle: behavioral metrics across adversarial trial windows',
  'Extended independent numerical references',
  'Scale and session round trip benchmarks',
@@ -66,6 +68,7 @@ async function tab(page,name){
  await page.evaluate(async()=>{const plots=[...document.querySelectorAll('#body .js-plotly-plot')];await Promise.all(plots.map(p=>p._promises?Promise.all(p._promises):Promise.resolve()));});
 }
 try{
+ await check('Discovery matches Mouse IDs across tasks only within the same Behavior line',()=>checkDiscoverySubjectScope({fresh,tab}));
  await check('Task comparison keeps meal-ineligible recordings exportable and task groups separate',async()=>{
   const {page,context,errors}=await fresh();
   try{

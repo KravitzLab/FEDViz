@@ -11,7 +11,7 @@ function dailyGaps(rows){
  const ranges=[];let prev=null;
  for(const r of rows){
   if(!finite(r.t))continue;
-  if(prev&&r.t>prev.t&&(r.concat!==prev.concat||r.e==='Startup'||r.t-prev.t>dynamicsGap))ranges.push([prev.t,r.t]);
+  if(prev&&r.t>prev.t&&(recordingSequenceBoundary(prev,r)||r.t-prev.t>dynamicsGap))ranges.push([prev.t,r.t]);
   prev=r;
  }
  const gaps=[];for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0])){const last=gaps.at(-1);if(last&&a<=last[1])last[1]=Math.max(last[1],b);else gaps.push([a,b])}

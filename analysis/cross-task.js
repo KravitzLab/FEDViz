@@ -4,17 +4,30 @@ const crossDiscoveryCache=new Map(),discoveryDismissals=new Map();let crossDisco
 function crossTaskProtocols(){return [...protocolCounts().keys()].filter(p=>['BEAM','FR1','PR1','PRExp','FREE_FEED'].includes(p)||(/^Bandit/i.test(p)&&(!p.startsWith('Bandit mixed')||approvedMixed.has(p)))).sort(compareProtocolOrder)}
 // Use explicit subject IDs by default; plausible filename inference is opt-in.
 let crossAllowInferred=false;
-function crossMouseID(f,allowInferred=crossAllowInferred){return resolveMouseIdentity(f,{allowInferred}).id}
+// Numbered Behavior lines are separate cohorts, even when they reuse short IDs.
+function discoveryLineScope(name){return sspKeyScope(name).split('.zip/').at(-1)}
+function discoveryMouseLabel(r){return r.scope?r.id+' · '+r.scope:r.id}
+function discoveryBeamCohort(fs){
+ // Partition before combining samples so one BEAM mouse cannot span known lines.
+ const scopes=new Map();
+ for(const f of fs){const scope=discoveryLineScope(f.name);if(!scopes.has(scope))scopes.set(scope,[]);scopes.get(scope).push(f)}
+ let total=0;const recordings=[];
+ for(const parts of scopes.values()){
+  total+=beamSourceGroups(parts).length;
+  recordings.push(...beamMouseCohort(parts.filter(beamSourceEligible)).recordings);
+ }
+ return {total,recordings};
+}
 
 function crossMerge(tasks){
  const mice=new Map(),coverage=[];
  for(const {task,records,total} of tasks){const by=new Map();let missing=0,duplicates=0,inferred=0;
-  for(const r of records){if(!r.id){missing++;continue}if(!by.has(r.id))by.set(r.id,[]);by.get(r.id).push(r)}
+  for(const r of records){if(!r.id){missing++;continue}const identity=JSON.stringify([r.scope||'',r.id]);if(!by.has(identity))by.set(identity,[]);by.get(identity).push(r)}
   let retained=0;
-  for(const [id,a] of by){if(a.length!==1){duplicates++;continue}const r=a[0];if(!mice.has(id))mice.set(id,{id,groups:new Set(),metadata:{},labelsByTask:new Map(),tasks:new Set(),inferredTasks:new Set(),v:{},sources:{}});const m=mice.get(id);m.labelsByTask.set(task,{...r.meta,Group:r.group??r.meta?.Group});if(r.inferred){inferred++;m.inferredTasks.add(task)}if(r.group)m.groups.add(r.group);for(const [k,v] of Object.entries(r.meta||{})){if(!String(v??'').trim())continue;if(!Object.hasOwn(m.metadata,k))Object.defineProperty(m.metadata,k,{value:new Set(),enumerable:true});m.metadata[k].add(String(v).trim())}m.tasks.add(task);m.sources[task]=r.filename;for(const [k,v] of Object.entries(r.v))if(finite(v))m.v[task+' · '+k]=v;retained++}
+  for(const [identity,a] of by){if(a.length!==1){duplicates++;continue}const r=a[0];if(!mice.has(identity))mice.set(identity,{id:r.id,scope:r.scope||'',groups:new Set(),metadata:{},labelsByTask:new Map(),tasks:new Set(),inferredTasks:new Set(),v:{},sources:{}});const m=mice.get(identity);m.labelsByTask.set(task,{...r.meta,Group:r.group??r.meta?.Group});if(r.inferred){inferred++;m.inferredTasks.add(task)}if(r.group)m.groups.add(r.group);for(const [k,v] of Object.entries(r.meta||{})){if(!String(v??'').trim())continue;if(!Object.hasOwn(m.metadata,k))Object.defineProperty(m.metadata,k,{value:new Set(),enumerable:true});m.metadata[k].add(String(v).trim())}m.tasks.add(task);m.sources[task]=r.filename;for(const [k,v] of Object.entries(r.v))if(finite(v))m.v[task+' · '+k]=v;retained++}
   coverage.push({Task:task,Loaded:total,'After QC/filters':records.length,'Unique mice':retained,'Missing usable ID':missing,'Inferred IDs used':inferred,'Duplicate IDs omitted':duplicates});
  }
- const rows=[...mice.values()].map(m=>({...m,group:m.groups.size===1?[...m.groups][0]:m.groups.size>1?'Conflicting groups':'Unassigned'})).sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
+ const rows=[...mice.values()].map(m=>({...m,group:m.groups.size===1?[...m.groups][0]:m.groups.size>1?'Conflicting groups':'Unassigned'})).sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true})||a.scope.localeCompare(b.scope,undefined,{numeric:true}));
  return {rows,coverage,metrics:uniq(rows.flatMap(r=>Object.keys(r.v)))};
 }
 function crossTaskCollect(){
@@ -26,16 +39,21 @@ function crossTaskCollect(){
   applyProtocolSettings(p,true);qc.excludeRTC=original.qc.excludeRTC;
   invalidateMetadataMetrics();resetColorLookup();qc.switches=selectedSwitchMinimum();
   const fs=selectedFiles();if(autoGroup)gx=defaultGroup(fs);if(autoSex)gh=new Set(fs.map(f=>String(f.meta.Sex||'').trim().toLowerCase()).filter(Boolean)).size>1?'Sex':'';
-  // Use the same automatic clock alignment as the task tabs, even before a task is visited.
-  applyDefaultSynchronization(fs);view='Stats';const retained=analyzed();
+  const beam=task==='BEAM'?discoveryBeamCohort(fs):null;
+  // Use task-tab alignment defaults with Discovery's already-scoped BEAM units.
+  applyDefaultSynchronization(fs,beam?.recordings);view='Stats';
+  const total=beam?.total??fs.length,retained=beam?beam.recordings.filter(f=>!excludedFile(f)&&meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>hasRetainedRecording(f)):analyzed();
   const values=correlationMetricRows(retained);
   const keys=new Set(crossTaskMetricNames());
-  tasks.push({task,total:task==='BEAM'?beamSourceGroups(fs).length:fs.length,records:values.map(({f,v})=>({id:crossMouseID(f),inferred:!!crossMouseID(f)&&!crossMouseID(f,false),group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))}))});
+  tasks.push({task,total,records:values.map(({f,v})=>{
+   const {id,provenance}=resolveMouseIdentity(f,{allowInferred:crossAllowInferred});
+   return {id,scope:discoveryLineScope(f.beamSources?.[0]??f.name),inferred:!!id&&provenance==='inferred',group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))};
+  })});
  }}finally{restoreTemporaryProtocolState(original)}
  return discoveryAddKeyOutcomes(crossMerge(tasks),uniq([...key.flatMap(k=>Object.keys(k)),...files.flatMap(f=>Object.keys(f.meta||{}))]));
 }
 function crossLabel(m){const i=m.indexOf(' · ');return m.slice(0,i)+' · '+axisLabel(m.slice(i+3))}
-function crossTaskExport(d){save('FEDViz_cross_task_mice',d.rows.map(r=>({Mouse_ID:r.id,Group:r.group,Task_count:r.tasks.size,...Object.fromEntries(Object.entries(r.sources).map(([k,v])=>[k+' · filename',v])),...r.v})))}
+function crossTaskExport(d){const scoped=d.rows.some(r=>r.scope);save('FEDViz_cross_task_mice',d.rows.map(r=>({Mouse_ID:r.id,...(scoped?{Behavior_line:r.scope||''}:{}),Group:r.group,Task_count:r.tasks.size,...Object.fromEntries(Object.entries(r.sources).map(([k,v])=>[k+' · filename',v])),...r.v})))}
 function resetCrossTaskDatasetState(){crossAnchorTask=null;crossAnchorMetric=null;crossDiscoveryScope='all';crossGroupField='Group';crossAdjustField='';crossAllowInferred=false;crossDiscoveryCache.clear();discoveryDismissals.clear();crossDiscoveryAbort?.abort();crossDiscoveryAbort=null}
 function crossBehaviorMetric(m){return isBehavioralMetric(m.split(' · ')[1]||'')}
 function discoveryGroupValue(r,field='Group'){
@@ -173,7 +191,7 @@ function crossTaskView(){
  $('summary').textContent='';
  $('analysisFilters').innerHTML='<section class="discovery-settings"><h3>Discovery settings</h3><label for="crossAnchorTask">Task</label><select id="crossAnchorTask"></select><label for="crossAnchorMetric">Outcome metric</label><select id="crossAnchorMetric"></select><label for="discScope">Search for relationships</label><select id="discScope"><option value="all">All tasks</option><option value="within">Same task</option><option value="across">Other tasks</option></select><label for="discGroupField">Color points by</label><select id="discGroupField"></select><small>Colors use labels from the tasks in each plot and do not change the statistics.</small><div id="discGroupLegend" class="discovery-group-legend"></div><label for="discAdjustField">Account for group differences</label><select id="discAdjustField"></select><small>Choose a Key column such as Genotype to look for relationships within groups.</small><label class="discovery-inferred-option"><input type="checkbox" id="discInferred" '+(crossAllowInferred?'checked':'')+'> Include inferred Mouse IDs (verify in Key)</label><p>Choose a measurement to explore (including numeric Key columns). Discovery looks for behavioral metrics that vary with it across at least five matching mice.</p><button id="discExport" type="button" disabled>Download correlations CSV</button></section>';
  const body=$('body');
- body.innerHTML='<div class="discovery-heading"><h2 id="discOutcome">Relationship discovery</h2><small id="discCohort"></small></div><div class="discovery-overview"><div id="discCounts" class="discovery-counts"></div><p id="discWarning"></p><p id="discStatus" class="stats-compact-note" role="status"></p></div><div class="discovery-display-controls"><label>Sort by <select id="discSort"><option value="r2">R²</option><option value="p">Adjusted p-value</option><option value="n">Sample size</option></select></label><label>Show <select id="discLimit"><option value="12">Top 12</option><option value="24">Top 24</option><option value="all">All</option></select></label><label class="discovery-significant-filter"><input type="checkbox" id="discSignificantOnly"> Significant only</label><button type="button" id="discRestore" hidden>Restore dismissed</button><small id="discDisplayed" role="status"></small></div><div id="discRanks" class="discovery-grid"></div><details><summary>Matching and methods</summary><p id="discTechnical"></p><p>Exact Mouse_ID matching; explicit IDs are required by default. Optional inferred IDs must have a plausible subject label, never a device number alone, and are counted for each relationship (verify in the Key). Repeated IDs within FED tasks are omitted; eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC thresholds; the RTC exclusion preference applies to all tasks. Pairwise available mice (minimum 5); constant metrics and nonbehavioral predictors excluded. Numeric Key columns may be outcomes; missing, nonnumeric or conflicting values for a mouse are omitted, and all behavioral tasks are searched. Pooled tests shuffle the outcome across matched mice. Adjusted tests subtract each group’s average from both measurements and shuffle only within groups. Labels come from the tasks in that comparison; for a Key outcome, labels come from the behavioral task. Mice with missing or conflicting labels, and groups with just one matched mouse, are omitted. Adjusted tests need at least two groups and three more mice than groups. Both tests compare absolute Pearson r (equivalent to R²), use a fixed seed and plus-one permutation p-values. Holm correction covers eligible comparisons for the selected outcome, scope and adjustment, not other settings explored later. Tests assume independent, exchangeable mice. Group colors are descriptive only. Group differences or other confounders can drive correlations; no causal inference.</p>'+table(d.coverage)+'</details>';
+ body.innerHTML='<div class="discovery-heading"><h2 id="discOutcome">Relationship discovery</h2><small id="discCohort"></small></div><div class="discovery-overview"><div id="discCounts" class="discovery-counts"></div><p id="discWarning"></p><p id="discStatus" class="stats-compact-note" role="status"></p></div><div class="discovery-display-controls"><label>Sort by <select id="discSort"><option value="r2">R²</option><option value="p">Adjusted p-value</option><option value="n">Sample size</option></select></label><label>Show <select id="discLimit"><option value="12">Top 12</option><option value="24">Top 24</option><option value="all">All</option></select></label><label class="discovery-significant-filter"><input type="checkbox" id="discSignificantOnly"> Significant only</label><button type="button" id="discRestore" hidden>Restore dismissed</button><small id="discDisplayed" role="status"></small></div><div id="discRanks" class="discovery-grid"></div><details><summary>Matching and methods</summary><p id="discTechnical"></p><p>Exact Mouse_ID matching; explicit IDs are required by default. Recordings in numbered Behavior line folders match only within the same line, not across lines or with recordings outside those folders. Optional inferred IDs must have a plausible subject label, never a device number alone, and are counted for each relationship (verify in the Key). Repeated IDs within FED tasks are omitted; eligible BEAM files are combined per mouse. Each task uses its own saved filters and QC thresholds; the RTC exclusion preference applies to all tasks. Pairwise available mice (minimum 5); constant metrics and nonbehavioral predictors excluded. Numeric Key columns may be outcomes; missing, nonnumeric or conflicting values for a mouse are omitted, and all behavioral tasks are searched. Pooled tests shuffle the outcome across matched mice. Adjusted tests subtract each group’s average from both measurements and shuffle only within groups. Labels come from the tasks in that comparison; for a Key outcome, labels come from the behavioral task. Mice with missing or conflicting labels, and groups with just one matched mouse, are omitted. Adjusted tests need at least two groups and three more mice than groups. Both tests compare absolute Pearson r (equivalent to R²), use a fixed seed and plus-one permutation p-values. Holm correction covers eligible comparisons for the selected outcome, scope and adjustment, not other settings explored later. Tests assume independent, exchangeable mice. Group colors are descriptive only. Group differences or other confounders can drive correlations; no causal inference.</p>'+table(d.coverage)+'</details>';
  const taskSelect=$('crossAnchorTask'),metricSelect=$('crossAnchorMetric'),root=$('discRanks'),status=$('discStatus'),warning=$('discWarning'),exportButton=$('discExport'),scopeSelect=$('discScope'),inferredSelect=$('discInferred'),fieldSelect=$('discGroupField'),adjustSelect=$('discAdjustField');
  scopeSelect.value=crossDiscoveryScope;scopeSelect.options[2].disabled=uniq(metrics.map(m=>m.split(' · ')[0])).length<2;if(scopeSelect.options[2].disabled&&crossDiscoveryScope==='across'){crossDiscoveryScope='all';scopeSelect.value='all'};
  const options=(el,values,label)=>{el.replaceChildren();for(const v of values){const o=document.createElement('option');o.value=v;o.textContent=label(v);el.append(o)}};
@@ -238,7 +256,7 @@ function crossTaskView(){
    const plotGroups=labelsByPair.get(p);
    const traces=uniq(plotGroups).map(g=>{
     const ix=plotGroups.map((label,j)=>label===g?j:-1).filter(j=>j>=0);
-    return scatterMarkerTrace({name:esc(g),x:ix.map(j=>p.x[j]),y:ix.map(j=>p.y[j]),ids:ix.map(j=>p.rows[j].id),idKey:'mouseID',marker:{color:groupColor(g),size:6},hovertemplate:'%{text}<br>%{x:.3g} · %{y:.3g}<extra>'+esc(g)+'</extra>'});
+    return scatterMarkerTrace({name:esc(g),x:ix.map(j=>p.x[j]),y:ix.map(j=>p.y[j]),ids:ix.map(j=>discoveryMouseLabel(p.rows[j])),idKey:'mouseID',marker:{color:groupColor(g),size:6},hovertemplate:'%{text}<br>%{x:.3g} · %{y:.3g}<extra>'+esc(g)+'</extra>'});
    });
    traces.push(scatterFitTrace(p.x,p.fit,{color:sig?'#29946c':'#8993a1'}));
    pending.push({id,p,traces});
