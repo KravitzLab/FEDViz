@@ -12,7 +12,7 @@ function runScientificValidation(){
   test('Task comparison keeps implicit primary Task separate from identical secondary metadata',[true,true,true,true,true],()=>{
    const old=[selectedProtocol,gx,gh];try{
     selectedProtocol='Tasks:'+JSON.stringify(['FR1','Bandit100']);gx='';gh='';
-    const a={name:'a.csv',sessionType:'FR1',meta:{Session_type:'FR1',Group:'A'}},b={name:'b.csv',sessionType:'Bandit100',meta:{Session_type:'Bandit100',Group:'A'}};
+    const a={name:'a.csv',rows:[row(0)],sessionType:'FR1',meta:{Session_type:'FR1',Group:'A'}},b={name:'b.csv',rows:[row(0)],sessionType:'Bandit100',meta:{Session_type:'Bandit100',Group:'A'}};
     const separate=group(a,gx)!==group(b,gx),none=group(a,gh,'secondary')==='All'&&group(b,gh,'secondary')==='All';
     const count=uniqueGroups([a,b],gx).length===2;
     gx=gh='Group';return [separate,none,count,group(a,gx)!==group(b,gx),uniqueGroups([a,b],gh,'secondary').join(',')==='A'];
