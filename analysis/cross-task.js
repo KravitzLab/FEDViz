@@ -5,18 +5,10 @@ function crossTaskProtocols(){return [...protocolCounts().keys()].filter(p=>['BE
 // Use explicit subject IDs by default; plausible filename inference is opt-in.
 let crossAllowInferred=false;
 // Numbered Behavior lines are separate cohorts, even when they reuse short IDs.
-function discoveryLineScope(name){return sspKeyScope(name).split('.zip/').at(-1)}
+function discoveryLineScope(name){return recordingMouseScope({name})}
 function discoveryMouseLabel(r){return r.scope?r.id+' · '+r.scope:r.id}
 function discoveryBeamCohort(fs){
- // Partition before combining samples so one BEAM mouse cannot span known lines.
- const scopes=new Map();
- for(const f of fs){const scope=discoveryLineScope(f.name);if(!scopes.has(scope))scopes.set(scope,[]);scopes.get(scope).push(f)}
- let total=0;const recordings=[];
- for(const parts of scopes.values()){
-  total+=beamSourceGroups(parts).length;
-  recordings.push(...beamMouseCohort(parts.filter(beamSourceEligible)).recordings);
- }
- return {total,recordings};
+ return {total:beamSourceGroups(fs).length,recordings:beamMouseCohort(fs.filter(beamSourceEligible)).recordings};
 }
 
 function crossMerge(tasks){

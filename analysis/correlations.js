@@ -2,7 +2,12 @@
 // Shared centering and regression primitives for pooled and stratified correlations.
 function correlationCentered(values,blocks=[values.map((_,i)=>i)]){
  const out=values.slice();
- for(const ix of blocks){const m=mean(ix.map(i=>values[i]));for(const i of ix)out[i]=values[i]-m}
+ for(const ix of blocks){
+  if(!ix.length)continue;
+  // Center relative to an observed value first: identical decimals become exact zero.
+  const origin=values[ix[0]],delta=ix.map(i=>values[i]-origin),m=mean(delta);
+  for(let j=0;j<ix.length;j++)out[ix[j]]=delta[j]-m;
+ }
  return out;
 }
 function correlationMoments(x,y){
@@ -11,8 +16,9 @@ function correlationMoments(x,y){
  return {xx,yy,xy,r:xx>0&&yy>0?Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy))):NaN};
 }
 function correlationLine(x,y){
+ if(x.length!==y.length||x.length<2||!x.every(finite)||!y.every(finite)||x.every(v=>v===x[0])||y.every(v=>v===y[0]))return null;
  const mx=mean(x),my=mean(y),{xx,yy,xy,r}=correlationMoments(correlationCentered(x),correlationCentered(y));
- if(!(xx>0&&yy>0))return null;
+ if(!(xx>0&&yy>0)||!finite(r))return null;
  const slope=xy/xx;return {r,slope,intercept:my-slope*mx};
 }
 function correlationFit(x,y){
@@ -36,7 +42,7 @@ function correlationMatrix(fs,preserveSelection=false){
  if(!preserveSelection)correlationSelectedPair=null;
  const rows=correlationMetricRows(fs).map(r=>({...r,g:group(r.f,gx),h:group(r.f,gh,'secondary')})),available=new Set(correlationMetricNames()),ms=metricsWithFiniteValues(picked.filter(m=>available.has(m)),rows.map(r=>r.v)),groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh,'secondary');
  $('summary').textContent='';
- const body=$('body'),retainedPreview=body.querySelector('#corrPreview');if(retainedPreview)retainedPreview.remove();body.innerHTML='<p class="stats-compact-note"><strong>What is a correlation?</strong> Correlation measures whether two metrics tend to change together. Positive values mean both tend to increase together; negative values mean one tends to decrease as the other increases. Values near zero indicate little linear relationship. Pooled combines all groups; Separate groups calculates relationships within each group. Correlations do not establish causation. Tests assume independent recordings, and p-values are not corrected for multiple comparisons.'+(new Set(fs.map(f=>String(f.meta.Mouse_ID||f.meta.id||'').trim()).filter(Boolean)).size<fs.filter(f=>String(f.meta.Mouse_ID||f.meta.id||'').trim()).length?' Repeated Mouse_IDs detected.':'')+'</p><div class="actions"><label><input type="radio" name="corrMode" value="pooled" '+(correlationMode==='pooled'?'checked':'')+'> Pooled</label> <label><input type="radio" name="corrMode" value="separate" '+(correlationMode==='separate'?'checked':'')+'> Separate groups</label></div><div id="corrContent"></div>';
+ const body=$('body'),retainedPreview=body.querySelector('#corrPreview');if(retainedPreview)retainedPreview.remove();body.innerHTML='<p class="stats-compact-note"><strong>What is a correlation?</strong> Correlation measures whether two metrics tend to change together. Positive values mean both tend to increase together; negative values mean one tends to decrease as the other increases. Values near zero indicate little linear relationship. Pooled combines all groups; Separate groups calculates relationships within each group. Correlations do not establish causation. Tests assume independent recordings, and p-values are not corrected for multiple comparisons.'+(new Set(fs.map(f=>scopedMouseIdentity(f,{allowInferred:true})).filter(Boolean)).size<fs.filter(f=>scopedMouseIdentity(f,{allowInferred:true})).length?' Repeated Mouse_IDs detected.':'')+'</p><div class="actions"><label><input type="radio" name="corrMode" value="pooled" '+(correlationMode==='pooled'?'checked':'')+'> Pooled</label> <label><input type="radio" name="corrMode" value="separate" '+(correlationMode==='separate'?'checked':'')+'> Separate groups</label></div><div id="corrContent"></div>';
  body.querySelectorAll('[name="corrMode"]').forEach(el=>el.onchange=()=>{correlationMode=el.value;body.querySelectorAll('.js-plotly-plot').forEach(el=>{if(el.id!=='corrDetail')Plotly.purge(el)});correlationMatrix(fs,true)});
  const content=$('corrContent');if(ms.length<2){if(retainedPreview?.querySelector('#corrDetail')?._fullLayout)Plotly.purge(retainedPreview.querySelector('#corrDetail'));content.textContent='Select at least two metrics.';return}
  const separate=correlationMode==='separate',sets=separate?groups.map(g=>({name:g,rows:rows.filter(r=>r.g===g)})):[{name:'Pooled',rows}],pairs=new Map();

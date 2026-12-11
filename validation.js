@@ -356,6 +356,9 @@ function runScientificValidation(){
   test('PR1 fit recovers synthetic midpoint',true,()=>{const p=[1,2,4,8,16],q=p.map(x=>100/(1+(x/4)**2)),fit=prFit(p,q,true);return !!fit&&Math.abs(fit.alpha-4)<.01&&Math.abs(fit.beta-2)<.01});
   test('Correlation perfect positive',1,()=>correlationFit([1,2,3],[2,4,6]).r2);
   test('Correlation perfect negative slope',-2,()=>correlationFit([1,2,3],[6,4,2]).slope);
+  test('Correlation fractional constants never create false associations',true,()=>[3,6,7,10,11,12].every(n=>{const x=Array(n).fill(.1),y=Array(n).fill(.2);return correlationFit(x,y)===null&&correlationFit(x,Array.from({length:n},(_,i)=>i))===null&&correlationCentered(x).every(v=>v===0)}));
+  test('Correlation retains genuine small variation',1,()=>correlationFit([.1,.1+1e-12,.1+2e-12],[1,2,3]).r2,1e-8);
+  test('Correlation stratified constant decimal blocks center exactly',[0,0,0,0,0,0],()=>correlationCentered([.1,.1,.1,.2,.2,.2],[[0,1,2],[3,4,5]]));
   test('Correlation constant metric rejected',null,()=>correlationFit([1,1,1],[1,2,3]));
   test('Correlation insufficient observations',null,()=>correlationFit([1,2],[3,4]));
   test('Correlation reference p-value',0.2,()=>correlationFit([1,2,3,4],[1,3,2,4]).p,1e-7);
@@ -435,6 +438,12 @@ function runScientificValidation(){
    const make=(name,offset,activity)=>({name:'test.zip/Behavior/'+name,sessionType:'BEAM',meta:{Session_type:'BEAM',Mouse_ID:'M1',Group:'A'},rows:[0,1].map(h=>({t:T+(offset+h)*H,e:'BEAM',activity}))});
    const {total,recordings}=discoveryBeamCohort([make('001_A/BEAM/p1.csv',0,0.2),make('001_A/BEAM/p2.csv',2,0.4),make('002_B/BEAM/p1.csv',0,0.8)]);
    return [total,recordings.map(f=>[f.beamSources.length,+f.m.BEAM_activity_mean.toFixed(6)])];
+  });
+  test('Standard BEAM cohort separates reused IDs across Behavior lines',[2,2,2,true,true,true],()=>{
+   const make=(line,name,offset,activity,Group='A')=>({name:'test.zip/Behavior/'+line+'/BEAM/'+name,sessionType:'BEAM',meta:{Mouse_ID:'M1',Group},rows:[0,1].map(h=>({t:T+(offset+h)*H,e:'BEAM',activity}))});
+   const a=make('001_A','a.csv',0,.2),b=make('001_A','b.csv',2,.4),c=make('002_B','a.csv',0,.8,'B');
+   const groups=beamSourceGroups([a,b,c]),cohort=beamMouseCohort([a,b,c],'Group','').recordings;
+   return [groups.length,cohort.length,cohort[0].beamSources.length,cohort.every(f=>f.meta.Mouse_ID==='M1'),new Set(cohort.map(f=>f.name)).size===2,cohort.every(f=>groups.some(g=>g.id===scopedMouseIdentity(f)))];
   });
   test('BEAM concatenation preserves gaps, provenance and mouse weighting', [1,3,4,2,0.433333],()=>{const make=(name,t,a)=>({name,sessionType:'BEAM',meta:{Mouse_ID:'M1',Group:'A'},rows:t.map((h,i)=>({t:T+h*H,e:'BEAM',activity:a[i]}))});const x=beamMouseCohort([make('b.csv',[4],[.6]),make('a.csv',[0,1],[.2,.4])],'Group','').recordings;return [x.length,x[0].rows.length,(x[0].rows.at(-1).t-x[0].rows[0].t)/H,x[0].beamSources.length,+x[0].m.BEAM_activity_mean.toFixed(6)]});
   test('BEAM exact overlapping samples deduplicated, conflicting overlap rejected',[2,1,0,0],()=>{const make=(name,rows,Group='A')=>({name,sessionType:'BEAM',meta:{Mouse_ID:'M2',Group},rows:rows.map(([h,activity])=>({t:T+h*H,e:'BEAM',activity}))});const a=make('a',[[0,.2],[1,.3]]),b=make('b',[[1,.3]]),x=beamMouseCohort([a,b],'Group','').recordings[0];return [x.rows.length,x.beamDuplicateSamples,beamMouseCohort([a,make('c',[[1,.8]])],'Group','').recordings.length,beamMouseCohort([a,make('d',[[2,.4]],'B')],'Group','').recordings.length]});

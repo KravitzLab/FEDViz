@@ -55,7 +55,7 @@ function reasons(f){return reasonsWithIssues(f,failures(f))}
 function reasonsWithIssues(f,issues){let r=[...issues];if(keyExcludes(f)&&overrides.get(f.name)!==false)r.unshift('Key');if(overrides.get(f.name)===true)r.push('Manually excluded');return r}
 function setExclude(f,value,fromDuplicateReview=false){if(!fromDuplicateReview&&failures(f).length)return;pushMetadataUndo([f]);duplicateReviewExclusions.delete(f.name);const auto=keyExcludes(f);if(value===auto)overrides.delete(f.name);else overrides.set(f.name,value);rememberMetadata()}
 function exclusionPanel(){
- if(beamOnly())return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+beamSourceGroups().map(g=>'<details><summary>'+esc(g.id||g.sources[0].name)+' · '+g.sources.length+' files</summary>'+g.sources.map(f=>'<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+files.indexOf(f)+'"> '+esc(f.name.split(/[\\\\/]/).pop())+'</label>').join('')+'</details>').join('')+'</div></details>';
+ if(beamOnly())return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+beamSourceGroups().map(g=>'<details><summary>'+esc(g.label||g.sources[0].name)+' · '+g.sources.length+' files</summary>'+g.sources.map(f=>'<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+files.indexOf(f)+'"> '+esc(f.name.split(/[\\\\/]/).pop())+'</label>').join('')+'</details>').join('')+'</div></details>';
  return '<details open id="excludePanel"><summary id="excludeLink"></summary><div class="compact-excludes">'+selectedFiles().map(f=>{const i=files.indexOf(f);return '<label title="'+esc(f.name)+'"><input type="checkbox" data-review="'+i+'"> '+esc(subject(f))+'</label>'}).join('')+'</div></details>';
 }
 function bindExclusions(){
@@ -170,7 +170,7 @@ function investigationList(retained){
  const included=beamOnly()?selectedFiles():selectedFiles().filter(f=>!excludedFile(f)||overrides.get(f.name)===true||retained.has(f)||failures(f).includes('Possible RTC issue'));
  const beam=beamOnly(),merge=beam?beamSelectedCohort():null;
  const mergedGaps=(merge?.recordings||[]).map(f=>({f,c:beamRecordingCoverage(f)})).filter(o=>o.c.gaps&&o.c.missing>0);
- const groups=groupRecordingSources(included,beam?beamExplicitID:()=>'',f=>files.indexOf(f)).map(g=>({...g,warnings:[]}));
+ const groups=(beam?beamSourceGroups(included):groupRecordingSources(included,()=>'',f=>files.indexOf(f))).map(g=>({...g,warnings:[]}));
  for(const g of groups)for(const f of g.sources){
   for(const w of investigationWarnings(f))g.warnings.push({f,w});
   for(const o of (merge?.issues||[]).filter(o=>o.sources.includes(f.name)))if(!g.warnings.some(v=>v.issue===o))g.warnings.push({f,w:[o.reason,o.detail],issue:o});
@@ -183,7 +183,7 @@ function investigationList(retained){
  const row=g=>{
   const grouped=beam&&g.id;
   const controls=grouped?'<details><summary>'+g.sources.length+' source file'+(g.sources.length===1?'':'s')+'</summary>'+g.sources.map(f=>'<div style="display:flex;align-items:center;gap:6px;margin:5px 0">'+box(f)+'<span style="overflow-wrap:anywhere">'+esc(f.name.split(/[\\\\/]/).pop())+'</span></div>').join('')+'</details>':box(g.sources[0]);
-  return '<tr class="qc-investigation-row"><td style="vertical-align:middle;padding:4px 6px">'+controls+'</td><td>'+ (grouped?esc(g.id):compactRecordingPath(g.sources[0].name))+'</td><td>'+g.warnings.map(chip).join(' ')+'</td></tr><tr hidden><td colspan="3"><div class="investigation-plot" hidden style="width:min(660px,100%);margin:0 0 20px"></div></td></tr>';
+  return '<tr class="qc-investigation-row"><td style="vertical-align:middle;padding:4px 6px">'+controls+'</td><td>'+ (grouped?esc(g.label):compactRecordingPath(g.sources[0].name))+'</td><td>'+g.warnings.map(chip).join(' ')+'</td></tr><tr hidden><td colspan="3"><div class="investigation-plot" hidden style="width:min(660px,100%);margin:0 0 20px"></div></td></tr>';
  };
  return '<section style="margin:8px 0 42px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">'+(beam?'Mice / recordings to investigate':'Files to investigate')+' ('+flagged.length+' of '+groups.length+')'+(flagged.length?'':'. <span class="qc-no-warnings">No warnings detected.</span>')+'</h3>'+(flagged.length&&!beam?'<div style="display:flex;gap:6px"><button type="button" id="investigationSelectAll" title="Exclude all selectable flagged recordings">Exclude all flagged</button><button type="button" id="investigationSelectNone" title="Clear manual exclusions for selectable flagged recordings">Clear manual exclusions</button></div>':'')+'</div>'+(flagged.length?'<div class="scroll"><table><thead><tr><th style="width:44px;text-align:center;padding:4px 6px">'+(beam?'Source files / exclude':'Exclude')+'</th><th>'+(beam?'Mouse ID / filename':'Filename')+'</th><th>Warnings (click to inspect graph)</th></tr></thead><tbody>'+flagged.map(row).join('')+'</tbody></table></div>':'')+'</section>';
 }
