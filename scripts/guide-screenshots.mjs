@@ -32,6 +32,9 @@ try{
  await helpLink.click();await panel.locator('h1').waitFor();assert.match(await panel.locator('h1').textContent(),/Load data/i);
  assert.equal(context.pages().length,1);
  await page.locator('#guideHome').click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
+ assert.equal(await panel.locator('.guide-tile').count(),18);await shot('guide-home');
+ await panel.locator('[data-guide-page="clustering.md"]').click();await panel.getByRole('heading',{name:'Clustering: understanding behavioral profiles',exact:true}).waitFor();
+ await page.locator('#guideBack').click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
  const guideBox=await panel.boundingBox();assert.ok(guideBox&&guideBox.width>=900,'Desktop help dialog should be wide');
  assert.ok(Math.abs(guideBox.x+guideBox.width/2-720)<=2,'Help dialog not horizontally centered');
  assert.ok(Math.abs(guideBox.y+guideBox.height/2-500)<=2,'Help dialog not vertically centered');
