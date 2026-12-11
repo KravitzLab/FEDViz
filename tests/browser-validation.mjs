@@ -461,6 +461,36 @@ try{
    assert.equal(await page.locator('#activeSessionName').getAttribute('tabindex'),'0');
   }finally{await context.close()}
  });
+ await check('Recovery saves reuse recordings only for the same persisted dataset',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(async()=>{
+    const f=parse('recovery.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:01,Left,FR1,1,0\n2025-01-01 18:00:02,Pellet,FR1,1,1');
+    files=[f];selectedProtocol='FR1';await rememberDataset();
+    const originalId=currentDatasetId,original=IDBObjectStore.prototype.put;let rawWrites=0;
+    IDBObjectStore.prototype.put=function(value,key){if(key==='recordings')rawWrites++;return original.call(this,value,key)};
+    try{
+     const snapshot=sessionSnapshot(),blob=sessionJSONBlob(snapshot),expected=JSON.stringify(snapshot),actual=await blob.text();
+     const sameJSON=actual===expected&&blob.size===new Blob([expected]).size;
+     const sameSize=recordingJSONSize(snapshot.recordings)===new Blob([JSON.stringify(snapshot.recordings)]).size;
+     f.meta.Group='edited';await rememberDataset('test.json',blob.size,null);
+     const saved=await readDatasetState(),reused=rawWrites===0&&currentDatasetId!==originalId&&saved.rawRecordingId===originalId&&saved.meta[0].meta.Group==='edited';
+     const reusedId=currentDatasetId;
+     f.meta.Group='edited again';rememberMetadata();await datasetQueue;
+     const updated=await readDatasetState(),pointerKept=updated.rawRecordingId===originalId&&updated.meta[0].meta.Group==='edited again';
+     await datasetTransaction('readwrite',store=>{store.put({id:'other-tab',recordings:[]},'recordings');store.put({id:'other-tab'},'state')});
+     await rememberDataset('test.json',blob.size,null);
+     const restored=await datasetTransaction('readonly',(store,done)=>{const a=store.get('recordings'),b=store.get('state');b.onsuccess=()=>done([a.result,b.result])});
+     const recovered=rawWrites===2&&restored[0].id===restored[1].id&&restored[0].recordings[0].name==='recovery.csv';
+     f.name='renamed.csv';await rememberDataset('test.json',blob.size,null);
+     const changed=rawWrites===3&&currentDatasetId!==reusedId;
+     return {sameJSON,sameSize,reused,pointerKept,recovered,changed};
+    }finally{IDBObjectStore.prototype.put=original}
+   });
+   assert.deepEqual(result,{sameJSON:true,sameSize:true,reused:true,pointerKept:true,recovered:true,changed:true});
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Local session overwrite requires a known origin',async()=>{
   const {page,context,errors}=await fresh();
   const name='same-name.json',copy='imported-copy.json';

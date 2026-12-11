@@ -134,19 +134,55 @@ function enqueueDataset(action){
  const run=datasetQueue.then(action);datasetQueue=run.catch(()=>{});return run;
 }
 let pendingNamedAppend=false;
+// Weak row references avoid retaining a cleared dataset. Rows are immutable after publication.
+let recoveryRecordingIdentity=null;
+function recoveryIdentity(id,recordings){
+ return {id,items:recordings.map(({rows,...header})=>({rows:new WeakRef(rows),length:rows.length,header:JSON.stringify(header)}))};
+}
+function sameRecoveryRecordings(previous,next){
+ return !!previous&&previous.items.length===next.items.length&&previous.items.every((a,i)=>{const b=next.items[i];return a.rows.deref()===b.rows.deref()&&a.length===b.length&&a.header===b.header});
+}
+// Keep the portable JSON schema and exact encoding; avoid one enormous joined string.
+function recordingJSONParts(recordings){
+ const parts=['['];
+ for(let i=0;i<recordings.length;i++){if(i)parts.push(',');parts.push(new Blob([JSON.stringify(recordings[i])]))}
+ parts.push(']');return parts;
+}
+function recordingJSONSize(recordings){
+ let bytes=2;
+ for(let i=0;i<recordings.length;i++)bytes+=(i?1:0)+new Blob([JSON.stringify(recordings[i])]).size;
+ return bytes;
+}
+function sessionJSONBlob(snapshot){
+ const {recordings,...header}=snapshot;
+ const prefix=JSON.stringify(header);
+ return new Blob([prefix.slice(0,-1),',"recordings":',...recordingJSONParts(recordings),'}'],{type:'application/json'});
+}
 async function rememberDataset(sessionName='',sessionBytes=null,origin=null,{appended=false}={}){
  if(!files.length||demoMode)return;
  lastDatasetSessionName=typeof sessionName==='string'?sessionName:'';lastDatasetSessionOrigin=origin;
  pendingNamedAppend=!!(appended&&sessionName&&origin);
+ const recordings=files.map(recordingSnapshot),previous=recoveryRecordingIdentity;
+ const candidate=typeof WeakRef==='function'?recoveryIdentity(null,recordings):null;
+ const reuse=!!candidate&&!!currentDatasetId&&currentDatasetId===previous?.id&&sameRecoveryRecordings(previous,candidate);
  const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
- const recordings=files.map(recordingSnapshot);
  currentDatasetId=id;
- lastDatasetSessionBytes=Number.isFinite(sessionBytes)?sessionBytes:new Blob([JSON.stringify(recordings)]).size;
- const state=metadataSnapshot(id);
+ lastDatasetSessionBytes=Number.isFinite(sessionBytes)?sessionBytes:recordingJSONSize(recordings);
+ const state=metadataSnapshot(id);let rawId=id;
  try{
-  await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.put({id,recordings},'recordings');store.put(state,'state')}));
+  await enqueueDataset(()=>datasetTransaction('readwrite',store=>{
+   const write=()=>{store.put({id,recordings},'recordings');store.put(state,'state')};
+   if(!reuse){write();return}
+   // The state and raw recordings are written atomically. Another tab may own
+   // recovery now, in which case explicit Save must write the full pair.
+   const req=store.get('state');req.onsuccess=()=>{
+    if(req.result?.id!==previous.id||(req.result.rawRecordingId||req.result.id)!==previous.rawId){write();return}
+    rawId=previous.rawId;state.rawRecordingId=rawId;store.put(state,'state');
+   };
+  }));
+  if(currentDatasetId===id)recoveryRecordingIdentity=candidate?{...candidate,id,rawId}:null;
   datasetAvailable=true;datasetNotice(describeLastDataset(state),state);
- }catch(e){if(currentDatasetId===id)currentDatasetId=null;datasetNotice('Could not save dataset locally (storage unavailable or full).');try{datasetAvailable=!!(await readDatasetState())}catch{}}
+ }catch(e){if(currentDatasetId===id){currentDatasetId=null;recoveryRecordingIdentity=null}datasetNotice('Could not save dataset locally (storage unavailable or full).');try{datasetAvailable=!!(await readDatasetState())}catch{}}
  if(pendingNamedAppend)scheduleProjectAutosave();else resetProjectAutosave();
  updateDatasetButtons();if($('recentSessionList'))void refreshRecentSessions();
 }
@@ -155,7 +191,7 @@ function rememberMetadata(){
  scheduleProjectAutosave();
  if(!currentDatasetId||!files.length||demoMode)return;
  const state=metadataSnapshot(currentDatasetId);
- enqueueDataset(()=>datasetTransaction('readwrite',store=>{const r=store.get('state');r.onsuccess=()=>{if(r.result?.id===state.id)store.put(state,'state')}})).catch(()=>datasetNotice('Could not save updated metadata locally.'));
+ enqueueDataset(()=>datasetTransaction('readwrite',store=>{const r=store.get('state');r.onsuccess=()=>{if(r.result?.id===state.id){if(r.result.rawRecordingId)state.rawRecordingId=r.result.rawRecordingId;store.put(state,'state')}}})).catch(()=>datasetNotice('Could not save updated metadata locally.'));
 }
 async function loadLastDataset(){
  if(files.length||datasetBusy||!datasetAvailable)return;
@@ -168,7 +204,7 @@ async function loadLastDataset(){
    const finish=()=>{if(++n===2)done({data:a.result,state:b.result})};a.onsuccess=finish;b.onsuccess=finish;
   });
   const {data,state}=saved||{};
-  if(!data||!state||data.id!==state.id||!Array.isArray(data.recordings)||!data.recordings.length)throw Error('No saved dataset');
+  if(!data||!state||data.id!==(state.rawRecordingId||state.id)||!Array.isArray(data.recordings)||!data.recordings.length)throw Error('No saved dataset');
   const byName=new Map(state.meta.map(m=>[m.name,m]));
   const restored=[];let lastPaint=0;
   for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m)};if(!isBeam(f))markCounterRestarts(f.rows);calc(f);restored.push(f)}
@@ -178,14 +214,14 @@ async function loadLastDataset(){
   files=restored;restoreMixedApprovals(state.mixedApprovals);key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);
-  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionOrigin=state.sessionOrigin||null;lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:new Blob([JSON.stringify(data.recordings)]).size;state.sessionBytes=lastDatasetSessionBytes;pendingNamedAppend=state.pendingNamedAppend===true&&!!lastDatasetSessionOrigin;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();resetProjectAutosave();if(pendingNamedAppend)projectAutosaveBaseline=null;datasetNotice(describeLastDataset(state),state);
+  lastDatasetSessionName=typeof state.sessionName==='string'?state.sessionName:'';lastDatasetSessionOrigin=state.sessionOrigin||null;lastDatasetSessionBytes=Number.isFinite(state.sessionBytes)?state.sessionBytes:recordingJSONSize(data.recordings);state.sessionBytes=lastDatasetSessionBytes;pendingNamedAppend=state.pendingNamedAppend===true&&!!lastDatasetSessionOrigin;currentDatasetId=state.id;selectedProtocol=restoredProtocol(state.selectedProtocol||'');protocolSignature=[...protocolCounts().keys()].sort().join('|');applyProtocolPreferences();applyDefaultSynchronization();page=0;await sessionLoadingStage('Rendering dataset…');render();resetProjectAutosave();if(pendingNamedAppend)projectAutosaveBaseline=null;datasetNotice(describeLastDataset(state),state);
  }catch(e){datasetNotice('Could not restore saved dataset. Please choose the original files.')}
  finally{datasetBusy=false;$('fileInput').disabled=false;$('keyInput').disabled=false;$('loadSampleData').disabled=!!files.length;updateDatasetButtons();if(pendingNamedAppend)scheduleProjectAutosave();endSessionLoading()}
 }
 async function forgetLastDataset(){
  if(datasetBusy||!await appConfirm('Remove the saved dataset from this browser? Currently loaded recordings will remain open.'))return;
  datasetBusy=true;updateDatasetButtons();
- try{await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.delete('recordings');store.delete('state')}));currentDatasetId=null;datasetAvailable=false;datasetNotice('Saved dataset removed.')}
+ try{await enqueueDataset(()=>datasetTransaction('readwrite',store=>{store.delete('recordings');store.delete('state')}));currentDatasetId=null;recoveryRecordingIdentity=null;datasetAvailable=false;datasetNotice('Saved dataset removed.')}
  catch(e){datasetNotice('Could not remove saved dataset.')}
  finally{datasetBusy=false;updateDatasetButtons()}
 }
@@ -195,7 +231,7 @@ bind('assignGroup',()=>{const name=$('groupName').value.trim();if(name)applyQuic
 bind('groupByFolder',()=>applyQuickGroup(selectedFiles().filter(f=>groupFolder(f)),groupFolder));
 bind('clearGroupSelection',()=>{quickGroupSelection.clear();quickGroupAnchor=null;quickGroupUI()});
 bind('loadLastDataset',loadLastDataset);bind('forgetLastDataset',forgetLastDataset);
-readDatasetState().then(async state=>{datasetAvailable=!!state;if(state){if(!Number.isFinite(state.sessionBytes)){const data=await datasetTransaction('readonly',(store,done)=>{const req=store.get('recordings');req.onsuccess=()=>done(req.result)});if(data?.id===state.id&&Array.isArray(data.recordings))state.sessionBytes=new Blob([JSON.stringify(data.recordings)]).size;}datasetNotice(describeLastDataset(state),state)}updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
+readDatasetState().then(async state=>{datasetAvailable=!!state;if(state){if(!Number.isFinite(state.sessionBytes)){const data=await datasetTransaction('readonly',(store,done)=>{const req=store.get('recordings');req.onsuccess=()=>done(req.result)});if(data?.id===state.id&&Array.isArray(data.recordings))state.sessionBytes=recordingJSONSize(data.recordings);}datasetNotice(describeLastDataset(state),state)}updateDatasetButtons()}).catch(()=>{datasetNotice('Local dataset storage unavailable.');updateDatasetButtons()});
 
 
 const VIZ_FORMAT='FEDViz-session',VIZ_SCHEMA=1;
@@ -207,7 +243,7 @@ async function saveVizSession(){
  const now=new Date(),pad=n=>String(n).padStart(2,'0');
  const suggested='FEDViz_'+now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+'_'+pad(now.getHours())+'-'+pad(now.getMinutes())+'-'+pad(now.getSeconds())+'.json';
  try{
-  const blob=new Blob([JSON.stringify(sessionSnapshot())],{type:'application/json'});
+  const blob=sessionJSONBlob(sessionSnapshot());
   if(document.getElementById('recentSessions')){await saveRecentSession(blob,suggested);return}
   if(typeof window.showSaveFilePicker==='function'){
    let handle;
@@ -391,7 +427,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
  const sessionPrefix='named-session:';
  function sessionStatus(message){const el=$('recentSessionStatus');if(el)el.textContent=message}
  async function sessionCacheEntries(){
-  return datasetTransaction('readonly',(store,done)=>{const entries=[];const req=store.openCursor();req.onsuccess=()=>{const cursor=req.result;if(!cursor){done(entries);return}if(typeof cursor.key==='string'&&cursor.key.startsWith(sessionPrefix))entries.push(cursor.value);cursor.continue()}})
+  return datasetTransaction('readonly',(store,done)=>{const entries=[];const upper=sessionPrefix.slice(0,-1)+String.fromCharCode(sessionPrefix.charCodeAt(sessionPrefix.length-1)+1),req=store.openCursor(IDBKeyRange.bound(sessionPrefix,upper,false,true));req.onsuccess=()=>{const cursor=req.result;if(!cursor){done(entries);return}if(typeof cursor.key==='string'&&cursor.key.startsWith(sessionPrefix))entries.push(cursor.value);cursor.continue()}})
  }
  // Keep access times separate from saved file modification times and session data.
  const sessionAccessKey='named-session-access';
@@ -602,7 +638,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
    if(!id&&!origin){await rememberDataset(name);if(!currentDatasetId)throw Error('Local storage unavailable');projectAutosaveStatus('Recovery saved locally · Use Save to create a named session');return}
    const state=metadataSnapshot(id);
    if(name&&(origin?.location==='browser'||origin?.location==='folder')){
-    const blob=new Blob([JSON.stringify(sessionSnapshot())],{type:'application/json'}),count=files.length;
+    const blob=sessionJSONBlob(sessionSnapshot()),count=files.length;
     let revision;
     if(origin.location==='browser'){
      const entry=newBrowserSessionEntry(name,blob,count);
@@ -640,7 +676,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
     state.pendingNamedAppend=false;pendingNamedAppend=false;
    }
    const recovered=await enqueueDataset(()=>datasetTransaction('readwrite',(store,done)=>{const req=store.get('state');req.onsuccess=()=>{
-    if(req.result?.id===id&&current()){store.put(state,'state');done(true)}
+    if(req.result?.id===id&&current()){if(req.result.rawRecordingId)state.rawRecordingId=req.result.rawRecordingId;store.put(state,'state');done(true)}
    }}));
    if(!current())return;
    if(recovered&&name&&origin)datasetNotice(describeLastDataset(state),state);

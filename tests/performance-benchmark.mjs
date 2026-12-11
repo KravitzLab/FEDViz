@@ -54,6 +54,23 @@ async function bench(target,n){
   assert.equal(await page.evaluate(()=>files.every(f=>sliceRows(f).filter(choice).length===100)),true);
   await time('analysisTab',()=>tab('Analysis'));
   await time('returnToPreview',()=>tab('Upload'));
+  await time('sessionSerialize',()=>page.evaluate(()=>{const snap=sessionSnapshot();window.perfSessionBlob=typeof sessionJSONBlob==='function'?sessionJSONBlob(snap):new Blob([JSON.stringify(snap)],{type:'application/json'})}));
+  const sessionBytes=await page.evaluate(()=>window.perfSessionBlob.size);
+  assert.ok(sessionBytes>0);
+  await time('recoverySave',()=>page.evaluate(()=>rememberDataset('benchmark.json',window.perfSessionBlob.size,null)));
+  assert.equal(await page.evaluate(async()=>{const state=await readDatasetState();return state.id===currentDatasetId&&state.count===files.length}),true);
+  await time('recoverySaveAgain',()=>page.evaluate(()=>rememberDataset('benchmark.json',window.perfSessionBlob.size,null)));
+  await time('recoveryLoad',()=>page.evaluate(async()=>{files=[];currentDatasetId=null;await loadLastDataset()}));
+  assert.equal(await page.evaluate(()=>files.length),n);
+  await time('namedAutosave',()=>page.evaluate(async()=>{
+   const name='benchmark-autosave.json',blob=window.perfSessionBlob,entry={name,blob,modified:Date.now(),size:blob.size,count:files.length,revision:crypto.randomUUID()};
+   await datasetTransaction('readwrite',store=>store.put(entry,'named-session:'+name));
+   lastDatasetSessionName=name;lastDatasetSessionOrigin={location:'browser',revision:entry.revision};
+   $('projectAutosave').checked=true;resetProjectAutosave();files[0].meta.Group='Autosave';
+   await runProjectAutosave();$('projectAutosave').checked=false;
+  }));
+  assert.equal(await page.evaluate(async()=>{const e=(await sessionCacheEntries()).find(e=>e.name==='benchmark-autosave.json');return JSON.parse(await e.blob.text()).state.meta[0].meta.Group==='Autosave'}),true);
+  await page.evaluate(()=>datasetTransaction('readwrite',store=>store.delete('named-session:benchmark-autosave.json')));
   const folderSupported=await page.evaluate(async()=>{
    if(!navigator.storage?.getDirectory)return false;
    const folder=await navigator.storage.getDirectory();if(!folder.queryPermission||await folder.queryPermission({mode:'readwrite'})!=='granted')return false;
@@ -70,7 +87,7 @@ async function bench(target,n){
   }
   const heap=await page.evaluate(()=>performance.memory?.usedJSHeapSize??null);
   assert.deepEqual(errors,[]);
-  return {target:target.label,version:await page.locator('.app-version').textContent(),n,rowsPerRecording,timings,heapBytes:heap};
+  return {target:target.label,version:await page.locator('.app-version').textContent(),n,rowsPerRecording,timings,sessionBytes,heapBytes:heap};
  }finally{await context.close()}
 }
 try{
