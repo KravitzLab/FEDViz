@@ -46,4 +46,4 @@ Guide baseline: FEDViz v1.55.13. Interface names may change as the app develops.
 - [Worked examples](worked-examples.md)
 - [Metric reference](metric-reference.md)
 
-The app's **Help me understand this page** link opens the guide for the selected tab. [Screenshot workflow](https://github.com/KravitzLab/FEDViz/actions/workflows/guide-screenshots.yml) generates reviewable tutorial images.
+The app's **Help me understand this page** button sits next to Auto and Save and opens the guide for the selected tab. [Screenshot workflow](https://github.com/KravitzLab/FEDViz/actions/workflows/guide-screenshots.yml) generates reviewable tutorial images.

@@ -13,6 +13,7 @@ try{
  await page.goto(base,{waitUntil:'load'});
  await page.waitForFunction(()=>typeof render==='function'&&typeof demo==='function');
  const version=await page.locator('.app-version').textContent();
+ let guidePosition;
  async function tab(name,help){
   await page.locator('.top-nav button[data-tab="'+name+'"]').click();
   await page.waitForFunction(name=>document.querySelector('.top-nav button[data-tab="'+name+'"]')?.getAttribute('aria-current')==='page'&&!document.querySelector('.top-nav').hasAttribute('aria-busy'),name);
@@ -21,6 +22,9 @@ try{
   assert.equal(await guide.count(),1);
   assert.ok(await guide.isVisible());
   assert.ok((await guide.getAttribute('href')).endsWith('/'+help));
+  assert.equal(await guide.locator('xpath=ancestor::div[contains(@class,"session-save-toolbar")]').count(),1);
+  const box=await guide.boundingBox();assert.ok(box);
+  if(guidePosition){assert.ok(Math.abs(box.x-guidePosition.x)<=1,'Help button moved horizontally');assert.ok(Math.abs(box.y-guidePosition.y)<=1,'Help button moved vertically');}else guidePosition=box;
  }
  async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'});}
  await tab('Upload','quick-start.md');await shot('01-load-data');
