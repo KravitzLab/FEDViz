@@ -1,29 +1,25 @@
-# Meals and feeding microstructure
+# Meals
 
-[Guide home](README.md) · [Choose an analysis](analyses.md)
+[Guide home](README.md)
 
-## What counts as a meal?
+This tab shows how pellets are organized into meals rather than just how many are delivered.
 
-FEDViz groups pellet events separated by sufficiently short intervals. A group qualifies as a meal only if it contains your selected minimum number of pellets. This is an operational definition, not an observation of swallowing or physiological satiety.
+## Set your meal definition
 
-![Meal segmentation illustration](figures/meals.svg)
+- **Minutes between meals:** how long a pause must be to separate meals.
+- **Minimum pellets per meal:** how many pellets a group of events needs to count as a meal.
 
-*Illustration:* with a 60-second gap and a minimum of two pellets, events at 0, 15 and 30 seconds form one meal; an isolated pellet at 180 seconds does not qualify; pellets at 300 and 320 seconds form another. Mean meal size = (3 + 2)/2 = 2.5 pellets; one of six pellets is outside a meal.
+![Example meal grouping](figures/meals.svg)
 
-## Try it yourself
+With a one-minute gap and two-pellet minimum, three pellets close together make one meal. An isolated pellet does not qualify. Try changing the sliders and watch the plots update.
 
-Load synthetic data, open Meals, inspect the inter-pellet interval distribution, then change the meal gap and minimum size. Note how meal count, size and outside-meal percentage change. Keep a fixed definition when comparing groups.
+## Read the plots
 
-| Output | Interpretation |
-|---|---|
-| Inter-pellet interval | Time between eligible successive pellet events. |
-| Meal count | Number of qualifying runs. |
-| Mean meal size | Average pellets per qualifying meal. |
-| Outside-meal percentage | Fraction of meal-analysis pellets not in qualifying meals. |
-| Satiety index | Fitted change in typical subsequent pause across meal-size categories. |
+- **Inter-pellet interval:** time between successive eligible pellets.
+- **Meal count, size and outside-meal percentage:** how often mice eat, how much they obtain per meal, and how many pellets fall outside the meal definition.
+- **Meal microstructure:** meal-size distribution and timing within meals.
+- **Satiety analysis:** typical waiting time after meals of different sizes. A positive satiety index means larger meals tend to be followed by longer pauses; it does not directly measure fullness.
 
-For the satiety index, four size categories begin at the minimum size; each included category needs at least three eligible pairs, and at least two categories are required. Positive values indicate longer typical pauses after larger meals. Different available categories can make indices difficult to compare.
+Use the same meal definition across groups. Files missing timestamp seconds cannot be used for meal analysis; try replacing them with original raw CSVs.
 
-Fine-timescale metrics require timestamp resolution and appropriate boundaries. An unavailable metric is not zero. The beta Meal initiation analysis accounts for incomplete follow-up; its restricted mean next-meal waiting time is beyond the initial one-minute gap, capped at 90 minutes after meal end (0–89 minutes). Neither metric proves physiological satiety.
-
-See [metric reference](metric-reference.md).
+For a closer look at waiting for the next meal, see [Meal initiation](meal-initiation.md).

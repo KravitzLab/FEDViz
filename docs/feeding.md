@@ -1,21 +1,21 @@
-# Free feeding and FR1
+# Free feeding and FR1 analysis
 
-[Guide home](README.md) · [Choose an analysis](analyses.md)
+[Guide home](README.md)
 
-## What is the difference?
+Use this view to see how many pellets mice obtain and when. In FR1, one eligible active poke earns a pellet when task conditions permit.
 
-Free feeding measures pellet availability or delivery without the same instrumental requirement as FR1. In FR1, one eligible active response earns a pellet when task conditions permit. Check the firmware and protocol used to collect your files.
+![Example cumulative pellet curve](figures/cumulative.svg)
 
-## Workflow
+A steeper cumulative curve means pellets are delivered faster. A flat stretch may be normal inactivity.
 
-Import recordings and Key, select the task, apply comparable time windows, inspect QC and open Analysis. Compare total pellets, cumulative curves and, for FR1, active/inactive pokes and accuracy. Look at Meals or Circadian for additional questions.
+- **Pellets over time:** compare when groups obtain pellets.
+- **Total pellets:** compare the amount delivered during the analysis window.
+- **Compare equal durations:** in FR1, restrict totals to the shared observation window.
+- **Left/Right pokes and Accuracy:** in FR1, inspect responding and preference for the active port.
+- **Retrieval time:** typical time to retrieve a delivered pellet.
 
-![Cumulative pellet illustration](figures/cumulative.svg)
+A mouse with 120 pellets in 12 hours has a different feeding rate from one with 120 pellets in 24 hours. Check duration and use comparable windows.
 
-*A steeper cumulative curve means pellets are being delivered faster. A flat stretch can reflect normal inactivity.*
+Pellets delivered aren't necessarily pellets eaten. Consider pellet mass, spillage and retrieval when interpreting intake.
 
-A recording with 120 pellets in 12 hours and another with 120 pellets in 24 hours has the same total but different average rates. Extrapolating to 24 hours assumes a constant rate, which may be especially misleading with circadian feeding. Prefer a shared observation window where appropriate.
-
-Total pellets counts Pellet events, not the final counter. A delivered pellet is not necessarily retrieved or eaten. Retrieval time uses recorded values from zero up to but not including ten seconds; the median summarizes typical eligible retrieval.
-
-Check pellet size, diet, light schedule and recording duration. Lower responding could reflect reduced motivation, motor impairment, satiation or equipment issues. See [metric reference](metric-reference.md).
+For meal structure, open [Meals](meals.md). For time of day, open [Circadian](circadian-beam.md).

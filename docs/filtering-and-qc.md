@@ -1,34 +1,20 @@
-# Filtering and quality control
+# Filter data
 
 [Guide home](README.md)
 
-Filtering defines what part of the experiment you analyze. Quality control helps decide whether that information is trustworthy. Neither should be used to select the result you want.
+Use this tab to decide how much of each recording to analyze. Your original files stay unchanged.
 
-## Filter data
+- **All Data** uses the available recording.
+- **From Start** or **From End** keeps a window at the beginning or end.
+- Choose **Hours** for feeding or activity over time, or **Trials** for behavior across choices when available.
+- The required duration determines which recordings qualify. The analyzed duration determines how much of each qualifying recording is used.
 
-Choose the relevant task and inspect recording durations. Distinguish the minimum required recording length (eligibility) from the time window actually analyzed. Time-based windows are useful for intake or activity; trial-based windows can be useful for learning questions. Check retained counts and the duration distribution after every change.
+Look at the histogram and retained-recording count after changing a setting. For example, comparing the first 24 hours of recordings that lasted 24–48 hours makes total pellet counts easier to interpret.
 
-For tasks with blocks, consider whether incomplete first or last blocks answer your question. For circadian comparisons check lights-off time, clock alignment and coverage of light/dark periods. A zero-pellet hour with adequate coverage is different from a missing hour.
+Turn on **Align recordings by clock time** when time of day matters. Leave it off if you want each recording to start at its own time zero.
 
-## Quality control
+For Bandit and PR, open **Block trimming options** to omit incomplete blocks at the start or end. Leave them unchecked to retain partial blocks.
 
-Inspect individual cumulative pellet or activity previews. A warning is a reason to investigate, not automatic proof that a recording is unusable.
+If no recordings remain, try **Reset all filters** and read the eligibility messages.
 
-| Observation | Possible explanation | What to do |
-|---|---|---|
-| Long gap | Device interruption or genuine inactivity | Check timestamps, status events and experiment notes |
-| Counter reset | Restart or concatenated recording | Inspect recording boundary and event sequence |
-| Missing timestamp seconds | Limited time resolution | Avoid unsupported fine-timescale metrics |
-| Many motor turns | Possible pellet dispensing problem | Check device logs and pellet events |
-| Duplicate recording | Same data imported more than once | Identify the intended copy |
-| Few pellets or pokes | Low engagement or device problem | Check equipment and biological context |
-
-A cumulative plot can flatten during normal inactivity. Do not infer a technical interruption from shape alone. A raw counter reset may not appear as a drop in a reconstructed cumulative plot.
-
-## Exclusions
-
-Use the exclusion controls after reviewing evidence. Record a reason and export the updated Key. Check group counts before and after exclusions. Apply criteria consistently across groups and preserve an audit trail.
-
-Report the filters, exclusion criteria, included sample sizes and recording duration in methods. Check metric-specific eligibility: a recording included in the dataset may not contribute to every plot.
-
-Next: [Choosing an analysis](analyses.md).
+Next: [Quality control](quality-control.md).

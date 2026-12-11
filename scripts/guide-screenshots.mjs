@@ -27,9 +27,9 @@ try{
   if(guidePosition){assert.ok(Math.abs(box.x-guidePosition.x)<=1,'Help button moved horizontally');assert.ok(Math.abs(box.y-guidePosition.y)<=1,'Help button moved vertically');}else guidePosition=box;
  }
  async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'});}
- await tab('Upload','quick-start.md');await shot('01-load-data');
+ await tab('Upload','data-and-key.md');await shot('01-load-data');
  const helpLink=page.locator('#contextGuide'),panel=page.locator('#guidePanel');
- await helpLink.click();await panel.locator('h1').waitFor();assert.match(await panel.locator('h1').textContent(),/first analysis/i);
+ await helpLink.click();await panel.locator('h1').waitFor();assert.match(await panel.locator('h1').textContent(),/Load data/i);
  assert.equal(context.pages().length,1);
  await page.locator('#guideHome').click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
  const guideBox=await panel.boundingBox();assert.ok(guideBox&&guideBox.width>=900,'Desktop help dialog should be wide');
@@ -44,11 +44,11 @@ try{
  await page.locator('#loadedRecordingsCard').waitFor({state:'visible'});
  await shot('02-loaded-recordings');
  for(const [name,help,file] of [
- ['Key','data-and-key.md','03-key'],['Data Selection','filtering-and-qc.md','04-filter'],['Quality Control','filtering-and-qc.md','05-quality-control'],['Analysis','analyses.md','06-analysis'],['Circadian','circadian-beam.md','07-circadian'],['Meal analysis','meals.md','08-meals'],['Learning','learning.md','09-learning'],['Correlational analyses','exploration.md','10-correlations'],['PCA','clustering.md','11-clustering'],['Stats','statistics.md','12-stats']
+ ['Key','key.md','03-key'],['Data Selection','filtering-and-qc.md','04-filter'],['Quality Control','quality-control.md','05-quality-control'],['Analysis','analyses.md','06-analysis'],['Circadian','circadian-beam.md','07-circadian'],['Meal analysis','meals.md','08-meals'],['Learning','learning.md','09-learning'],['Correlational analyses','exploration.md','10-correlations'],['PCA','clustering.md','11-clustering'],['Stats','statistics.md','12-stats']
  ]){await tab(name,help);await shot(file);}
  await tab('PCA','clustering.md');await helpLink.click();await panel.getByRole('heading',{name:'Clustering: understanding behavioral profiles',exact:true}).waitFor();
  assert.equal(await panel.locator('img').count(),3);await panel.locator('img').first().waitFor();await page.locator('#guideClose').click();await panel.waitFor({state:'hidden'});
- await tab('Stats','statistics.md');await helpLink.click();await panel.getByRole('heading',{name:'Statistics and interpretation',exact:true}).waitFor();
+ await tab('Stats','statistics.md');await helpLink.click();await panel.getByRole('heading',{name:'Stats',exact:true}).waitFor();
  assert.equal(context.pages().length,1);await shot('12-help-panel');
  await page.locator('#guideClose').click();await panel.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);

@@ -1,41 +1,37 @@
 # FEDViz user guide
 
-[**Launch FEDViz**](https://kravitzlab.github.io/FEDViz/) | [Report a bug or suggest a feature](https://github.com/KravitzLab/FEDViz/issues)
+FEDViz is a free, open-source browser app for analyzing feeding, decision-making and home-cage activity. No programming required.
 
-FEDViz is a free, open-source browser application for analyzing feeding, decision-making and home-cage activity recordings. No programming or installation required.
+**New here? Try [your first analysis in 10 minutes](quick-start.md) with the built-in sample data.**
 
-**New here? Start with [Your first analysis in 10 minutes](quick-start.md).** You can try the entire workflow without collecting any data.
+## Find your way around
 
-## Learn FEDViz
+**Load data → Key → Filter data → Quality control → Analysis → Download and Save**
 
-| I want to… | Start here |
+Click **Help me understand this page** next to Auto and Save whenever you need a hand.
+
+| Tab | What it does |
 |---|---|
-| Try the app with example data | [Quick start](quick-start.md) |
-| Import my own recordings and organize groups | [Loading data and the Key](data-and-key.md) |
-| Decide which recordings and time periods to analyze | [Filtering and quality control](filtering-and-qc.md) |
-| Choose a plot for my scientific question | [Choosing an analysis](analyses.md) |
-| Understand group comparisons | [Statistics and interpretation](statistics.md) |
-| Save my work or export results | [Saving, exporting and troubleshooting](saving-and-help.md) |
+| [Load data](data-and-key.md) | Import recordings, select tasks and reopen sessions |
+| [Key](key.md) | Label recordings and organize groups |
+| [Filter data](filtering-and-qc.md) | Choose the recording window |
+| [Quality control](quality-control.md) | Check recordings for problems |
+| [Analysis](analyses.md) | View the main plots for your task |
+| [Circadian](circadian-beam.md) | Compare behavior across the day |
+| [Meals](meals.md) | Explore feeding microstructure |
+| [Learning](learning.md) | See how behavior changes across trials |
+| [Correlations](exploration.md) | Compare pairs of measurements |
+| [Clustering](clustering.md) | Explore overall behavioral profiles |
+| [Stats](statistics.md) | Compare groups statistically |
 
-## The basic workflow
+## Beta features
 
-**Load data → Key → Filter data → Quality control → Analysis → Export and save**
+Enable these in Settings: [Discovery](discovery.md), [Daily](daily.md), [Meal initiation](meal-initiation.md) and [Reinforcement learning](reinforcement-learning.md).
 
-You can return to any step. Changing the selected data, grouping or filters can change the results, so check the included sample size before reporting a result.
+## More help
 
-Experimental data, metadata and results stay in your browser. Optional anonymous usage reporting can be disabled in Settings.
+[Saving and exporting](saving-and-help.md) · [Practice with sample data](worked-examples.md) · [Metric reference](metric-reference.md)
 
-## Detailed analysis guides
+Experimental data, Keys and results stay in your browser. Optional anonymous usage reporting can be disabled in Settings.
 
-- [Free feeding and FR1](feeding.md)
-- [Progressive ratio](progressive-ratio.md)
-- [Bandit and reversal learning](bandit.md)
-- [Meals](meals.md)
-- [Circadian and BEAM](circadian-beam.md)
-- [Learning](learning.md)
-- [Clustering: PCA, UMAP and hierarchical clustering](clustering.md)
-- [Correlations and beta tools](exploration.md)
-- [Worked examples](worked-examples.md)
-- [Metric reference](metric-reference.md)
-
-The app's **Help me understand this page** button sits next to Auto and Save and opens the guide for the selected tab.
+[Launch FEDViz](https://kravitzlab.github.io/FEDViz/) · [Report a bug or suggest a feature](https://github.com/KravitzLab/FEDViz/issues)

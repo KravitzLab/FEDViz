@@ -1,21 +1,18 @@
-# Statistics and interpretation
+# Stats
 
 [Guide home](README.md)
 
-## What is an observation?
+This tab collects statistical comparisons for your selected task, groups and metrics.
 
-A recording is not always a mouse. If several recordings belong to one mouse, treating each as independent can inflate the apparent sample size. Use verified subject identities and mouse-level aggregation in Stats when appropriate. Complex repeated-measures or factorial designs may require external statistical models.
+Start with **Metadata review**. Check group sizes and recording durations. If mice were recorded more than once, don't assume those recordings are independent. FEDViz generally uses recordings as observations (mouse-level units for BEAM).
 
-Check what each point, bar, error bar and line represents. Hover over plots and consult the metric help. Report the actual group sample size, unit of analysis and uncertainty definition; do not infer these from colors alone.
+- With two groups and no varying secondary group, FEDViz shows their comparison automatically.
+- Otherwise, use **Comparisons** to choose Reference group or Select pairs.
+- Open the sections under **Statistical tables** to see results for each metric. Multi-group analyses may also include omnibus tests.
+- Use **Download** for Statistics CSV and Metrics CSV.
 
-## Reading exploratory plots
+A small p-value is not necessarily a large effect. Look at original plots, group sizes and effect estimates too.
 
-- Correlation describes association, not causation. A pooled relationship can be driven by group differences.
-- PCA summarizes standardized measurement profiles; inspect contributing metrics and missing-data eligibility.
-- UMAP and hierarchical clustering display similarity under chosen settings. Visual separation is not a significance test.
-- Discovery evaluates many relationships. Even corrected results should be independently verified. Mathematically overlapping metrics can produce trivial associations.
+**P-values are not corrected for multiple comparisons on this tab.** If you test 100 metrics with no real effects, about five p-values below 0.05 are expected by chance. Consider correction and external statistical models for repeated-measures or more complex designs.
 
-P-values are generally uncorrected unless the view explicitly states otherwise. At a nominal 0.05 threshold, 100 true-null tests yield an expected five nominal positives. Predefine primary outcomes when possible.
-
-Export the metrics if your experiment requires a statistical test that FEDViz does not offer.
-
+[Metric reference](metric-reference.md).

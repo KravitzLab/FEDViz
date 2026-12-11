@@ -1,23 +1,19 @@
-# Correlations and exploratory analyses
+# Correlations
 
-[Guide home](README.md) · [Statistics](statistics.md)
+[Guide home](README.md)
 
-## Correlations
+Want to know whether mice that eat more also have larger meals, or whether accuracy relates to retrieval time? Choose those measurements in the Metrics sidebar.
 
-Choose measurements and inspect the scatterplot, not just the heatmap. A pooled relationship can arise entirely from group differences. Check sample size, outliers, overlapping metrics and the displayed multiple-testing procedure.
+- **Pooled:** combines the selected groups.
+- **Separate groups:** calculates relationships within each group.
+- Click a heatmap cell to see its scatterplot. Look at the points, sample size and fit, not only the heatmap color.
 
-![Group-driven correlation illustration](figures/correlation.svg)
+Pearson r ranges from −1 to +1. Positive means measurements tend to increase together; negative means one tends to decrease as the other increases. Near zero means little linear relationship.
 
-The pooled association is positive even though neither group shows a clear positive association internally. This does not establish a within-group relationship.
+![Example group-driven correlation](figures/correlation.svg)
 
-For PCA, UMAP and hierarchical clustering, see the dedicated [Clustering guide](clustering.md).
+Here the pooled relationship looks positive even though neither group shows a clear positive trend on its own. Try Separate groups when you suspect this is happening.
 
-## Beta tools
+Check outliers, repeated recordings and overlapping metrics. Correlations do not establish causation, and p-values on this tab are not corrected for testing multiple relationships.
 
-Enable beta features in Settings. Discovery screens many possible relationships; independently verify interesting results and avoid interpreting mathematically overlapping variables as new biology. Daily analysis organizes behavior into daily windows; coverage matters. Meal initiation estimates waiting times while accounting for incomplete follow-up.
-
-Reinforcement learning includes choice-history prediction and model fitting. The five-lag choice model is trained on earlier choices and tested on later choices with a five-trial purge. AUC measures discrimination of left versus right, not task accuracy. A mouse that always chooses the wrong side can be predictable.
-
-For RL parameter comparisons, inspect held-out gain, AUC, boundary fits and the fraction passing per group. The current gate requires more than half of recordings to pass in every group; each compared recording must pass. Differential eligibility can bias comparisons.
-
-See [metric reference](metric-reference.md).
+To search across tasks, try [Discovery](discovery.md). For profiles across many metrics, try [Clustering](clustering.md).

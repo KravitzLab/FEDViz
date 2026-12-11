@@ -1,25 +1,20 @@
-# Circadian behavior and BEAM
+# Circadian
 
-[Guide home](README.md) · [Choose an analysis](analyses.md)
+[Guide home](README.md)
 
-## Start with the clock
+Use this tab to ask when mice feed or move across the day.
 
-Elapsed time starts at the beginning of a recording; clock time aligns recordings by time of day. For circadian questions set the actual light schedule. ZT0 means lights on and ZT12 means lights off in a 12:12 schedule.
+- Set **Lights off (ZT12)** to match your animal room. In a 12:12 light cycle, ZT0 is lights on and ZT12 is lights off.
+- Choose time-resolved metrics in the sidebar.
+- Compare hourly profiles and the light/dark summaries beside them.
+- Hover over plots to inspect values. Use Download for plots and hourly data when available.
 
-![Day and night illustration](figures/circadian.svg)
+![Example day and night pattern](figures/circadian.svg)
 
-*Example with lights off at 18:00. Dark shading shows the configured dark phase.*
+Dark shading shows the configured dark phase. An hour with no pellets is different from an hour without recording coverage.
 
-Import data, select the task, check recording start/end times and gaps, and open Circadian. Compare hourly profiles and light/dark summaries. A covered hour with zero pellets is not the same as an unobserved hour.
+For BEAM, choose activity or available environmental measurements. BEAM activity is sensor-derived activity, not a direct measure of sleep or locomotion. Check mouse identity when multiple files are combined.
 
-## BEAM recordings
+For rhythm metrics, MESOR is the average level of the fitted 24-hour wave, peak-to-trough range describes its size, and peak phase describes when it peaks. A poor fit makes phase hard to interpret.
 
-Inspect activity, inactivity and available environmental measurements. BEAM activity is a device-derived fraction, not a classification of feeding, sleep or locomotion. Verify subject identity if multiple files are combined.
-
-Activity and environmental averages use time-weighted samples with capped support to avoid counting long gaps as observed data; if duration cannot be estimated, valid samples are averaged equally. Light/dark activity summaries require at least nine eligible hourly values per phase.
-
-## Rhythm metrics
-
-MESOR is the fitted 24-hour wave's average level; peak-to-trough range is twice the fitted amplitude. Peak phase wraps around 24 hours. R² describes how closely the sinusoid matches the data. A poor fit makes phase interpretation unreliable.
-
-Check coverage, light schedule, environmental conditions and units before comparing groups. See [metric reference](metric-reference.md).
+Check clock alignment, gaps and the light schedule before comparing groups.

@@ -1,47 +1,18 @@
 # Your first analysis in 10 minutes
 
-[Guide home](README.md) | [Launch FEDViz](https://kravitzlab.github.io/FEDViz/)
+[Guide home](README.md)
 
-**Goal:** compare two groups of simulated mice, inspect recording quality, and export a figure. You do not need your own data.
+You don't need your own data to try FEDViz. Let's compare two groups of simulated mice.
 
-## 1. Load example recordings
+1. On **Load data**, click **Load synthetic sample data**. You'll get 40 Bandit80 recordings in two fictional groups, Control and Drug.
+2. Click a filename under Loaded recordings to preview it. Open **Key** to see the group assignments.
+3. Open **Filter data**. Choose From Start, Hours and a 24-hour analysis window. Look at how many recordings remain.
+4. Open **Quality control**. Inspect a recording's trace and any warnings.
+5. Open **Analysis** and choose Group as your primary grouping column. Look at accuracy and the reversal curve.
+6. Try **Meals** or **Circadian**, then use **Download** to export plots or a Metrics CSV. Click **Save** to keep your session.
 
-Open FEDViz in a fresh session (save any existing work first). In **Load data**, click **Load synthetic sample data**. The built-in example generates 40 simulated Bandit80 recordings: 20 Control and 20 Drug. 
+![Example reversal curve](figures/reversal.svg)
 
-Look at Loaded recordings and click a recording to preview it. The recordings span roughly 24–48 hours.
+The curve shows how choices change when the better port switches. Accuracy means choosing the better port, not necessarily receiving a pellet. See [Bandit analysis](bandit.md).
 
-## 2. Look at the Key
-
-Open **Key**. Find the Filename and Group columns. Group identifies the experimental condition; the Key connects that information to each recording. FEDViz generates a Key when data are loaded. You can edit or replace it later.
-
-## 3. Choose a comparable observation period
-
-Open **Filter data**. Inspect the duration distribution and retained-recording count. Try restricting the analysis to the first 24 hours. Check the count again; do not assume all files have usable data for every metric.
-
-## 4. Review quality control
-
-Open **Quality control**. Examine cumulative pellet previews and any warnings. Click a recording to inspect it. Do not exclude a recording merely because its behavior differs from the other mice.
-
-## 5. Make a group comparison
-
-Open **Analysis**, select the Bandit task if necessary, and choose Group as the grouping column. Look for Control and Drug in the legend. Examine accuracy and the reversal-aligned plot.
-
-Accuracy is the fraction of eligible choices directed toward the more rewarding port. It is not the fraction of choices that delivered a pellet in a probabilistic task.
-
-The reversal plot aligns choices to changes in the rewarded port. The pre-reversal portion reflects performance before the change; recovery after the change describes adaptation. Differences may reflect several processes, including motivation and exploration.
-
-![Illustration of reversal accuracy](figures/reversal.svg)
-
-*Example reversal curve.* See the [Bandit guide](bandit.md) for details.
-
-## 6. Explore and export
-
-Try **Meals** and **Circadian** to see how the same recordings can address other questions. Check the eligible sample sizes and settings in each view.
-
-Use **Download** to export plots or a Metrics CSV. Click **Save** to preserve a session. Keep the original recordings and Key separately.
-
-
-Next: [Use your own data](data-and-key.md) or [choose an analysis](analyses.md).
-
-Try more [worked examples](worked-examples.md).
-
+Ready for your own experiment? See [Load data](data-and-key.md) and [Key](key.md).

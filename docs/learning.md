@@ -1,15 +1,17 @@
-# Learning over time
+# Learning
 
-[Guide home](README.md) · [Choose an analysis](analyses.md)
+[Guide home](README.md)
 
-Learning plots describe how behavior changes with experience. They do not independently establish learning as the cause.
+Use this tab to see how behavior changes as the task progresses.
 
-Load a choice task, select comparable recordings and open Learning. Inspect the bin size and common trial window. The horizontal axis measures choices or pokes, not necessarily elapsed time.
+Choose metrics in the sidebar and adjust **Bin size (trials)** or **Bin size (pokes)** for FR1. Smaller bins show more detail but can be noisier. For pre-reversal accuracy, adjust **Bin size (reversals)**.
 
-![Learning curve illustration](figures/learning.svg)
+![Example learning curve](figures/learning.svg)
 
-A change from 50% to 70% accuracy over 400 choices corresponds to an average increase of five percentage points per 100 choices if the trend is linear. FEDViz estimates the slope using eligible complete bins rather than simply subtracting endpoints.
+Dashed lines show observed group averages, solid lines show fitted trends, and shaded bands show uncertainty where available.
 
-The bandit learning index uses a common window retaining at least half the initially eligible recordings in each eligible group; at least two complete bins are required. Unknown or conflicting target labels are omitted. Inspect early and late accuracy, common coverage and eligible sample sizes together.
+The **Learning index** summarizes the direction and rate of change. For accuracy, +5 percentage points per 100 choices means a fitted increase of five percentage points every 100 choices.
 
-A group that makes fewer choices may not contribute to late bins. Compare trial-based learning with elapsed-time behavior and consider floor/ceiling effects, motivation and side preferences. See [metric reference](metric-reference.md).
+Check the common analysis window and eligible sample sizes under the plots. Mice making fewer choices may not contribute to later bins. Changes can reflect learning, motivation, fullness or side preference.
+
+[Bandit analysis](bandit.md) · [Metric reference](metric-reference.md).
