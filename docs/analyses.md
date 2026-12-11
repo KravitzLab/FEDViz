@@ -15,7 +15,7 @@ Start with your scientific question rather than the most complicated plot.
 | Does performance change over experience? | Learning | Performance across trial bins |
 | Are mice more or less active? | BEAM analysis | Activity and temporal patterns |
 | Are two measurements related? | Correlations | Scatterplots, correlation and sample size |
-| Do recordings have similar profiles? | Clustering | PCA, UMAP and hierarchical clustering |
+| Do recordings have similar profiles? | [Clustering](clustering.md) | PCA, UMAP and hierarchical clustering |
 | Are groups different? | Stats | Effect estimates, sample sizes and statistical tests |
 
 ## Task-specific interpretation
@@ -46,6 +46,7 @@ For exact definitions, use the in-app metric help and [definitions source](../de
 - [Meals](meals.md)
 - [Circadian and BEAM](circadian-beam.md)
 - [Learning](learning.md)
-- [Correlations, clustering and beta tools](exploration.md)
+- [Clustering: PCA, UMAP and hierarchical clustering](clustering.md)
+- [Correlations and beta tools](exploration.md)
 - [Worked examples](worked-examples.md)
 - [Metric reference](metric-reference.md)

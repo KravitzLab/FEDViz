@@ -1,4 +1,4 @@
-# Correlations, clustering and exploratory analyses
+# Correlations and exploratory analyses
 
 [Guide home](README.md) · [Statistics](statistics.md)
 
@@ -10,9 +10,7 @@ Choose measurements and inspect the scatterplot, not just the heatmap. A pooled 
 
 *Conceptual illustration.* The pooled association is positive even though neither group shows a clear positive association internally. This does not establish a within-group relationship.
 
-## Clustering
-
-PCA summarizes major axes of variation in standardized measurements; UMAP emphasizes local similarity under its settings; hierarchical clustering joins similar measurement profiles into a tree. Group colors are added for interpretation. None is a test of group separation. Inspect missing-data exclusions, chosen metrics, scaling, and sensitivity to settings. Similarity is not a diagnosis.
+For PCA, UMAP and hierarchical clustering, see the dedicated [Clustering guide](clustering.md).
 
 ## Beta tools
 

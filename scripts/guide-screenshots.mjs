@@ -44,9 +44,11 @@ try{
  await page.locator('#loadedRecordingsCard').waitFor({state:'visible'});
  await shot('02-loaded-recordings');
  for(const [name,help,file] of [
- ['Key','data-and-key.md','03-key'],['Data Selection','filtering-and-qc.md','04-filter'],['Quality Control','filtering-and-qc.md','05-quality-control'],['Analysis','analyses.md','06-analysis'],['Circadian','circadian-beam.md','07-circadian'],['Meal analysis','meals.md','08-meals'],['Learning','learning.md','09-learning'],['Correlational analyses','exploration.md','10-correlations'],['Stats','statistics.md','11-stats']
+ ['Key','data-and-key.md','03-key'],['Data Selection','filtering-and-qc.md','04-filter'],['Quality Control','filtering-and-qc.md','05-quality-control'],['Analysis','analyses.md','06-analysis'],['Circadian','circadian-beam.md','07-circadian'],['Meal analysis','meals.md','08-meals'],['Learning','learning.md','09-learning'],['Correlational analyses','exploration.md','10-correlations'],['PCA','clustering.md','11-clustering'],['Stats','statistics.md','12-stats']
  ]){await tab(name,help);await shot(file);}
- await helpLink.click();await panel.getByRole('heading',{name:'Statistics and interpretation',exact:true}).waitFor();
+ await tab('PCA','clustering.md');await helpLink.click();await panel.getByRole('heading',{name:'Clustering: understanding behavioral profiles',exact:true}).waitFor();
+ assert.equal(await panel.locator('img').count(),3);await panel.locator('img').first().waitFor();await page.locator('#guideClose').click();await panel.waitFor({state:'hidden'});
+ await tab('Stats','statistics.md');await helpLink.click();await panel.getByRole('heading',{name:'Statistics and interpretation',exact:true}).waitFor();
  assert.equal(context.pages().length,1);await shot('12-help-panel');
  await page.locator('#guideClose').click();await panel.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);

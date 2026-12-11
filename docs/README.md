@@ -42,7 +42,8 @@ Guide baseline: FEDViz v1.55.13. Interface names may change as the app develops.
 - [Meals](meals.md)
 - [Circadian and BEAM](circadian-beam.md)
 - [Learning](learning.md)
-- [Correlations, clustering and beta tools](exploration.md)
+- [Clustering: PCA, UMAP and hierarchical clustering](clustering.md)
+- [Correlations and beta tools](exploration.md)
 - [Worked examples](worked-examples.md)
 - [Metric reference](metric-reference.md)
 

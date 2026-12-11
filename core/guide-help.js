@@ -1,7 +1,7 @@
 // Context-sensitive documentation links. No experimental data are included in URLs.
 (()=>{
  const root='https://github.com/KravitzLab/FEDViz/blob/main/docs/';
- const pages={'Upload':'quick-start.md','Key':'data-and-key.md','Data Selection':'filtering-and-qc.md','Quality Control':'filtering-and-qc.md','Analysis':'analyses.md','Circadian':'circadian-beam.md','Meal analysis':'meals.md','Learning':'learning.md','Correlational analyses':'exploration.md','PCA':'exploration.md','Stats':'statistics.md','Cross-task':'exploration.md','Daily Analysis':'exploration.md','Meal Initiation':'meals.md','Reinforcement Learning':'exploration.md'};
+ const pages={'Upload':'quick-start.md','Key':'data-and-key.md','Data Selection':'filtering-and-qc.md','Quality Control':'filtering-and-qc.md','Analysis':'analyses.md','Circadian':'circadian-beam.md','Meal analysis':'meals.md','Learning':'learning.md','Correlational analyses':'exploration.md','PCA':'clustering.md','Stats':'statistics.md','Cross-task':'exploration.md','Daily Analysis':'exploration.md','Meal Initiation':'meals.md','Reinforcement Learning':'exploration.md'};
  const nav=document.querySelector('.top-nav'),links=[...document.querySelectorAll('.page-guide-link')];
  if(!nav||!links.length)return;
  const panel=document.getElementById('guidePanel'),content=document.getElementById('guideContent'),close=document.getElementById('guideClose'),github=document.getElementById('guideGithub');
