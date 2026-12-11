@@ -1,10 +1,10 @@
-import {chromium} from 'playwright';
+import {chromium,firefox} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 const base=process.env.FEDVIZ_TEST_URL||'http://127.0.0.1:8000/';
 const dir='test-results/guide-screenshots';
 await mkdir(dir,{recursive:true});
-const browser=await chromium.launch({headless:true});
+const browser=await ({chromium,firefox})[process.env.FEDVIZ_GUIDE_BROWSER||'chromium'].launch({headless:true});
 try{
  const context=await browser.newContext({viewport:{width:1440,height:1000},deviceScaleFactor:1,timezoneId:'UTC'});
  await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
@@ -28,13 +28,11 @@ try{
  }
  async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'});}
  await tab('Upload','quick-start.md');await shot('01-load-data');
- // Use a harmless intercepted document instead of contacting GitHub in tests.
- await context.route('https://github.com/KravitzLab/FEDViz/blob/main/docs/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Guide test</title>'}));
- const helpLink=page.locator('#contextGuide');
- const popupPromise=page.waitForEvent('popup');await helpLink.click();const helpTab=await popupPromise;
- await helpTab.waitForURL('**/quick-start.md');assert.equal(await helpTab.evaluate(()=>window.opener),null);
- await page.bringToFront();await helpLink.click();await helpTab.waitForURL('**/quick-start.md');assert.equal(context.pages().length,2);
- await page.bringToFront();
+ const helpLink=page.locator('#contextGuide'),panel=page.locator('#guidePanel');
+ await helpLink.click();await panel.locator('h1').waitFor();assert.match(await panel.locator('h1').textContent(),/first analysis/i);
+ assert.equal(context.pages().length,1);
+ await page.locator('#guideHome').click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
+ await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);
  await page.locator('#loadSampleData').click();
  await page.waitForFunction(()=>files.length===40);
  await page.locator('#loadedRecordingsCard').waitFor({state:'visible'});
@@ -42,8 +40,9 @@ try{
  for(const [name,help,file] of [
  ['Key','data-and-key.md','03-key'],['Data Selection','filtering-and-qc.md','04-filter'],['Quality Control','filtering-and-qc.md','05-quality-control'],['Analysis','analyses.md','06-analysis'],['Circadian','circadian-beam.md','07-circadian'],['Meal analysis','meals.md','08-meals'],['Learning','learning.md','09-learning'],['Correlational analyses','exploration.md','10-correlations'],['Stats','statistics.md','11-stats']
  ]){await tab(name,help);await shot(file);}
- await page.bringToFront();await helpLink.click();await helpTab.waitForURL('**/statistics.md');assert.equal(context.pages().length,2);
- await helpTab.close();await page.bringToFront();const reopened=page.waitForEvent('popup');await helpLink.click();const newHelp=await reopened;await newHelp.waitForURL('**/statistics.md');await newHelp.close();
+ await helpLink.click();await panel.getByRole('heading',{name:'Statistics and interpretation',exact:true}).waitFor();
+ assert.equal(context.pages().length,1);await shot('12-help-panel');
+ await page.locator('#guideClose').click();assert.equal(await panel.isVisible(),false);
  assert.deepEqual(errors,[]);
  await writeFile(dir+'/manifest.json',JSON.stringify({version,viewport:'1440x1000',dataset:'40 synthetic Bandit80 recordings',source:process.env.GITHUB_SHA||'local'},null,2));
 }finally{await browser.close();}

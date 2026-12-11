@@ -16,6 +16,10 @@ jobs:
   screenshots:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,8 +28,10 @@ jobs:
       - run: node scripts/check-docs.mjs
       - run: |
           npm install --no-save --package-lock=false playwright@1.51.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Capture tutorial screenshots and verify help links
+        env:
+          FEDVIZ_GUIDE_BROWSER: ${{ matrix.browser }}
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/fedviz-guide-server.log 2>&1 &
           for attempt in $(seq 1 30); do
@@ -37,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fedviz-guide-screenshots
+          name: fedviz-guide-screenshots-${{ matrix.browser }}
           path: test-results/guide-screenshots/
           if-no-files-found: warn
