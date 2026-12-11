@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-Want to know whether mice that eat more also have larger meals, or whether accuracy relates to retrieval time? Choose those measurements in the Metrics sidebar.
+Choose measurements in the Metrics sidebar, such as pellet count and meal size.
 
 - **Pooled:** combines the selected groups.
 - **Separate groups:** calculates relationships within each group.
@@ -16,4 +16,4 @@ Here the pooled relationship looks positive even though neither group shows a cl
 
 Check outliers, repeated recordings and overlapping metrics. Correlations do not establish causation, and p-values on this tab are not corrected for testing multiple relationships.
 
-To search across tasks, try [Discovery](discovery.md). For profiles across many metrics, try [Clustering](clustering.md).
+[Discovery](discovery.md) · [Clustering](clustering.md).

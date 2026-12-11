@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-Progressive-ratio tasks increase the number of responses needed for the next reward. Check that FEDViz recognized your protocol: PR1 and PRExp use different calculations.
+Progressive-ratio tasks increase the number of responses needed for the next reward. PR1 and PRExp use different calculations:
 
 | PR1 | PRExp |
 |---|---|

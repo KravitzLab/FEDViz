@@ -13,6 +13,6 @@ In Bandit100, one port rewards every eligible choice and the other never rewards
 - **Choice/reward history:** how strongly rewards on the previous one to five choices predict returning to that port. Positive rewarded-choice coefficients indicate a tendency to repeat.
 - **Choice prediction AUC:** how well recent history predicts left versus right choices on held-out trials. 0.5 is chance discrimination; 1 is perfect. A predictable mouse is not necessarily an accurate mouse.
 
-Use the sidebar to add metrics. Check reversal counts and eligible choices; slower recovery can reflect motivation, exploration or side preference as well as learning.
+Check reversal counts and eligible choices; slower recovery can reflect motivation, exploration or side preference as well as learning.
 
 [Learning](learning.md) · [Metric reference](metric-reference.md).

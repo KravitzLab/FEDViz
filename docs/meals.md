@@ -2,8 +2,6 @@
 
 [Guide home](README.md)
 
-This tab shows how pellets are organized into meals rather than just how many are delivered.
-
 ## Set your meal definition
 
 - **Minutes between meals:** how long a pause must be to separate meals.
@@ -11,7 +9,7 @@ This tab shows how pellets are organized into meals rather than just how many ar
 
 ![Example meal grouping](figures/meals.svg)
 
-With a one-minute gap and two-pellet minimum, three pellets close together make one meal. An isolated pellet does not qualify. Try changing the sliders and watch the plots update.
+With a one-minute gap and two-pellet minimum, three pellets close together make one meal. An isolated pellet does not qualify.
 
 ## Read the plots
 
@@ -22,4 +20,4 @@ With a one-minute gap and two-pellet minimum, three pellets close together make 
 
 Use the same meal definition across groups. Files missing timestamp seconds cannot be used for meal analysis; try replacing them with original raw CSVs.
 
-For a closer look at waiting for the next meal, see [Meal initiation](meal-initiation.md).
+[Meal initiation](meal-initiation.md).

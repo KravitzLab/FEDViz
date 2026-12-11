@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-Use this view to see how many pellets mice obtain and when. In FR1, one eligible active poke earns a pellet when task conditions permit.
+In FR1, one eligible active poke earns a pellet when task conditions permit.
 
 ![Example cumulative pellet curve](figures/cumulative.svg)
 
@@ -18,4 +18,4 @@ A mouse with 120 pellets in 12 hours has a different feeding rate from one with 
 
 Pellets delivered aren't necessarily pellets eaten. Consider pellet mass, spillage and retrieval when interpreting intake.
 
-For meal structure, open [Meals](meals.md). For time of day, open [Circadian](circadian-beam.md).
+[Meals](meals.md) · [Circadian](circadian-beam.md).

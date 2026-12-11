@@ -2,13 +2,13 @@
 
 [Guide home](README.md)
 
-Choose measurements in the sidebar and use **Analysis method** to switch between PCA, UMAP and Hierarchical clustering. All three look for patterns across measurements; group colors are added afterward, not used to construct results.
+Choose measurements in the sidebar and use **Analysis method** to switch between PCA, UMAP and Hierarchical clustering. Group colors are added afterward and do not influence the analysis.
 
 ## Start with your metrics
 
 FEDViz standardizes each metric so different units can be compared: +1 means one standard deviation above the cohort average, −1 means one below. Metrics with missing values or no variation are omitted so recordings can be retained. Check the omitted-metrics notice.
 
-Choose measurements that answer your question. Including several versions of pellet count can give feeding disproportionate influence.
+Including several versions of pellet count can give feeding disproportionate influence.
 
 ## PCA
 

@@ -2,8 +2,6 @@
 
 [Guide home](README.md)
 
-Use this tab to see how behavior changes as the task progresses.
-
 Choose metrics in the sidebar and adjust **Bin size (trials)** or **Bin size (pokes)** for FR1. Smaller bins show more detail but can be noisier. For pre-reversal accuracy, adjust **Bin size (reversals)**.
 
 ![Example learning curve](figures/learning.svg)
