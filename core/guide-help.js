@@ -45,21 +45,26 @@
  }
  async function load(file,anchor){
   if(!valid(file))return;
-  current=file;const seq=++generation;github.href=root+file;panel.hidden=false;content.textContent='Loading guide…';content.scrollTop=0;
+  current=file;const seq=++generation;github.href=root+file;if(!panel.open)panel.showModal();content.textContent='Loading guide…';content.scrollTop=0;
   try{
    let text=cache.get(file);
    if(text===undefined){const response=await fetch('docs/'+file);if(!response.ok)throw Error('Guide unavailable');text=await response.text();cache.set(file,text)}
-   if(seq!==generation||panel.hidden)return;
+   if(seq!==generation||!panel.open)return;
    render(text);if(anchor)document.getElementById('guide-'+anchor)?.scrollIntoView();
   }catch{if(seq===generation)content.textContent='Unable to load this guide. Use Open full guide to read it on GitHub.'}
  }
  function activePage(){return pages[nav.querySelector('button[aria-current="page"]')?.dataset.tab]||'README.md'}
- function update(){const file=activePage();for(const link of links){link.href=root+file;link.title='Help with '+(nav.querySelector('button[aria-current="page"]')?.textContent.trim()||'FEDViz');link.setAttribute('aria-expanded',String(!panel.hidden))}}
- function hide(){panel.hidden=true;generation++;update();links[0].focus({preventScroll:true})}
+ function update(){const file=activePage();for(const link of links){link.href=root+file;link.title='Help with '+(nav.querySelector('button[aria-current="page"]')?.textContent.trim()||'FEDViz');link.setAttribute('aria-expanded',String(panel.open))}}
+ function hide(){if(panel.open)panel.close()}
+ panel.addEventListener('close',()=>{generation++;update();links[0].focus({preventScroll:true})});
+ panel.addEventListener('cancel',event=>{event.preventDefault();hide()});
+ const outside=event=>{const r=panel.getBoundingClientRect();return event.target===panel&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)};
+ let backdropDown=false;
+ panel.addEventListener('pointerdown',event=>{backdropDown=outside(event)});
+ panel.addEventListener('click',event=>{if(backdropDown&&outside(event))hide();backdropDown=false});
  for(const link of links){link.setAttribute('aria-controls','guidePanel');link.addEventListener('click',event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();load(activePage());update();close.focus({preventScroll:true})})}
  close.addEventListener('click',hide);
  document.getElementById('guideHome').addEventListener('click',()=>load('README.md'));
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden&&!document.querySelector('dialog[open]')){event.preventDefault();hide()}});
- new MutationObserver(()=>{update();if(!panel.hidden&&activePage()!==current)load(activePage())}).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
+ new MutationObserver(()=>{update();if(panel.open&&activePage()!==current)load(activePage())}).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
  update();
 })();

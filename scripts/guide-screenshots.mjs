@@ -32,7 +32,13 @@ try{
  await helpLink.click();await panel.locator('h1').waitFor();assert.match(await panel.locator('h1').textContent(),/first analysis/i);
  assert.equal(context.pages().length,1);
  await page.locator('#guideHome').click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
- await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);
+ const guideBox=await panel.boundingBox();assert.ok(guideBox&&guideBox.width>=900,'Desktop help dialog should be wide');
+ assert.ok(Math.abs(guideBox.x+guideBox.width/2-720)<=2,'Help dialog not horizontally centered');
+ assert.ok(Math.abs(guideBox.y+guideBox.height/2-500)<=2,'Help dialog not vertically centered');
+ await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+ await helpLink.click();await panel.locator('h1').waitFor();
+ await panel.locator('h1').click();assert.ok(await panel.isVisible(),'Inside click should not dismiss guide');
+ await page.mouse.click(5,5);await panel.waitFor({state:'hidden'});
  await page.locator('#loadSampleData').click();
  await page.waitForFunction(()=>files.length===40);
  await page.locator('#loadedRecordingsCard').waitFor({state:'visible'});
@@ -42,7 +48,7 @@ try{
  ]){await tab(name,help);await shot(file);}
  await helpLink.click();await panel.getByRole('heading',{name:'Statistics and interpretation',exact:true}).waitFor();
  assert.equal(context.pages().length,1);await shot('12-help-panel');
- await page.locator('#guideClose').click();assert.equal(await panel.isVisible(),false);
+ await page.locator('#guideClose').click();await panel.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
  await writeFile(dir+'/manifest.json',JSON.stringify({version,viewport:'1440x1000',dataset:'40 synthetic Bandit80 recordings',source:process.env.GITHUB_SHA||'local'},null,2));
 }finally{await browser.close();}
