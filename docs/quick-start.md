@@ -30,6 +30,10 @@ Accuracy is the fraction of eligible choices directed toward the more rewarding 
 
 The reversal plot aligns choices to changes in the rewarded port. The pre-reversal portion reflects performance before the change; recovery after the change describes adaptation. Differences may reflect several processes, including motivation and exploration.
 
+![Illustration of reversal accuracy](figures/reversal.svg)
+
+*Conceptual illustration, not a screenshot or expected numerical output.* See the [Bandit guide](bandit.md) for details.
+
 ## 6. Explore and export
 
 Try **Meals** and **Circadian** to see how the same recordings can address other questions. Check the eligible sample sizes and settings in each view.
@@ -39,3 +43,5 @@ Use **Download** to export plots or a Metrics CSV. Click **Save** to preserve a 
 **You have finished when:** you can identify both groups, explain one plot in your own words, identify the included recordings and save an output.
 
 Next: [Use your own data](data-and-key.md) or [choose an analysis](analyses.md).
+
+Try more [worked examples](worked-examples.md).

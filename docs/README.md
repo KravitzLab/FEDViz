@@ -33,3 +33,15 @@ You can return to any step. Changing the selected data, grouping or filters can 
 Experimental data, metadata and results stay in your browser. Optional anonymous usage reporting can be disabled in Settings.
 
 Guide baseline: FEDViz v1.55.13. Interface names may change as the app develops. [Documentation maintenance plan](maintenance.md).
+
+## Detailed analysis guides
+
+- [Free feeding and FR1](feeding.md)
+- [Progressive ratio](progressive-ratio.md)
+- [Bandit and reversal learning](bandit.md)
+- [Meals](meals.md)
+- [Circadian and BEAM](circadian-beam.md)
+- [Learning](learning.md)
+- [Correlations, clustering and beta tools](exploration.md)
+- [Worked examples](worked-examples.md)
+- [Metric reference](metric-reference.md)

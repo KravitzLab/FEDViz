@@ -37,3 +37,15 @@ Start with your scientific question rather than the most complicated plot.
 Enable beta features in Settings if needed. Discovery, Daily, Meal initiation and Reinforcement learning are exploratory. Choice prediction AUC is not accuracy on the behavioral task; a consistently incorrect mouse can be predictable. Check model eligibility and screening by group before interpreting parameter comparisons.
 
 For exact definitions, use the in-app metric help and [definitions source](../definitions.js). See [Statistics and interpretation](statistics.md) before reporting comparisons.
+
+## Detailed analysis guides
+
+- [Free feeding and FR1](feeding.md)
+- [Progressive ratio](progressive-ratio.md)
+- [Bandit and reversal learning](bandit.md)
+- [Meals](meals.md)
+- [Circadian and BEAM](circadian-beam.md)
+- [Learning](learning.md)
+- [Correlations, clustering and beta tools](exploration.md)
+- [Worked examples](worked-examples.md)
+- [Metric reference](metric-reference.md)
