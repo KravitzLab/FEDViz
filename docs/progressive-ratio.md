@@ -16,7 +16,7 @@ PR1 and PRExp are analyzed differently. Import original CSVs, verify task assign
 
 ![Illustration of price reach](figures/price-reach.svg)
 
-*Conceptual PRExp example; not an actual fit.* If four of five completed priced runs reached FR 4, reach at FR 4 is 80%. Repeated prices count once per completed run. The fitted alpha is the price at which reach falls to 50%; it is not a breakpoint or a directly observed measurement.
+For example, if four of five completed priced runs reached FR 4, reach at FR 4 is 80%. Repeated prices count once per completed run. The fitted alpha is the price at which reach falls to 50%; it is not a breakpoint or a directly observed measurement.
 
 The PRExp fit requires at least five priced runs, at least three prices and observed reach of 50% or less. Older saved sessions lacking logged FR require reimporting original CSVs.
 

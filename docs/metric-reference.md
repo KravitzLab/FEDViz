@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-Reference generated from the literal metricDefinitions array in [definitions.js](../definitions.js). The in-app definitions and implementation remain authoritative. Undefined metrics should not be interpreted as zeros.
+Find the calculation and meaning of each metric below. The export field names match the columns in downloaded CSV files. A missing metric is not zero.
 
 ## Instrumental learning
 

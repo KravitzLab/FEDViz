@@ -1,8 +1,8 @@
-# Documentation maintenance
+# Developer notes: documentation maintenance
 
-[Guide home](README.md)
+For FEDViz contributors. [User guide](README.md)
 
-The repository docs directory is the proposed canonical source. The existing GitHub Wiki should remain intact until its contents can be reviewed and migrated; do not overwrite it blindly.
+The docs directory is the source for the in-app guide. Keep implementation and release notes separate from user-facing pages.
 
 ## Next milestones
 

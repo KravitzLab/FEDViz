@@ -19,20 +19,11 @@ FEDViz is a free, open-source browser application for analyzing feeding, decisio
 
 ## The basic workflow
 
-```mermaid
-flowchart LR
- A[Load data] --> B[Key]
- B --> C[Filter data]
- C --> D[Quality control]
- D --> E[Analysis]
- E --> F[Export and save]
-```
+**Load data → Key → Filter data → Quality control → Analysis → Export and save**
 
 You can return to any step. Changing the selected data, grouping or filters can change the results, so check the included sample size before reporting a result.
 
 Experimental data, metadata and results stay in your browser. Optional anonymous usage reporting can be disabled in Settings.
-
-Guide baseline: FEDViz v1.55.13. Interface names may change as the app develops. [Documentation maintenance plan](maintenance.md).
 
 ## Detailed analysis guides
 
@@ -47,4 +38,4 @@ Guide baseline: FEDViz v1.55.13. Interface names may change as the app develops.
 - [Worked examples](worked-examples.md)
 - [Metric reference](metric-reference.md)
 
-The app's **Help me understand this page** button sits next to Auto and Save and opens the guide for the selected tab. [Screenshot workflow](https://github.com/KravitzLab/FEDViz/actions/workflows/guide-screenshots.yml) generates reviewable tutorial images.
+The app's **Help me understand this page** button sits next to Auto and Save and opens the guide for the selected tab.

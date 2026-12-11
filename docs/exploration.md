@@ -8,7 +8,7 @@ Choose measurements and inspect the scatterplot, not just the heatmap. A pooled 
 
 ![Group-driven correlation illustration](figures/correlation.svg)
 
-*Conceptual illustration.* The pooled association is positive even though neither group shows a clear positive association internally. This does not establish a within-group relationship.
+The pooled association is positive even though neither group shows a clear positive association internally. This does not establish a within-group relationship.
 
 For PCA, UMAP and hierarchical clustering, see the dedicated [Clustering guide](clustering.md).
 

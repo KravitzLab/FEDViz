@@ -12,7 +12,7 @@ Import recordings and Key, select the task, apply comparable time windows, inspe
 
 ![Cumulative pellet illustration](figures/cumulative.svg)
 
-*Conceptual illustration. A steeper cumulative curve indicates faster accumulation of recorded pellet deliveries. A flat stretch alone does not establish a device failure.*
+*A steeper cumulative curve means pellets are being delivered faster. A flat stretch can reflect normal inactivity.*
 
 A recording with 120 pellets in 12 hours and another with 120 pellets in 24 hours has the same total but different average rates. Extrapolating to 24 hours assumes a constant rate, which may be especially misleading with circadian feeding. Prefer a shared observation window where appropriate.
 

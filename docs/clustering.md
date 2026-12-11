@@ -37,7 +37,7 @@ PCA creates new axes by combining the selected measurements. PC1 captures the la
 
 ![Illustration of PCA scores and loadings](figures/pca-guide.svg)
 
-*Illustrative data, not actual FEDViz output.*
+*Example PCA scores and PC1 loadings.*
 
 **Scores plot:** Each point represents an included observation. Nearby points have similar profiles along the displayed components, although they may differ along other components. The percentages beside PC1 and PC2 describe how much of the total standardized variation each axis captures. If PC1 explains 40% and PC2 explains 25%, the picture shows 65% of the total variation, not 65% of the animals.
 
@@ -51,7 +51,7 @@ UMAP constructs a neighborhood graph from the standardized measurements and trie
 
 ![Illustration of UMAP neighborhoods](figures/umap-guide.svg)
 
-*Illustrative layouts. The same underlying data can appear differently at different settings.*
+*The same underlying data can appear differently at different settings.*
 
 Nearby points tend to have similar profiles. However, the distance between widely separated groups, the size of a cluster, and the empty space between clusters are not reliable quantitative measurements of biological differences. UMAP axes have no inherent biological units.
 
@@ -87,8 +87,6 @@ Click a heatmap cell to compare that recording's measurement with its group. The
 4. Switch to UMAP. Change Neighbors and Regenerate. Notice whether the broad pattern persists.
 5. Switch to Hierarchical clustering. Find two recordings joined at a short distance and examine their heatmap rows. Click a cell to inspect the underlying measurement.
 6. Change the selected metrics and repeat. Does the apparent organization change? Explain why.
-
-The synthetic groups are fictional. These exercises are conceptual checks, not precomputed numerical results.
 
 ## 6. What can I conclude?
 

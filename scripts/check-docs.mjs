@@ -18,7 +18,7 @@ const groups=parse();
 assert.equal(i,tokens.length);
 assert.ok(groups.length>=10&&groups.every(g=>typeof g[0]==='string'&&Array.isArray(g[1])&&g[1].every(m=>m.length===3&&m.every(s=>typeof s==='string'))));
 const safe=s=>s.replace(/\|/g,'\\|').replace(/\n/g,' ');
-const header='# Metric reference\n\n[Guide home](README.md)\n\nReference generated from the literal metricDefinitions array in [definitions.js](../definitions.js). The in-app definitions and implementation remain authoritative. Undefined metrics should not be interpreted as zeros.\n\n';
+const header='# Metric reference\n\n[Guide home](README.md)\n\nFind the calculation and meaning of each metric below. The export field names match the columns in downloaded CSV files. A missing metric is not zero.\n\n';
 const output=header+groups.map(([name,rows])=>'## '+name+'\n\n| Metric / export field | Calculation | Interpretation |\n|---|---|---|\n'+rows.map(m=>'| `'+safe(m[0])+'` | '+safe(m[1])+' | '+safe(m[2])+' |').join('\n')).join('\n\n')+'\n';
 const target='docs/metric-reference.md';
 if(process.argv.includes('--write'))await writeFile(target,output);

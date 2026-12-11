@@ -17,6 +17,5 @@ Check what each point, bar, error bar and line represents. Hover over plots and 
 
 P-values are generally uncorrected unless the view explicitly states otherwise. At a nominal 0.05 threshold, 100 true-null tests yield an expected five nominal positives. Predefine primary outcomes when possible.
 
-FEDViz automates calculations but does not establish the validity of an experimental design. Export metrics for additional analysis if needed.
+Export the metrics if your experiment requires a statistical test that FEDViz does not offer.
 
-[Automated validation workflow](https://github.com/KravitzLab/FEDViz/actions/workflows/validation.yml) checks synthetic/demo cases and browser behavior; passing tests are not independent scientific validation.

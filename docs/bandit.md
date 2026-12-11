@@ -12,7 +12,7 @@ Load the built-in synthetic sample data, choose Bandit80 and group by Group. Rev
 
 ![Illustration of reversal accuracy](figures/reversal.svg)
 
-*Conceptual illustration, not an exported FEDViz plot.*
+*Example reversal curve.*
 
 The vertical line marks a reversal; the dashed horizontal line marks 50% choice accuracy. A sharp decrease can occur because the animal continues choosing the previously better port. Recovery describes adaptation to the changed reward contingencies.
 

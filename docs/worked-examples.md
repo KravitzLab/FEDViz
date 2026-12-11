@@ -2,9 +2,9 @@
 
 [Guide home](README.md)
 
-These exercises use the built-in deterministic synthetic Bandit80 data. They do not require private recordings. Expected observations are conceptual checks, not browser-verified numerical results.
+Try these exercises with the built-in sample data.
 
-| Exercise | Steps | Check your understanding |
+| Exercise | Steps | What to look for |
 |---|---|---|
 | Compare two groups | Load sample data → Key → Group → Analysis | Identify Control and Drug; explain why accuracy differs from reward rate. |
 | Match observation windows | Filter data → inspect durations → choose a common duration | Compare retained counts and explain why total pellets depend on time. |
@@ -21,4 +21,3 @@ See the repository's [multiple-folder example](../examples/multiple-folders) for
 
 Record the app version, task and firmware, raw files, subject identity, grouping, filters, exclusions and reasons, metric settings, eligible sample size, statistical unit, uncertainty and exported filenames. Keep the saved session and Key alongside raw data.
 
-Further downloadable task-specific datasets and browser-verified expected outputs are planned; these exercises do not substitute for them.

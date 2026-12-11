@@ -8,7 +8,7 @@ Load a choice task, select comparable recordings and open Learning. Inspect the 
 
 ![Learning curve illustration](figures/learning.svg)
 
-*Conceptual illustration.* A change from 50% to 70% accuracy over 400 choices corresponds to an average increase of five percentage points per 100 choices if the trend is linear. FEDViz estimates the slope using eligible complete bins rather than simply subtracting endpoints.
+A change from 50% to 70% accuracy over 400 choices corresponds to an average increase of five percentage points per 100 choices if the trend is linear. FEDViz estimates the slope using eligible complete bins rather than simply subtracting endpoints.
 
 The bandit learning index uses a common window retaining at least half the initially eligible recordings in each eligible group; at least two complete bins are required. Unknown or conflicting target labels are omitted. Inspect early and late accuracy, common coverage and eligible sample sizes together.
 

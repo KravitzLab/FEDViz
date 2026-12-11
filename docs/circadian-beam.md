@@ -8,7 +8,7 @@ Elapsed time starts at the beginning of a recording; clock time aligns recording
 
 ![Day and night illustration](figures/circadian.svg)
 
-*Conceptual example with lights off at 18:00. Dark shading marks the assumed dark phase; it is not an observation of actual lighting.*
+*Example with lights off at 18:00. Dark shading shows the configured dark phase.*
 
 Import data, select the task, check recording start/end times and gaps, and open Circadian. Compare hourly profiles and light/dark summaries. A covered hour with zero pellets is not the same as an unobserved hour.
 

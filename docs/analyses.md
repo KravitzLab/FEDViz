@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-Start with your scientific question rather than the most complicated plot.
+Choose a view based on what you want to measure.
 
 | Question | FEDViz view | What to inspect |
 |---|---|---|
@@ -36,7 +36,7 @@ Start with your scientific question rather than the most complicated plot.
 
 Enable beta features in Settings if needed. Discovery, Daily, Meal initiation and Reinforcement learning are exploratory. Choice prediction AUC is not accuracy on the behavioral task; a consistently incorrect mouse can be predictable. Check model eligibility and screening by group before interpreting parameter comparisons.
 
-For exact definitions, use the in-app metric help and [definitions source](../definitions.js). See [Statistics and interpretation](statistics.md) before reporting comparisons.
+For exact definitions, use the in-app metric help or [metric reference](metric-reference.md). See [Statistics and interpretation](statistics.md) before reporting comparisons.
 
 ## Detailed analysis guides
 
