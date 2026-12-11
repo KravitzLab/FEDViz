@@ -28,6 +28,13 @@ try{
  }
  async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'});}
  await tab('Upload','quick-start.md');await shot('01-load-data');
+ // Use a harmless intercepted document instead of contacting GitHub in tests.
+ await context.route('https://github.com/KravitzLab/FEDViz/blob/main/docs/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Guide test</title>'}));
+ const helpLink=page.locator('#contextGuide');
+ const popupPromise=page.waitForEvent('popup');await helpLink.click();const helpTab=await popupPromise;
+ await helpTab.waitForURL('**/quick-start.md');assert.equal(await helpTab.evaluate(()=>window.opener),null);
+ await page.bringToFront();await helpLink.click();await helpTab.waitForURL('**/quick-start.md');assert.equal(context.pages().length,2);
+ await page.bringToFront();
  await page.locator('#loadSampleData').click();
  await page.waitForFunction(()=>files.length===40);
  await page.locator('#loadedRecordingsCard').waitFor({state:'visible'});
@@ -35,6 +42,8 @@ try{
  for(const [name,help,file] of [
  ['Key','data-and-key.md','03-key'],['Data Selection','filtering-and-qc.md','04-filter'],['Quality Control','filtering-and-qc.md','05-quality-control'],['Analysis','analyses.md','06-analysis'],['Circadian','circadian-beam.md','07-circadian'],['Meal analysis','meals.md','08-meals'],['Learning','learning.md','09-learning'],['Correlational analyses','exploration.md','10-correlations'],['Stats','statistics.md','11-stats']
  ]){await tab(name,help);await shot(file);}
+ await page.bringToFront();await helpLink.click();await helpTab.waitForURL('**/statistics.md');assert.equal(context.pages().length,2);
+ await helpTab.close();await page.bringToFront();const reopened=page.waitForEvent('popup');await helpLink.click();const newHelp=await reopened;await newHelp.waitForURL('**/statistics.md');await newHelp.close();
  assert.deepEqual(errors,[]);
  await writeFile(dir+'/manifest.json',JSON.stringify({version,viewport:'1440x1000',dataset:'40 synthetic Bandit80 recordings',source:process.env.GITHUB_SHA||'local'},null,2));
 }finally{await browser.close();}
