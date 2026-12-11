@@ -1,7 +1,12 @@
+// Center on an observed value first so identical decimal samples have exactly zero spread.
+function withinGroupSumSquares(values){
+ const origin=values[0],center=values.reduce((sum,x)=>sum+(x-origin),0)/values.length;
+ return values.reduce((sum,x)=>sum+((x-origin)-center)**2,0);
+}
 // Shared two-sided Welch test for plot annotations and statistical tables.
 function welchTest(u,v){
  if(u.length<2||v.length<2)return null;
- const diff=mean(u)-mean(v),a=jStat.variance(u,true)/u.length,b=jStat.variance(v,true)/v.length,se=Math.sqrt(a+b);
+ const diff=mean(u)-mean(v),a=withinGroupSumSquares(u)/((u.length-1)*u.length),b=withinGroupSumSquares(v)/((v.length-1)*v.length),se=Math.sqrt(a+b);
  if(!(se>0))return null;
  const df=(a+b)**2/(a*a/(u.length-1)+b*b/(v.length-1)),t=diff/se;
  const p=jStat.ibeta(df/(df+t*t),df/2,.5),crit=jStat.studentt.inv(.975,df);
@@ -17,7 +22,6 @@ function barTest(samples) {
   const unavailable = reason => ({label: name + ' · ' + reason});
   if (groups.some(v => v.length < 2)) return unavailable('insufficient n');
   const means = groups.map(mean);
-  const ss = groups.map((v,i) => v.reduce((sum,x) => sum+(x-means[i])**2,0));
   let p;
   if (two) {
     const result=welchTest(...groups);
@@ -26,7 +30,7 @@ function barTest(samples) {
   } else {
     const n = groups.reduce((sum,v) => sum+v.length,0);
     const grand = means.reduce((sum,v,i) => sum+v*groups[i].length,0)/n;
-    const within = ss.reduce((a,b) => a+b,0);
+    const within = groups.reduce((sum,group)=>sum+withinGroupSumSquares(group),0);
     if (within === 0) return unavailable('zero within-group variance');
     const between = means.reduce((sum,v,i) => sum+groups[i].length*(v-grand)**2,0);
     const d1 = groups.length-1, d2 = n-groups.length;

@@ -19,7 +19,7 @@ function timingMetrics(rows){
 function counterRewardAudit(rows){
  let hi=0,lo=0,hr=0,lr=0,prev=null;
  for(const r of rows){
-  const same=prev&&r.concat===prev.concat&&r.e!=='Startup'&&(!finite(r.t)||!finite(prev.t)||r.t>=prev.t);
+  const same=prev&&!recordingSequenceBoundary(prev,r);
   if(same&&probabilityChoiceEligible(r)&&!prev.probConflict&&r.rich===prev.rich&&finite(r.bpc)&&finite(prev.bpc)){
    const d=r.bpc-prev.bpc;
    if(d===0||d===1){if(r.e===r.rich){hi++;hr+=d}else{lo++;lr+=d}}
