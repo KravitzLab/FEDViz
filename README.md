@@ -4,7 +4,7 @@
 
 Free, open-source, browser-based analysis of FED and BEAM recordings. No installation required.
 
-**[Launch FEDViz](https://kravitzlab.github.io/FEDViz/)** · [User guide](https://github.com/KravitzLab/FEDViz/wiki) · [Feedback](https://github.com/KravitzLab/FEDViz/issues)
+**[Launch FEDViz](https://kravitzlab.github.io/FEDViz/)** · [User guide](docs/README.md) · [Wiki](https://github.com/KravitzLab/FEDViz/wiki) · [Feedback](https://github.com/KravitzLab/FEDViz/issues)
 
 - Import CSVs, ZIPs or folders; match experimental metadata with a Key.
 - Filter recordings and inspect quality-control warnings.
