@@ -151,7 +151,7 @@ function renderLoadedKeyCoverage(){
  }));
  panel.hidden=false;
 }
-function uploadView(){$('loadedRecordingsCard').inert=false;$('uploadPreviewCard').inert=false;renderLoadedKeyCoverage();const taskSummary=$('loadedTaskSummary');if(taskSummary)taskSummary.textContent=[...protocolCounts()].map(([p,n])=>p+': '+countLabel(n,'file')).join(' · ');$('loadedRecordingsCard').hidden=!files.length;duplicateReview();const warning=$('uploadWarning');warning.hidden=!uploadWarnings.length;warning.textContent=uploadWarnings.length?'Import warning: '+uploadWarnings[0]+(uploadWarnings.length>1?' · '+countLabel(uploadWarnings.length-1,'more warning'):''):'';warning.title=uploadWarnings.join('\n');
+function uploadView(){$('loadedRecordingsCard').inert=false;$('uploadPreviewCard').inert=false;renderLoadedKeyCoverage();const taskSummary=$('loadedTaskSummary');if(taskSummary)taskSummary.textContent=[...protocolCounts()].map(([p,n])=>p+': '+countLabel(n,'file')).join(' · ');$('loadedRecordingsCard').hidden=!files.length;$('quickstartGuide').hidden=!!files.length;duplicateReview();const warning=$('uploadWarning');warning.hidden=!uploadWarnings.length;warning.textContent=uploadWarnings.length?'Import warning: '+uploadWarnings[0]+(uploadWarnings.length>1?' · '+countLabel(uploadWarnings.length-1,'more warning'):''):'';warning.title=uploadWarnings.join('\n');
  $('clearBtn').disabled=!files.length;$('message').textContent=files.length?(demoMode?'Synthetic sample · ':'')+countLabel(files.length,'recording')+' loaded':'';$('message').className='upload-success';$('keyMessage').hidden=!logs.length;$('keyMessage').textContent=logs.join(' • ');$('loadSampleData').disabled=!!files.length;
  uploadPelletPreview();
  renderUploadRecordingTable(selectedFiles(),new Set(duplicateGroups().flat()));
@@ -172,7 +172,7 @@ function stagedUploadView(pending,append){
  const staged=append?[...files,...pending]:pending,counts=new Map();
  for(const f of staged){const p=recordingProtocol(f);counts.set(p,(counts.get(p)||0)+1)}
  const protocol=append&&counts.has(selectedProtocol)?selectedProtocol:[...counts.keys()].sort(compareProtocolOrder)[0],scoped=staged.filter(f=>recordingProtocol(f)===protocol);
- const card=$('loadedRecordingsCard');card.hidden=!staged.length;card.inert=true;$('uploadPreviewCard').inert=true;
+ const card=$('loadedRecordingsCard');$('quickstartGuide').hidden=true;card.hidden=!staged.length;card.inert=true;$('uploadPreviewCard').inert=true;
  $('loadedTaskSummary').textContent='Importing · '+[...counts].map(([p,n])=>p+': '+countLabel(n,'file')).join(' · ');
  for(const id of ['loadedKeyCoverage','duplicateReview','keyMessage'])$(id).hidden=true;
  const duplicates=new Set(),seen=new Map();for(const f of staged)if(f.contentFingerprint){const previous=seen.get(f.contentFingerprint);if(previous){duplicates.add(previous);duplicates.add(f)}else seen.set(f.contentFingerprint,f)}

@@ -28,8 +28,12 @@ try{
  }
  async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'});}
  await tab('Upload','data-and-key.md');await shot('01-load-data');
- const helpLink=page.locator('#contextGuide'),panel=page.locator('#guidePanel');
+ const helpLink=page.locator('#contextGuide'),panel=page.locator('#guidePanel'),quickstart=page.locator('#quickstartGuide');
+ await quickstart.waitFor({state:'visible'});await quickstart.click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
+ await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+ assert.equal(await quickstart.evaluate(e=>document.activeElement===e),true);
  await helpLink.click();await panel.locator('h1').waitFor();assert.match(await panel.locator('h1').textContent(),/Load data/i);
+ assert.ok(await panel.getByRole('button',{name:'Key',exact:true}).count(),'Related help should be a button');
  assert.equal(context.pages().length,1);
  await page.locator('#guideHome').click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
  assert.equal(await panel.locator('.guide-tile').count(),18);await shot('guide-home');
@@ -44,7 +48,7 @@ try{
  await page.mouse.click(5,5);await panel.waitFor({state:'hidden'});
  await page.locator('#loadSampleData').click();
  await page.waitForFunction(()=>files.length===40);
- await page.locator('#loadedRecordingsCard').waitFor({state:'visible'});
+ await page.locator('#loadedRecordingsCard').waitFor({state:'visible'});await quickstart.waitFor({state:'hidden'});
  await shot('02-loaded-recordings');
  for(const [name,help,file] of [
  ['Key','key.md','03-key'],['Data Selection','filtering-and-qc.md','04-filter'],['Quality Control','quality-control.md','05-quality-control'],['Analysis','analyses.md','06-analysis'],['Circadian','circadian-beam.md','07-circadian'],['Meal analysis','meals.md','08-meals'],['Learning','learning.md','09-learning'],['Correlational analyses','exploration.md','10-correlations'],['PCA','clustering.md','11-clustering'],['Stats','statistics.md','12-stats']
