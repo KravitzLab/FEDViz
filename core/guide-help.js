@@ -39,11 +39,9 @@
  function grid(parent){const g=node('div',undefined,parent);g.className='guide-grid';return g}
  function renderHome(markdown){
   const lines=markdown.split(/\r?\n/),icons=['↥','▤','≡','✓','▥','◷','◉','↗','∿','⊞','∑'];
-  const kicker=node('div','LEARN FEDVIZ',content);kicker.className='guide-kicker';
   node('h1','FEDViz user guide',content);
-  const intro=lines.find(l=>l.startsWith('FEDViz is '));if(intro)inline(node('p',undefined,content),intro);
-  const start=node('div',undefined,content);start.className='guide-start';const copy=node('div',undefined,start);node('strong','New to FEDViz?',copy);node('p','Try the built-in sample data and make your first plot.',copy);const button=node('button','Quick start →',start);button.type='button';button.addEventListener('click',()=>load('quick-start.md'));
-  node('h2','Find your way around',content);const g=grid(content);let i=0;
+  const start=node('div',undefined,content);start.className='guide-start';const copy=node('div',undefined,start);node('strong','First analysis using sample data',copy);const button=node('button','Quick start →',start);button.type='button';button.addEventListener('click',()=>load('quick-start.md'));
+  node('h2','Tabs',content);const g=grid(content);let i=0;
   for(const line of lines){const m=line.match(/^\|\s*\[([^\]]+)\]\(([^)]+)\)\s*\|\s*([^|]+)\|/);if(m&&valid(m[2]))tile(g,m[2],m[1],m[3].trim(),icons[i++]||'•')}
   for(const [section,description] of [['Beta features','Enable these in Settings.'],['More help','']]){
    const at=lines.indexOf('## '+section);if(at<0)continue;node('h2',section,content);if(description)node('p',description,content);const tiles=grid(content);
@@ -54,7 +52,6 @@
  }
  function render(markdown){
   content.replaceChildren();if(current==='README.md'){renderHome(markdown);return}let list=null,table=null,code=null;
-  const kicker=node('div','FEDVIZ HELP',content);kicker.className='guide-kicker';
   for(const line of markdown.split(/\r?\n/)){
    if(line.startsWith('```')){if(code)code=null;else code=node('code',undefined,node('pre',undefined,content));continue}
    if(code){code.append(document.createTextNode(line+'\n'));continue}

@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-The Analysis tab changes depending on the selected task. Choose the task in Load data, then use the sidebar to select grouping columns and metrics.
+Choose a task in Load data and grouping columns and metrics in the sidebar.
 
 | Task | Main plots |
 |---|---|
@@ -16,4 +16,3 @@ The **Metrics** sidebar lets you search for measurements, change which plots app
 
 Check the summary above the plots: it shows included recordings or mice, tasks and filters. Use **Download** for plot archives and CSVs.
 
-For other questions, try [Meals](meals.md), [Circadian](circadian-beam.md), [Learning](learning.md), [Correlations](exploration.md), [Clustering](clustering.md) or [Stats](statistics.md).

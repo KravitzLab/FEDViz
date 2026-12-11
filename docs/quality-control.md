@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-This tab helps you find recording problems before comparing groups. Look at the individual pellet or activity traces and click a recording or warning to inspect it.
+Click a recording or warning to inspect the pellet or activity trace.
 
 | Warning | What to check |
 |---|---|

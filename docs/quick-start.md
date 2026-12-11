@@ -2,8 +2,6 @@
 
 [Guide home](README.md)
 
-You don't need your own data to try FEDViz. Let's compare two groups of simulated mice.
-
 1. On **Load data**, click **Load synthetic sample data**. You'll get 40 Bandit80 recordings in two fictional groups, Control and Drug.
 2. Click a filename under Loaded recordings to preview it. Open **Key** to see the group assignments.
 3. Open **Filter data**. Choose From Start, Hours and a 24-hour analysis window. Look at how many recordings remain.
@@ -15,4 +13,4 @@ You don't need your own data to try FEDViz. Let's compare two groups of simulate
 
 The curve shows how choices change when the better port switches. Accuracy means choosing the better port, not necessarily receiving a pellet. See [Bandit analysis](bandit.md).
 
-Ready for your own experiment? See [Load data](data-and-key.md) and [Key](key.md).
+Next: [Load data](data-and-key.md) and [Key](key.md).

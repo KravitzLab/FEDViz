@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-The Key connects each filename to information about the experiment, such as group, genotype, sex or mouse ID. FEDViz creates a Key when you load data. Edit it here or load your own CSV or Excel Key.
+The Key links filenames to metadata (group, genotype, sex, mouse ID). FEDViz creates one on import. Edit it here or load a CSV or Excel Key.
 
 | Filename | Mouse_ID | Group | Sex |
 |---|---|---|---|

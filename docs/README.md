@@ -1,10 +1,8 @@
 # FEDViz user guide
 
-FEDViz is a free, open-source browser app for analyzing feeding, decision-making and home-cage activity. No programming required.
+[Quickstart: first analysis using sample data](quick-start.md)
 
-**New here? Try [your first analysis in 10 minutes](quick-start.md) with the built-in sample data.**
-
-## Find your way around
+## Tabs
 
 **Load data → Key → Filter data → Quality control → Analysis → Download and Save**
 
