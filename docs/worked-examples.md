@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-Try these exercises with the built-in sample data.
+Use **Load synthetic sample data**.
 
 | Exercise | Steps | What to look for |
 |---|---|---|

@@ -6,7 +6,7 @@
 
 Use **Save** to preserve a FEDViz session. Recent sessions and **Import session** are available in Load data. Autosave can preserve changes locally; a browser cache is not a substitute for a backed-up session file. Settings offers a save-folder option where supported.
 
-Keep original raw recordings, an exported Key, a saved session, exported metrics and a record of the FEDViz version and analysis settings. Verify saved sessions can be reopened.
+Back up the raw recordings, Key, session and exported metrics. Record the FEDViz version and analysis settings.
 
 ## Export results
 

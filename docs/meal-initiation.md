@@ -2,9 +2,7 @@
 
 [Guide home](README.md)
 
-How likely is a mouse to start another meal as time passes after eating?
-
-This tab uses meals of at least two pellets, separated by at least one minute. It examines waiting times in intervals up to 90 minutes; these settings are fixed for this analysis.
+Fixed meal definition: at least two pellets, separated from the next meal by at least one minute. Waiting times are analyzed up to 90 minutes.
 
 - The main curve shows the chance of starting another meal in each time interval among those still waiting.
 - Restricted mean waiting time estimates time spent waiting beyond the first minute, up to 90 minutes.
