@@ -104,6 +104,15 @@ export async function checkSSPDriveKey({fresh,tab}){
     await selectTask(other);assert.equal((await read()).gx,'Genotype');
     await selectTask(current);assert.equal((await read()).gx,'Group');
    }
+   if(isFull){
+    await p.evaluate(async()=>{const original=appConfirm;try{appConfirm=async()=>true;await resetPreferences()}finally{appConfirm=original}});
+    assert.equal(await p.locator('#sspDriveToggle').getAttribute('aria-pressed'),'false');
+    assert.ok(await p.locator('#sspDriveQuick').isHidden());
+    assert.equal(await p.locator('#sspDriveQuick').getAttribute('data-connected'),'false');
+    assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-ssp-drive-enabled')),'0');
+    assert.equal(await p.evaluate(()=>files.length),5);
+    await p.reload();assert.equal(await p.locator('#sspDriveToggle').getAttribute('aria-pressed'),'false');
+   }
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  }

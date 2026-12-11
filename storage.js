@@ -54,10 +54,11 @@ function restorePreferences(snapshot){
  }catch(e){}
 }
 async function resetPreferences(){
- if(!await appConfirm('Reset analysis settings to defaults? Loaded recordings and exclusions will be retained.'))return;
+ if(!await appConfirm('Restore default settings? Loaded recordings and exclusions will be retained.'))return;
  restoreMultivariatePreferences(null);restoreDiscoveryPreferences(null);excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;prRunMin=0;primaryGroupDisplay='Bars';secondaryGroupDisplay='Color';gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};protocolSettings={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
  learningBinTrials=50;learningBinReversals=1;dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
  try{localStorage.removeItem(PREF_KEY)}catch(e){}
+ document.dispatchEvent(new Event('fedviz:restore-default-settings'));
  if(document.documentElement.dataset.theme==='light')$('themeToggle').click();
  render();
 }

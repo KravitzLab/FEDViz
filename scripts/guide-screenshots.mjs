@@ -33,7 +33,7 @@ try{
  await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
  assert.equal(await quickstart.evaluate(e=>document.activeElement===e),true);
  await helpLink.click();await panel.locator('h1').waitFor();assert.match(await panel.locator('h1').textContent(),/Load data/i);
- assert.ok(await panel.getByRole('button',{name:'Key',exact:true}).count(),'Related help should be a button');
+ await panel.locator('button[data-guide-page="key.md"]').waitFor({state:'visible'});assert.equal(await panel.locator('button[data-guide-page="key.md"]').textContent(),'Key');
  assert.equal(context.pages().length,1);
  await page.locator('#guideHome').click();await panel.getByRole('heading',{name:'FEDViz user guide',exact:true}).waitFor();
  assert.equal(await panel.locator('.guide-tile').count(),18);await shot('guide-home');
