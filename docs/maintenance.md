@@ -16,3 +16,7 @@ The repository docs directory is the proposed canonical source. The existing Git
 8. Ask a new user to complete the quick start without help; revise based on observed friction.
 
 For every release that changes controls or scientific behavior, check affected guide pages. Mark screenshots with the tested version when relevant. Do not claim tutorials or example outputs are validated until actually exercised.
+
+## Automated documentation tooling
+
+Run `node scripts/check-docs.mjs` to verify local links and metric reference freshness; use `--write` to regenerate the reference after definition edits. The validation workflow runs the check. The [guide screenshot workflow](https://github.com/KravitzLab/FEDViz/actions/workflows/guide-screenshots.yml) captures eleven actual browser views using only synthetic data and checks context-sensitive help links. Download its screenshot artifact after a successful run; review and annotate before publishing to the guide. No automatic commits or Wiki writes occur.

@@ -1,0 +1,42 @@
+name: FEDViz guide screenshots
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'scripts/check-docs.mjs'
+      - 'scripts/guide-screenshots.mjs'
+      - 'core/guide-help.js'
+      - 'index.html'
+      - '.github/workflows/guide-screenshots.yml'
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-docs.mjs
+      - run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Capture tutorial screenshots and verify help links
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/fedviz-guide-server.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/ >/dev/null
+          node scripts/guide-screenshots.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fedviz-guide-screenshots
+          path: test-results/guide-screenshots/
+          if-no-files-found: warn

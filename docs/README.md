@@ -45,3 +45,5 @@ Guide baseline: FEDViz v1.55.13. Interface names may change as the app develops.
 - [Correlations, clustering and beta tools](exploration.md)
 - [Worked examples](worked-examples.md)
 - [Metric reference](metric-reference.md)
+
+The app's visible **User guide** link follows the selected tab. [Screenshot workflow](https://github.com/KravitzLab/FEDViz/actions/workflows/guide-screenshots.yml) generates reviewable tutorial images.

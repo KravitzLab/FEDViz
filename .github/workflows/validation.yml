@@ -46,6 +46,8 @@ jobs:
           node --check tests/browser-validation.mjs
           node --check tests/css-equivalence.mjs
           node scripts/generate-dark-css.mjs --check
+      - name: Check documentation links and metric reference
+        run: node scripts/check-docs.mjs
       - name: Install browser test dependencies
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1

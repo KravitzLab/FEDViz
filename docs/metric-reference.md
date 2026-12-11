@@ -2,7 +2,7 @@
 
 [Guide home](README.md)
 
-Reference snapshot generated from the literal metricDefinitions array in [definitions.js](../definitions.js) at v1.55.13. The in-app definitions and implementation remain authoritative. Undefined metrics should not be interpreted as zeros.
+Reference generated from the literal metricDefinitions array in [definitions.js](../definitions.js). The in-app definitions and implementation remain authoritative. Undefined metrics should not be interpreted as zeros.
 
 ## Instrumental learning
 
