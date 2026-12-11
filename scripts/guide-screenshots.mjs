@@ -17,7 +17,10 @@ try{
   await page.locator('.top-nav button[data-tab="'+name+'"]').click();
   await page.waitForFunction(name=>document.querySelector('.top-nav button[data-tab="'+name+'"]')?.getAttribute('aria-current')==='page'&&!document.querySelector('.top-nav').hasAttribute('aria-busy'),name);
   await page.evaluate(async()=>{await Promise.all([...document.querySelectorAll('.js-plotly-plot')].map(p=>Promise.all(p._promises||[])));await document.fonts.ready;});
-  assert.ok((await page.locator('#contextGuide').getAttribute('href')).endsWith('/'+help));
+  const guide=page.getByRole('link',{name:'Help me understand this page',exact:true});
+  assert.equal(await guide.count(),1);
+  assert.ok(await guide.isVisible());
+  assert.ok((await guide.getAttribute('href')).endsWith('/'+help));
  }
  async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'});}
  await tab('Upload','quick-start.md');await shot('01-load-data');
