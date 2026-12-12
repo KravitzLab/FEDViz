@@ -68,6 +68,19 @@ async function tab(page,name){
  await page.evaluate(async()=>{const plots=[...document.querySelectorAll('#body .js-plotly-plot')];await Promise.all(plots.map(p=>p._promises?Promise.all(p._promises):Promise.resolve()));});
 }
 try{
+ await check('Quickstart guide arrow respects reduced motion and empty-state visibility',async()=>{
+  const {page,context}=await fresh();
+  try{
+   const arrow=page.locator('.quickstart-guide-arrow');
+   await arrow.waitFor({state:'visible'});
+   assert.equal(await arrow.getAttribute('aria-hidden'),'true');
+   assert.equal(await arrow.evaluate(el=>getComputedStyle(el).animationName),'quickstartPoint');
+   await page.emulateMedia({reducedMotion:'reduce'});
+   assert.equal(await arrow.evaluate(el=>getComputedStyle(el).animationName),'none');
+   await page.locator('#quickstartGuide').evaluate(el=>el.hidden=true);
+   assert.equal(await arrow.isVisible(),false);
+  }finally{await context.close()}
+ });
  await check('Discovery matches Mouse IDs across tasks only within the same Behavior line',()=>checkDiscoverySubjectScope({fresh,tab}));
  await check('Task comparison keeps meal-ineligible recordings exportable and task groups separate',async()=>{
   const {page,context,errors}=await fresh();
