@@ -47,9 +47,8 @@ function prMetrics(rows){
 
 // A repeated price is one threshold, not another successful run. Use the
 // highest *completed* logged price, never the next offered price or BPC.
-function prExpSummary(rows){
- const completed=completedPRRuns(rows),ends=completed.map(run=>run.breakpoint),endsFR=[],prices=new Set();
- let left=0;
+function prExpRunObservations(completed){
+ const observations=[];let left=0;
  for(const {rows,breakpoint} of completed){
   let n=0,lastFR=0,valid=true;
   const runPrices=new Set();
@@ -60,9 +59,13 @@ function prExpSummary(rows){
    lastFR=r.fr;runPrices.add(r.fr);
   }
   if(!valid||n!==breakpoint)continue;
-  endsFR.push(lastFR);for(const p of runPrices)prices.add(p);
+  observations.push({breakpoint:lastFR,prices:[...runPrices]});
  }
- endsFR.sort((a,b)=>a-b);
+ return {observations,left};
+}
+function prExpSummary(rows){
+ const completed=completedPRRuns(rows),ends=completed.map(run=>run.breakpoint),{observations,left}=prExpRunObservations(completed);
+ const endsFR=observations.map(o=>o.breakpoint).sort((a,b)=>a-b),prices=new Set(observations.flatMap(o=>o.prices));
  const P=[...prices].sort((a,b)=>a-b);let i=0;
  const Q=P.map(p=>{while(i<endsFR.length&&endsFR[i]<p)i++;return 100*(endsFR.length-i)/endsFR.length});
  // With no observed fall to 50%, the half-reach price would be extrapolated.
