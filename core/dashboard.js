@@ -26,7 +26,7 @@ function dashboard(){$('plots').dataset.dashboardView=view;cancelRLFit();$('qcBu
  if(view==='Meal analysis'){mealAnalysisWithMicrostructure(fs);reportAnalyzedRecordings(fs.filter(secondsOK));return}
  if(view==='Meal Initiation'){$('metricsCSV').style.display='none';mealInitiationView(fs);reportAnalyzedRecordings(fs.filter(secondsOK));return}
  if(view==='Reinforcement Learning'){rlBetaView(fs);reportAnalyzedRecordings(fs);return}
- if(view==='Learning'){learningView(fs);reportAnalyzedRecordings(taskLearningRecords(fs).included.map(r=>r.f));return}
+ if(view==='Learning'){learningView(fs);reportAnalyzedRecordings([...new Set(selectedLearningResults(fs).flatMap(r=>r.included.map(o=>o.f)))]);return}
  if(view==='Correlational analyses'){correlationMatrix(fs);reportAnalyzedRecordings(fs);return}
  if(view==='PCA'){multivariateView(fs);collectSpecialDownloads();if(multivariateMethod==='pca')reportAnalyzedRecordings(fs);return}
  if(view==='Stats'){$('body').innerHTML='<div id="statsBlock" class="analysis-heading"></div>';statistics(fs);collectSpecialDownloads();return}

@@ -12,7 +12,7 @@ function statsDatasets(fs){
  add('Meals',base,['Meal_count','Meal_mean_size','Meal_mean_duration_s','Meal_pct_outside','Meal_median_IPI_s']);
  if(betaTestingEnabled)add('Meals',mealInitiationCohort(fs).records,mealInitiationOutcomeKeys);
  add('Meal microstructure',fs.filter(secondsOK).map(f=>({f,v:microstructureRecord(f).v})),['Meal_satiety_index_min_per_bin']);
- if(fs.some(isBandit)||fs.every(isFR1)||fs.every(isPR1)){const {records}=taskLearningRecords(fs);add('Learning',records,['Learning_index_pp_per_100_trials','Learning_index_pp_per_100_pokes'])} if(fs.length&&fs.every(isFR1))add('Analysis',fr1TotalRecords(fs,true).map(f=>({f,v:{FR1_common_duration_pellets:summary(f).Total_pellets}})),['FR1_common_duration_pellets']);
+ if(fs.length&&(fs.every(isBandit)||fs.every(isFR1)||fs.every(isPR1)))for(const {spec,records} of selectedLearningResults(fs))add('Learning',records,[spec.key]); if(fs.length&&fs.every(isFR1))add('Analysis',fr1TotalRecords(fs,true).map(f=>({f,v:{FR1_common_duration_pellets:summary(f).Total_pellets}})),['FR1_common_duration_pellets']);
  return out;
 }
 

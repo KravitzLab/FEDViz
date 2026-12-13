@@ -1,12 +1,19 @@
 // FEDViz — analysis/bandit.js
-const banditTrialCache=new WeakMap();
-function trials(rows){const cached=banditTrialCache.get(rows);if(cached)return cached;const out=[];let current=null,previous=null,segment=0;for(const r of rows){
- if(recordingSequenceBoundary(previous,r)){current=null;segment++}
+const banditTrialCache=new WeakMap(),trialSourceRows=new WeakMap(),trialByChoiceRow=new WeakMap();
+// Resolve selected choices against their original acquisition sequence; keep event totals window-local.
+function registerTrialSource(rows,source){if(rows!==source)trialSourceRows.set(rows,trialSourceRows.get(source)||source)}
+function trials(rows){const cached=banditTrialCache.get(rows);if(cached)return cached;const out=[],choiceRows=[];let current=null,previous=null,segment=0;for(const r of rows){
+ if(recordingSequenceBoundary(previous,r)){if(current&&!current.reward)current.rewardUnknown=true;current=null;segment++}
  if(r.e==='Poke'){if(current&&!current.reward)current.rewardUnknown=true;current=null;segment++;}
- else if(choice(r)){current={...r,concat:segment,reward:false};out.push(current)}
+ else if(choice(r)){current={...r,concat:segment,reward:false};out.push(current);choiceRows.push(r)}
  else if(current&&r.e==='Pellet'&&finite(r.t)&&finite(current.t)&&r.t>=current.t&&r.t-current.t<=120000)current.reward=true;
  previous=r;
- }banditTrialCache.set(rows,out);return out}
+ }
+ // A terminal choice without a complete observed reward window is censored.
+ if(current&&!current.reward&&(!finite(current.t)||!finite(previous?.t)||previous.t-current.t<120000))current.rewardUnknown=true;
+ const source=trialSourceRows.get(rows);
+ if(source){trials(source);const byRow=trialByChoiceRow.get(source);for(let i=0;i<out.length;i++){const original=byRow.get(choiceRows[i]);if(original){out[i].reward=original.reward;out[i].rewardUnknown=!!original.rewardUnknown;out[i].concat=original.concat}else if(!out[i].reward)out[i].rewardUnknown=true}}
+ trialByChoiceRow.set(rows,new WeakMap(choiceRows.map((r,i)=>[r,out[i]])));banditTrialCache.set(rows,out);return out}
 function rev(rows,w){const a=trials(rows),out=[];for(let j=w;j<=a.length-w;j++){if(!probabilityChoiceEligible(a[j])||!probabilityChoiceEligible(a[j-1])||a[j].rich===a[j-1].rich)continue;const v=a.slice(j-w,j+w);if(v.every((r,i)=>probabilityChoiceEligible(r)&&r.concat===a[j].concat&&r.rich===(i<w?a[j-1].rich:a[j].rich)))out.push(v.map(r=>+(r.e===r.rich)))}return out}
 // Require an observed switch and eleven preceding choices in the same segment.
 function preReversalObservations(rows){

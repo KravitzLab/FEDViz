@@ -98,6 +98,20 @@ try{
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('PR one-bin learning shows descriptive curve and initializes once',async()=>{
+  const {page,context}=await fresh();
+  try{
+   const result=await page.evaluate(()=>{
+    selectedProtocol='PR1';gx='Group';gh='';picked=['MedianBreakPoint'];learningPRAlignment='runs';learningBinRuns=1;learningCoveragePct=100;
+    const f=parse('PR1.csv','DateTime,Event,Session_Type,Block_Pellet_Count,Pellet_Count,Left_Poke_Count\n2025-01-01 00:00:00,Status,PR1,0,0,0\n2025-01-01 00:00:01,Pellet,PR1,1,1,1\n2025-01-01 00:00:02,Status,PR1,0,1,1');f.meta.Group='A';
+    const prior=drawSecondaryLearning;let draws=0;
+    drawSecondaryLearning=(...args)=>{draws++;return prior(...args)};
+    try{learningView([f]);return {draws,note:$('learnBreakpointCoverage').textContent,index:$('learnBreakpointIndex').textContent}}finally{drawSecondaryLearning=prior}
+   });
+   assert.equal(result.draws,1);assert.match(result.note,/Available runs shown/);assert.match(result.index,/At least two complete bins/);
+   await page.waitForFunction(()=>$('learnBreakpointCurve').data?.some(t=>t.y?.includes(1)));
+  }finally{await context.close()}
+ });
  await check('Stylesheets load and theme switches preserve responsive layout',async()=>{
   for(const width of [1440,390]){
    const {page,context,errors}=await fresh(width,900);

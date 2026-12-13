@@ -133,7 +133,7 @@ function runScientificValidation(){
   test('Clustering contrast clips colors without changing z scores',true,()=>clusterHeatColor(4,2)===clusterHeatColor(2,2)&&clusterHeatColor(-4,2)===clusterHeatColor(-2,2)&&clusterHeatColor(0,2)==='rgb(238,238,238)');
   test('Timestamp parser',T,()=>time('01:01:2025 18:00:00'));
   test('Malformed AM PM hours rejected and noon midnight preserved',true,()=>['00:00 PM','13:00 PM','25:00 AM'].every(h=>!finite(time('01:01:2025 '+h)))&&time('01:01:2025 12:00 AM')===Date.UTC(2025,0,1)&&time('01:01:2025 12:00 PM')===Date.UTC(2025,0,1,12));
-  test('RL unknown reward omitted and next retained choice resets',true,()=>{const a=[row(0),row(1/3600,'Pellet'),row(2/3600),row(3/3600,'Poke'),row(4/3600,'Right'),row(5/3600,'Left')],r=rlTrialData(a);return r.unknown===1&&r.data.length===3&&r.data[0].reward===1&&r.data[1].reset&&!r.data[2].reset});
+  test('RL unknown reward omitted and next retained choice resets',true,()=>{const a=[row(0),row(1/3600,'Pellet'),row(2/3600),row(3/3600,'Poke'),row(4/3600,'Right'),row(5/3600,'Left'),row(125/3600,'Status')],r=rlTrialData(a);return r.unknown===1&&r.data.length===3&&r.data[0].reward===1&&r.data[1].reset&&!r.data[2].reset});
   test('Reversal attainment includes unsuccessful observed reversals',true,()=>{const a=[row(0),...Array.from({length:5},(_,i)=>row((i+1)/3600,'Right',{rich:'Right'})),...Array.from({length:5},(_,i)=>row((i+6)/3600,'Right',{rich:'Left'}))],m=reversalMetrics(a);return m.Bandit_reversals===2&&m.Reversal_criterion_attainment_pct===50&&m.Reversal_new_side_attainment_pct===50&&m.Trials_to_criterion===5});
   test('FR1 shared observation endpoint includes event-free tail',true,()=>{const f={...rec([row(0),row(1,'Pellet')]),observedStart:T,alignedEnd:T+3*H};return fr1Observation(f).observedTo===3});
 
@@ -360,6 +360,14 @@ function runScientificValidation(){
   test('PR1 segment transition is not a completed block',0,()=>prMetrics([prRow(0,2,'Pellet','a'),prRow(1,0,'Startup','b')]).Numberofblocks);
   const makePRExp=(runs,final=[])=>{let i=0;return [prRow(i++,0,'Status'),...runs.flatMap(prices=>[...prices.map((fr,b)=>({...prRow(i++,b+1),fr})),prRow(i++,0,'Status')]),...final.map((fr,b)=>({...prRow(i++,b+1),fr}))]};
   test('PR aligned bins pool effort and preserve completed run order',[3,2,2],()=>{const runs=[{breakpoint:2,rows:[row(0,'Left'),row(1,'Left'),row(2,'Pellet'),row(3,'Pellet'),row(4,'Status')]},{breakpoint:4,rows:[row(5,'Right'),row(6,'Right'),row(7,'Left'),row(8,'Left'),row(9,'Pellet'),row(10,'Status')]}];return [prRunBinValue(runs,'MedianBreakPoint'),prRunBinValue(runs,'PokesPerPellet'),prRunBinValue(runs,'Left_Poke')*3]});
+  test('PR Learning Stats and CSV use identical run-aligned slopes',[10,20,-10,-20,true],()=>{
+   const old=[selectedProtocol,gx,gh,picked,learningPRAlignment,learningBinRuns,learningCoveragePct];try{
+    selectedProtocol='PR1';gx='Group';gh='';picked=['MedianBreakPoint'];learningPRAlignment='runs';learningBinRuns=1;learningCoveragePct=100;
+    const fs=[[1,2,3],[1,3,5],[5,4,3],[5,3,1]].map((counts,i)=>{const f={...rec(makePRExp(counts.map(n=>Array.from({length:n},(_,j)=>j+1))),'pr'+i+'.csv'),sessionType:'PR1',meta:{Session_type:'PR1',Group:i<2?'A':'B'}};calc(f);return f});
+    const key=prBreakpointLearningSpec.key,rows=selectedLearningMetricRows(fs),pts=statsDatasets(fs).find(d=>d.source==='Learning'&&d.metric===key)?.pts;
+    return [...fs.map(f=>rows.get(f)[key]),JSON.stringify(pts?.map(p=>p.y))===JSON.stringify(fs.map(f=>rows.get(f)[key]))];
+   }finally{[selectedProtocol,gx,gh,picked,learningPRAlignment,learningBinRuns,learningCoveragePct]=old}
+  });
   test('PR shared learning excludes missing metrics from every curve',true,()=>{const oldG=gx,oldH=gh,oldCoverage=learningCoveragePct;try{gx='Group';gh='';learningCoveragePct=100;const make=(name,valid)=>({name,meta:{Group:'A'},rows:makePRExp([[1,2],[1,3],[1,4]]).map(r=>({...r,rt:valid?.5:NaN}))});const specs=[prBreakpointLearningSpec,{...secondaryLearningSpecs.find(s=>s.metric==='RetrievalTime'),run:true}],result=prSharedLearning([make('good',true),make('missing',false)],specs,1);return [...result.values()].every(r=>r.cutoff===3&&r.included.length===1&&r.included[0].f.name==='good')}finally{gx=oldG;gh=oldH;learningCoveragePct=oldCoverage}});
   test('PR breakpoint learning preserves chronological order and median bins',[[2,4,3,1],[3,2]],()=>{const rows=makePRExp([[1,2],[1,2,3,4],[1,2,3],[1]],[1,100]);return [breakpointLearningBins(rows,false,1),breakpointLearningBins(rows,false,2)]});
   test('PRExp breakpoint learning uses completed valid prices in chronological order',[[8,2,6],[5]],()=>{const rows=makePRExp([[1,8],[1,2],[2,1],[1,6]],[1,100]);return [breakpointLearningBins(rows,true,1),breakpointLearningBins(rows,true,2)]});
@@ -426,7 +434,7 @@ function runScientificValidation(){
   test('Poke rate includes distinct event types',true,()=>{const f=rec([row(0),row(1/60,'LeftWithPellet')]);calc(f);return f.m.All_pokes===2&&Math.abs(f.m.Pokes_per_minute-1)<1e-8&&Math.abs(f.m.All_pokes_per_minute-2)<1e-8});
   test('Same-second distinct pellets retained',2,()=>mealData(rec([row(0,'Pellet',{pc:1}),row(0,'Pellet',{pc:2})])).metrics.Meal_pellets_within);
   test('Explicit synchronization preserved',true,()=>{const saved={...slice};try{slice.syncManual=true;slice.syncMode='ClockTime';applyDefaultSynchronization([rec([row(0),row(.25)])]);return slice.syncMode==='ClockTime'}finally{Object.assign(slice,saved)}});
-  test('Empirical reward rate known synthetic',.5,()=>{const f=rec([row(0),row(1/3600,'Pellet'),row(2/3600)]);calc(f);return f.m.Empirical_high_reward_probability});
+  test('Empirical reward rate known synthetic',.5,()=>{const f=rec([row(0),row(1/3600,'Pellet'),row(2/3600),row(122/3600,'Status')]);calc(f);return f.m.Empirical_high_reward_probability});
   test('Short recordings default to no synchronization','None',()=>defaultSynchronization([rec([row(0),row(.25)])]));
   test('Multiday recordings default to clock synchronization','ClockTime',()=>defaultSynchronization([rec([row(0),row(48)])]));
   test('Mixed durations protect short recordings','None',()=>defaultSynchronization([rec([row(0),row(48)]),rec([row(0),row(.25)])]));
@@ -434,6 +442,15 @@ function runScientificValidation(){
   test('Empty analysis identifies trial window problem',true,()=>{const saved={...slice};try{Object.assign(slice,sliceDefaults,{syncMode:'None',mode:'Trials',trialEdge:'First',trialN:300});return emptyAnalysisReasons([rec([row(0),row(.25)])])[0][0].startsWith('Data selection')}finally{Object.assign(slice,saved)}});
   test('PR1 excludes partial initial run',0,()=>prMetrics([prRow(0,5),prRow(1,0,'Status'),prRow(2,1)]).Numberofblocks);
   test('PR1 excludes unfinished earlier segment',2,()=>prMetrics([prRow(0,0,'Startup','a'),prRow(1,9,'Pellet','a'),prRow(2,0,'Startup','b'),prRow(3,2,'Pellet','b'),prRow(4,0,'Status','b')]).MaxBreakPoint);
+  test('Time-filtered reward attribution preserves original choice outcomes and retained pellet totals',[true,true,1,1,2],()=>{
+   const source=[row(0),row(1/3600,'Pellet'),row(2/3600),row(3/3600,'Pellet')],retained=source.slice(0,3);registerTrialSource(retained,source);const f=rec(retained);calc(f);const a=trials(retained);
+   return [a[0].reward,a[1].reward,f.m.Total_pellets,f.m.Empirical_high_reward_probability,rlTrialData(retained).data.filter(t=>t.reward===1).length];
+  });
+  test('Unobserved terminal choice is unknown',[true,1,0],()=>{const a=[row(0),row(1/3600,'Status')],r=rlTrialData(a);return [trials(a)[0].rewardUnknown,r.unknown,r.data.length]});
+  test('Probable PR restart never completes a run but ordinary block reset does',[true,0,0,false,1,1],()=>{
+   const make=restart=>[row(0,'Status',{lc:0,rc:0,pc:0,bpc:0}),row(1/3600,'Pellet',{lc:20,rc:20,pc:12,bpc:12}),row(2/3600,'Status',{lc:restart?0:20,rc:restart?0:20,pc:restart?0:12,bpc:0}),row(3/3600,'Left',{lc:restart?1:21,rc:restart?0:20,pc:restart?0:12,bpc:0})];
+   return [true,false].flatMap(reset=>{const a=make(reset);markCounterRestarts(a);return [inferredCounterRestarts.has(a[2]),completedPRRuns(a).length,recordingBlocks(a,true).filter(b=>b.complete).length]});
+  });
   test('Reward not carried across restart',false,()=>trials([row(0),row(1/3600,'Startup'),row(2/3600,'Pellet')])[0].reward);
   test('Delayed pellet not attributed to old choice',false,()=>trials([row(0),row(121/3600,'Pellet')])[0].reward);
   test('Bandit schedules distinguished','Bandit 80/20',()=>banditSchedule(rec([row(0,'Left',{pl:80,pr:20}),row(1,'Right',{pl:20,pr:80})])));

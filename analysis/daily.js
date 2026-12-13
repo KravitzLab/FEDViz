@@ -43,7 +43,7 @@ function dailyRecords(f){
   if(!bins[i].length)continue;
    const missing=gaps.reduce((s,[a,z])=>s+Math.max(0,Math.min(z,b.end)-Math.max(a,b.start)),0)/3600000,observed=Math.max(0,b.hours-missing);
   const r={...f,rows:bins[i],profile:null,observedStart:b.start,alignedStart:b.start,alignedEnd:b.end,dailyDay:b.day,dailyStart:b.start,dailyEnd:b.end};
-  sliceSourceRows.set(r,source);r.observedDurationHours=observed;r.dailyHours=observed;r.dailyMissingHours=missing;calc(r);records.push(r);
+  sliceSourceRows.set(r,source);registerTrialSource(r.rows,source);r.observedDurationHours=observed;r.dailyHours=observed;r.dailyMissingHours=missing;calc(r);records.push(r);
  }
  dailyCache.set(f.rows,{source,signature,records});return records;
 }

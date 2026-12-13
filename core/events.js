@@ -26,7 +26,7 @@ function saveMetricsExport(){
  const recordings=analyzed().filter(f=>view!=='Meal analysis'||secondsOK(f));const common=recordings.length&&recordings.every(isFR1)?new Map(fr1TotalRecords(recordings,true).map(f=>[f.name,summary(f).Total_pellets])):new Map(),commonHours=common.size?fr1CommonHours(recordings):NaN;
  const multivariate=['Correlational analyses','PCA'].includes(view);
  const values=multivariate?new Map(correlationMetricRows(recordings).map(({f,v})=>[f,v])):new Map();
- const learning=view==='Learning'?selectedLearningMetricRows(recordings):view==='Stats'?new Map(taskLearningRecords(recordings).records.map(r=>[r.f,r.v])):new Map();
+ const learning=['Learning','Stats'].includes(view)&&recordings.length&&!recordings.every(isBeam)?selectedLearningMetricRows(recordings):new Map();
  // Stats reports the start of the source analysis unit, before the current time filter.
  // A combined BEAM mouse is an analysis unit, not an entry in the source-file list.
  const originalStarts=view==='Stats'?new Map((beamOnly()?selectedAnalysisUnits():files).map(f=>{

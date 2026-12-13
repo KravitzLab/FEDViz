@@ -48,7 +48,7 @@ function recordingBlocks(rows,pr){
  const finish=(end,complete,marker=-1)=>{if(end>=start)blocks.push({start,end,initial,complete,marker})};
  for(let i=0;i<rows.length;i++){
   const r=rows[i],b=r.bpc,side=['Left','Right'].includes(r.rich)?r.rich:'';
-  const restart=pr?explicitRecordingBoundary(prev,r):recordingSequenceBoundary(prev,r);
+  const restart=recordingSequenceBoundary(prev,r);
   if(!prev||restart){if(prev)finish(i-1,false);start=i;initial=finite(b)&&b===0;counter=null;rich='';pendingReset=false}
   const reset=!restart&&counter!==null&&finite(b)&&b===0&&counter>0;
   const reversal=!pr&&!restart&&rich&&side&&side!==rich;
@@ -115,7 +115,7 @@ function computeRawSliceRows(f){return computeRawSliceWindow(f).rows}
 const selectionCache=new WeakMap(),sliceSourceRows=new WeakMap();
 const perfCounts={selectionHits:0,selectionMisses:0,metricHits:0,metricMisses:0,metricMs:0,qcPlots:0,reversalHits:0,reversalMisses:0};
 function selectionSignature(f){return JSON.stringify([slice.mode,slice.trialN,slice.trialEdge,slice.timeN,slice.timeEdge,slice.syncMode,slice.syncMinute,slice.syncDay,slice.omitInitialBlock,slice.omitFinalBlock,effectiveSession(f)])}
-function selectionEntry(f){const key=selectionSignature(f),old=selectionCache.get(f);if(old&&old.key===key&&old.source===f.rows){perfCounts.selectionHits++;return old}perfCounts.selectionMisses++;const window=computeRawSliceWindow(f),raw=window.rows,rows=trimIncompleteBlocks(f,raw),entry={key,source:f.rows,raw,rows,window};selectionCache.set(f,entry);return entry}
+function selectionEntry(f){const key=selectionSignature(f),old=selectionCache.get(f);if(old&&old.key===key&&old.source===f.rows){perfCounts.selectionHits++;return old}perfCounts.selectionMisses++;const window=computeRawSliceWindow(f),raw=window.rows,rows=trimIncompleteBlocks(f,raw),entry={key,source:f.rows,raw,rows,window};registerTrialSource(raw,f.rows);registerTrialSource(rows,f.rows);selectionCache.set(f,entry);return entry}
 function rawSliceRows(f){return selectionEntry(f).raw}
 function sliceRows(f){return selectionEntry(f).rows}
 const qcSliceCache=new WeakMap();

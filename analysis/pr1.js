@@ -26,7 +26,7 @@ function prFit(P,Q,fixed){
 function completedPRRuns(rows){
  const runs=[];let pending=[],started=false,prev=null,lastBpc=null;
  for(const r of rows){
-  if(!prev||r.concat!==prev.concat||r.e==='Startup'||(finite(r.t)&&finite(prev.t)&&r.t<prev.t)){pending=[];started=false;prev=null;lastBpc=null}
+  if(!prev||recordingSequenceBoundary(prev,r)){pending=[];started=false;prev=null;lastBpc=null}
   if(finite(r.bpc)&&r.bpc===0){
    if(started&&lastBpc>0){runs.push({rows:[...pending,r],breakpoint:lastBpc});pending=[r]}else if(started)pending.push(r);else pending=[r];started=true;
   }else if(started)pending.push(r);
