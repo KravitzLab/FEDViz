@@ -42,9 +42,33 @@ export async function checkBanditRestarts(page){
   const serialized=JSON.parse(JSON.stringify({name:parsed.name,rows:parsed.rows,baseMeta:parsed.baseMeta,sessionType:parsed.sessionType,secondsOK:parsed.secondsOK}));
   const decoded=decodeSessionRecording(serialized,{names:new Set(),meta:new Map()});
   const window=parsed.rows.slice(i-4,i+1);
+  // The first post-restart choice (trial 24) has no observed outcome in this
+  // truncated acquisition. Do not turn it into a known loss.
+  const truncated=rlTrialData(window),terminalUnknown=trials(window).at(-1)?.rewardUnknown===true;
+  const nextChoice=parsed.rows.findIndex((r,j)=>j>i&&choice(r));
+  const nextPellet=parsed.rows.findIndex((r,j)=>j>nextChoice&&r.e==='Pellet');
+  const extended=parsed.rows.slice(i-4,nextPellet+1),extendedRL=rlTrialData(extended);
+  // When the original acquisition is available, recover the known loss at
+  // trial 24 from the subsequent choice, even though that choice is filtered out.
+  const filtered=window.slice();registerTrialSource(filtered,parsed.rows);
+  const filteredRL=rlTrialData(filtered);
+  // Trial 25 is rewarded; filtering immediately before its pellet must not
+  // change its reward outcome or reset the model a second time.
+  const beforePellet=parsed.rows.slice(i-4,nextChoice+1);registerTrialSource(beforePellet,parsed.rows);
+  const recovered=rlTrialData(beforePellet);
+  const shortWindowChecks={
+   terminalUnknown,unknown:truncated.unknown,
+   retainedChoices:truncated.data.length,
+   observedReset:extendedRL.data.at(-2)?.reset===true,
+   observedReward:extendedRL.data.at(-1)?.reward,
+   filteredReset:filteredRL.data.at(-1)?.reset===true,
+   filteredReward:filteredRL.data.at(-1)?.reward,
+   recoveredReward:recovered.data.at(-1)?.reward,
+   recoveredReset:recovered.data.at(-1)?.reset
+  };
   const legacy=source('restart','20');
   Object.assign(slice,{mode:'Trials',trialEdge:'First',trialN:25});
-  const result={values,restored:summarize(decoded),markIsRealChoice:choice(parsed.rows[i]),markersWereNotSerialized:!Object.hasOwn(serialized.rows[i],'inferredRestart'),shortWindowRL:rlTrialData(window).data.at(-1)?.reset===true,qcWindow:profile(qcSlice(parsed)).switches,choiceStartsWindow:!recordingSequenceBoundary(null,parsed.rows[i]),legacy:{supportsSwitchMinimum:supportsSwitchMinimum(legacy),switches:profile(qcSlice(legacy)).switches},investigation:investigationWarnings(parsed).find(([kind])=>kind==='Counter resets')?.[1]};
+  const result={values,restored:summarize(decoded),markIsRealChoice:choice(parsed.rows[i]),markersWereNotSerialized:!Object.hasOwn(serialized.rows[i],'inferredRestart'),shortWindowChecks,qcWindow:profile(qcSlice(parsed)).switches,choiceStartsWindow:!recordingSequenceBoundary(null,parsed.rows[i]),legacy:{supportsSwitchMinimum:supportsSwitchMinimum(legacy),switches:profile(qcSlice(legacy)).switches},investigation:investigationWarnings(parsed).find(([kind])=>kind==='Counter resets')?.[1]};
   files=[parsed];selectedProtocol=recordingProtocol(parsed);await rememberDataset();
   return result;
  });
@@ -73,7 +97,12 @@ export async function checkBanditRestarts(page){
  assert.deepEqual(result.restored,values.restart);
  assert.equal(result.markIsRealChoice,true);
  assert.equal(result.markersWereNotSerialized,true);
- assert.equal(result.shortWindowRL,true);
+ assert.deepEqual(result.shortWindowChecks,{
+  terminalUnknown:true,unknown:1,retainedChoices:2,
+  observedReset:true,observedReward:1,
+  filteredReset:true,filteredReward:0,
+  recoveredReward:1,recoveredReset:false
+ });
  assert.equal(result.qcWindow,0);
  assert.equal(result.choiceStartsWindow,true);
  assert.deepEqual(result.legacy,{supportsSwitchMinimum:true,switches:0});
