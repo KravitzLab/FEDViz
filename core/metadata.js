@@ -16,6 +16,10 @@ const keyDailyPath=r=>normalizedKeyPath(r.name).replace(/_20\d{2}(?:0[1-9]|1[0-2
 const keyIDToken=k=>String(k.Mouse_ID||k.id||'').trim().toLowerCase();
 // The connector's line directory (not a task or archive) bounds workbook aliases.
 const sspKeyScope=path=>normalizedKeyPath(path).match(/^(?:.*?\/)?behavior\/\d+_[^/]+(?=\/)/)?.[0]||'';
+// Public GitHub keys are bound to the immutable commit recorded in the path.
+const githubKeyScope=path=>normalizedKeyPath(path).match(/^github\.com\/[^/]+\/[^/]+\/[a-f0-9]{40}(?=\/)/)?.[0]||'';
+const recordingKeyScope=path=>githubKeyScope(path)||sspKeyScope(path);
+const connectorKeyScope=row=>row._fedvizGitHubKeyScope||row._fedvizSSPKeyScope||'';
 // Batch-local structural lookup. Read mutable metadata identities at match time.
 function buildKeyMatchIndex(entries,recordings){
  const named=new Map(),ids=new Map(),patterns=[],paths=new Map(),stems=new Map(),aliases=new Map(),dailyPaths=new Map(),dailyAliases=new Map(),beamPaths=new Map(),beamBases=new Map();
@@ -36,17 +40,17 @@ function buildKeyMatchIndex(entries,recordings){
   add(dailyPaths,d,r);add(dailyAliases,archiveRelativeKeyPath(d),r);
   if(isBeam(r)){add(beamPaths,d,r);add(beamBases,d.split('/').pop(),r)}
  }
- return {named,ids,simpleIDs,complexIDs,paths,stems,aliases,dailyPaths,dailyAliases,beamPaths,beamBases,scoped:entries.some(k=>k._fedvizSSPKeyScope)};
+ return {named,ids,simpleIDs,complexIDs,paths,stems,aliases,dailyPaths,dailyAliases,beamPaths,beamBases,scoped:entries.some(connectorKeyScope)};
 }
 function keyMatches(f,entries,recordings,index=buildKeyMatchIndex(entries,recordings),allowUnscoped=true){
- const path=normalizedKeyPath(f.name),base=path.split('/').pop(),scope=index.scoped?sspKeyScope(path):'';
- const visible=k=>k._fedvizSSPKeyScope?k._fedvizSSPKeyScope===scope:allowUnscoped;
+ const path=normalizedKeyPath(f.name),base=path.split('/').pop(),scope=index.scoped?recordingKeyScope(path):'';
+ const visible=k=>connectorKeyScope(k)?connectorKeyScope(k)===scope:allowUnscoped;
  const at=(p,exact=false)=>{
   const matches=index.named.get(p)||[];
   if(!index.scoped&&(allowUnscoped||exact))return matches;
-  return matches.filter(k=>exact&&!k._fedvizSSPKeyScope||visible(k));
+  return matches.filter(k=>exact&&!connectorKeyScope(k)||visible(k));
  };
- const peers=(matches,peers)=>matches.every(k=>k._fedvizSSPKeyScope)?peers.filter(r=>sspKeyScope(r.name)===scope):peers;
+ const peers=(matches,peers)=>matches.every(connectorKeyScope)?peers.filter(r=>recordingKeyScope(r.name)===scope):peers;
  // A direct recording path takes precedence over an archive-relative alias.
  // A full internal path shared by multiple archives needs a qualified Key.
  function archiveHits(path,daily=false){
@@ -112,16 +116,16 @@ function keyMatches(f,entries,recordings,index=buildKeyMatchIndex(entries,record
  return ordered(visibleItems([...simple,...index.complexIDs.filter(o=>o.pattern.test(base))]));
 }
 function match(f,recordings=files,index){if(!key.length)return;applyKeyHits(f,keyMatches(f,key,recordings,index))}
-function applyKeyHits(f,hits){f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,_fedvizSSPKeyScope,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
+function applyKeyHits(f,hits){f.status=hits===null||hits.length>1?'Ambiguous':hits.length===1?'Matched':'Unmatched';if(hits?.length===1){const {filename,_fedvizSSPKeyScope,_fedvizGitHubKeyScope,...meta}=hits[0];Object.assign(f.meta,meta);if(String(meta.Mouse_ID||meta.id||'').trim()){f.meta.Mouse_ID=String(meta.Mouse_ID||meta.id).trim();delete f.generatedMouseID}}}
 
-// A legacy, unscoped workbook may be reused automatically only within the same known line.
+// A legacy, unscoped workbook may be reused automatically only within the same known connector scope.
 function appendAllowsUnscopedKey(f,previousScopes,sspImport){
- return !sspImport||previousScopes.size===1&&previousScopes.has(sspKeyScope(f.name))&&!previousScopes.has('');
+ return !sspImport||previousScopes.size===1&&previousScopes.has(recordingKeyScope(f.name))&&!previousScopes.has('');
 }
 // Merge a separately imported Key without changing recordings already matched.
 function mergeAppendedKeys(oldKey,newKey,oldFiles,newFiles,sspImport=false,supplementOnly=false){
- const oldIndex=buildKeyMatchIndex(oldKey,oldFiles),newIndex=buildKeyMatchIndex(newKey,supplementOnly?oldFiles:newFiles),newHits=new Map(),qualified=new Map(),combined=[...oldFiles,...newFiles],previousScopes=new Set(oldFiles.map(f=>sspKeyScope(f.name)));let combinedIndex;
- const identity=r=>r.filename?'file:'+(sspKeyScope(r.filename)?'':r._fedvizSSPKeyScope||'')+'|'+normalizedKeyPath(r.filename):'id:'+(r._fedvizSSPKeyScope||'')+'|'+keyIDToken(r);
+ const oldIndex=buildKeyMatchIndex(oldKey,oldFiles),newIndex=buildKeyMatchIndex(newKey,supplementOnly?oldFiles:newFiles),newHits=new Map(),qualified=new Map(),combined=[...oldFiles,...newFiles],previousScopes=new Set(oldFiles.map(f=>recordingKeyScope(f.name)));let combinedIndex;
+ const identity=r=>r.filename?'file:'+(recordingKeyScope(r.filename)?'':connectorKeyScope(r))+'|'+normalizedKeyPath(r.filename):'id:'+connectorKeyScope(r)+'|'+keyIDToken(r);
  const pin=(f,hit)=>{const row={...hit,filename:f.name};qualified.set(identity(row),row)};
  for(const f of oldFiles)if(f.status==='Matched'){const hits=keyMatches(f,oldKey,oldFiles,oldIndex);if(hits?.length===1)pin(f,hits[0])}
  const targets=supplementOnly?oldFiles.filter(f=>f.status!=='Matched'):newFiles;
@@ -169,7 +173,7 @@ function keyCoverageText(counts){
 }
 
 function importedKeyFields(row){
- const {filename,_fedvizSSPKeyScope,...fields}=row;
+ const {filename,_fedvizSSPKeyScope,_fedvizGitHubKeyScope,...fields}=row;
  const id=String(fields.Mouse_ID||fields.id||'').trim();
  if(id)fields.Mouse_ID=id;
  return fields;
@@ -204,7 +208,7 @@ function reconcileAppendedKey(f,previousRecordings,recordings,previousIndex,curr
  }
 }
 
-function keyRow(r){let out={},canonical={exclude:'Exclude',id:'id',group:'Group',filename:'filename',file:'filename',mouseid:'Mouse_ID',sessiontype:'Session_type',sex:'Sex',genotype:'Genotype',strain:'Strain',weight5friday:'Weight5_Friday',weightbaseline:'Weight_Baseline',weightfinal:'Weight_Final',weightgain:'Weight_gain',weightgainpct:'Weight_gain_pct'};for(let [k,v] of Object.entries(r)){let n=norm(k);if(n&&n!=='exclusionnotes'&&n!=='fedvizsspkeyscope'&&v!=null&&String(v).trim())out[canonical[n]||k.replace(/\$/g,'').trim()]=String(v).trim()}return out}
+function keyRow(r){let out={},canonical={exclude:'Exclude',id:'id',group:'Group',filename:'filename',file:'filename',mouseid:'Mouse_ID',sessiontype:'Session_type',sex:'Sex',genotype:'Genotype',strain:'Strain',weight5friday:'Weight5_Friday',weightbaseline:'Weight_Baseline',weightfinal:'Weight_Final',weightgain:'Weight_gain',weightgainpct:'Weight_gain_pct'};for(let [k,v] of Object.entries(r)){let n=norm(k);if(n&&n!=='exclusionnotes'&&n!=='fedvizsspkeyscope'&&n!=='fedvizgithubkeyscope'&&v!=null&&String(v).trim())out[canonical[n]||k.replace(/\$/g,'').trim()]=String(v).trim()}return out}
 
 // Prefer explicit identifiers. Strip only recognizable recording dates, task labels and FED device prefixes when a subject label remains.
 function plausibleInferredMouseID(filename){
@@ -224,7 +228,7 @@ function fillMissingMouseIDs(recordings){
   if(String(f.meta.Mouse_ID||'').trim()&&f.meta.Mouse_ID!==f.generatedMouseID)continue;
   const explicit=String(f.meta.id||'').trim();
   // Restore explicit key IDs even when an older session marked the same value as generated.
-  const hits=key.length&&(f.status==='Matched'||!sspKeyScope(f.name))?keyMatches(f,key,recordings,index??=buildKeyMatchIndex(key,recordings)):[];
+  const hits=key.length&&(f.status==='Matched'||!recordingKeyScope(f.name))?keyMatches(f,key,recordings,index??=buildKeyMatchIndex(key,recordings)):[];
   const keyID=hits?.length===1?String(hits[0].Mouse_ID||hits[0].id||'').trim():'';
   if(keyID||explicit){f.meta.Mouse_ID=keyID||explicit;delete f.generatedMouseID;continue}
   // Repeated IDs are expected across tasks. Cross-task matching rejects duplicates within a task.

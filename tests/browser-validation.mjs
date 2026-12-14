@@ -1,5 +1,6 @@
 import {checkDiscoverySubjectScope} from './discovery-subject-scope.mjs';
 import {checkScopedAndSupplementalKeys} from './scoped-key-import.mjs';
+import {checkGitHubDataset} from './github-dataset-browser.mjs';
 import { chromium, firefox } from 'playwright';
 import assert from 'node:assert/strict';
 import {checkExtendedReference,checkScaleAndRecovery} from './extended-reference.mjs';
@@ -110,6 +111,7 @@ try{
    assert.equal(await arrow.isVisible(),false);
   }finally{await context.close()}
  });
+ await check('Public GitHub dataset connector preserves paths, keys and existing data',()=>checkGitHubDataset({fresh}));
  await check('Discovery matches Mouse IDs across tasks only within the same Behavior line',()=>checkDiscoverySubjectScope({fresh,tab}));
  await check('Task comparison keeps meal-ineligible recordings exportable and task groups separate',async()=>{
   const {page,context,errors}=await fresh();
