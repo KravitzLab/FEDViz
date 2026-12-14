@@ -32,10 +32,19 @@ const WIN_STAY_MAX_MS=600000,LOSE_SHIFT_MAX_MS=120000;
 function eligibleChoicePair(x,y){const dt=y.t-x.t;return !x.rewardUnknown&&x.concat===y.concat&&dt>=0&&dt<=(x.reward?WIN_STAY_MAX_MS:LOSE_SHIFT_MAX_MS)}
 function behavior(rows){let wins=0,stays=0,loss=0,shifts=0;const a=trials(rows);for(let i=0;i<a.length-1;i++){const x=a[i],y=a[i+1],dt=y.t-x.t;if(!eligibleChoicePair(x,y))continue;if(x.reward){wins++;stays+=x.e===y.e}else{loss++;shifts+=x.e!==y.e}}return {'Win-stay':wins?stays/wins:NaN,'Lose-shift':loss?shifts/loss:NaN,PeakAccuracy:mean(preReversalObservations(rows).map(o=>o.value))}}
 
+function eligibleReversalCore(a,j){
+ const before=a[j-1],after=a[j];
+ return j>=11&&j+11<=a.length&&probabilityChoiceEligible(before)&&probabilityChoiceEligible(after)&&before.rich!==after.rich&&a.slice(j-11,j+11).every((r,i)=>probabilityChoiceEligible(r)&&r.concat===after.concat&&r.rich===(i<11?before.rich:after.rich));
+}
+function reversalRecoverySlope(sum,n){
+ // OLS with intercept, x=0..5, mean(x)=2.5, sum squared deviations=17.5.
+ return n?sum.reduce((total,v,i)=>total+(i-2.5)*v,0)/(17.5*n):NaN;
+}
 function reversalMetrics(rows){
- const a=trials(rows),post=[],cost=[],perseveration=[],criterion=[],pre=[],total={n:0},eligible={n:0};
+ const a=trials(rows),post=[],cost=[],perseveration=[],criterion=[],pre=[],total={n:0},eligible={n:0},recovery=new Float64Array(6);let recoveryN=0;
  for(let j=1;j<a.length;j++){
   const l=a[j-1],r=a[j];if(l.concat!==r.concat||!probabilityChoiceEligible(l)||!probabilityChoiceEligible(r)||l.rich===r.rich)continue;total.n++;
+  if(eligibleReversalCore(a,j)){recoveryN++;for(let k=0;k<6;k++)recovery[k]+=+(a[j+k].e===r.rich)}
   const before=[],after=[];for(let k=j-2;k>=0&&before.length<10;k--){if(!probabilityChoiceEligible(a[k])||a[k].concat!==r.concat||a[k].rich!==l.rich)break;before.push(+(a[k].e===l.rich))}
   for(let k=j;k<a.length;k++){if(!probabilityChoiceEligible(a[k])||a[k].concat!==r.concat||a[k].rich!==r.rich)break;after.push(+(a[k].e===r.rich))}
   if(after.length>=5)post.push(mean(after.slice(0,5)));
@@ -43,7 +52,7 @@ function reversalMetrics(rows){
   const firstCorrect=after.indexOf(1);if(firstCorrect>=0)perseveration.push(firstCorrect);
   for(let k=4;k<after.length;k++)if(after.slice(k-4,k+1).reduce((s,v)=>s+v,0)>=4){criterion.push(k+1);break}
  }
- return {Bandit_reversals:total.n,Bandit_reversals_eligible:eligible.n,PostReversalAccuracy5:mean(post),Reversal_cost:mean(cost),Perseveration_choices:mean(perseveration),Perseveration_observed:perseveration.length,Trials_to_criterion:mean(criterion),Criterion_reversals:criterion.length,Reversal_criterion_attainment_pct:total.n?100*criterion.length/total.n:NaN,Reversal_new_side_attainment_pct:total.n?100*perseveration.length/total.n:NaN,PostReversal_n:post.length};
+ return {Reversal_recovery_slope:reversalRecoverySlope(recovery,recoveryN),Reversal_recovery_n:recoveryN,Bandit_reversals:total.n,Bandit_reversals_eligible:eligible.n,PostReversalAccuracy5:mean(post),Reversal_cost:mean(cost),Perseveration_choices:mean(perseveration),Perseveration_observed:perseveration.length,Trials_to_criterion:mean(criterion),Criterion_reversals:criterion.length,Reversal_criterion_attainment_pct:total.n?100*criterion.length/total.n:NaN,Reversal_new_side_attainment_pct:total.n?100*perseveration.length/total.n:NaN,PostReversal_n:post.length};
 }
 
  // Five-lag signed rewarded/unrewarded choice model. Ridge penalty prevents separation.
