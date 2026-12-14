@@ -66,9 +66,22 @@ export async function checkBanditRestarts(page){
    recoveredReward:recovered.data.at(-1)?.reward,
    recoveredReset:recovered.data.at(-1)?.reset
   };
+  // A completed observation window remains a known loss at a later boundary.
+  const row=(e,t)=>({e,t,concat:0}),left=row('Left',0),status=row('Status',120000),short=row('Status',30000),restart=row('Startup',180000),poke=row('Poke',120000),earlyPoke=row('Poke',119999),reward=row('Pellet',1000),right=row('Right',180001);
+  const inferred=row('Status',180000);inferredCounterRestarts.add(inferred);
+  const outcome=rows=>{const a=trials(rows);return a[0].reward?'reward':a[0].rewardUnknown?'unknown':'loss'};
+  const completeSource=[left,status,restart,right],completeFiltered=[left];registerTrialSource(completeFiltered,completeSource);
+  const rewardBoundaryChecks={
+   terminal:outcome([left,status]),restart:outcome(completeSource),
+   shortRestart:outcome([left,short,restart]),poke:outcome([left,poke]),
+   reward:outcome([left,reward,restart]),earlyPoke:outcome([left,earlyPoke]),
+   inferred:outcome([left,status,inferred]),filtered:outcome(completeFiltered),
+   segments:trials(completeSource).map(x=>x.concat),
+   noCrossReward:outcome([left,short,row('Startup',40000),row('Pellet',41000)])
+  };
   const legacy=source('restart','20');
   Object.assign(slice,{mode:'Trials',trialEdge:'First',trialN:25});
-  const result={values,restored:summarize(decoded),markIsRealChoice:choice(parsed.rows[i]),markersWereNotSerialized:!Object.hasOwn(serialized.rows[i],'inferredRestart'),shortWindowChecks,qcWindow:profile(qcSlice(parsed)).switches,choiceStartsWindow:!recordingSequenceBoundary(null,parsed.rows[i]),legacy:{supportsSwitchMinimum:supportsSwitchMinimum(legacy),switches:profile(qcSlice(legacy)).switches},investigation:investigationWarnings(parsed).find(([kind])=>kind==='Counter resets')?.[1]};
+  const result={values,restored:summarize(decoded),markIsRealChoice:choice(parsed.rows[i]),markersWereNotSerialized:!Object.hasOwn(serialized.rows[i],'inferredRestart'),shortWindowChecks,rewardBoundaryChecks,qcWindow:profile(qcSlice(parsed)).switches,choiceStartsWindow:!recordingSequenceBoundary(null,parsed.rows[i]),legacy:{supportsSwitchMinimum:supportsSwitchMinimum(legacy),switches:profile(qcSlice(legacy)).switches},investigation:investigationWarnings(parsed).find(([kind])=>kind==='Counter resets')?.[1]};
   files=[parsed];selectedProtocol=recordingProtocol(parsed);await rememberDataset();
   return result;
  });
@@ -102,6 +115,11 @@ export async function checkBanditRestarts(page){
   observedReset:true,observedReward:1,
   filteredReset:true,filteredReward:0,
   recoveredReward:1,recoveredReset:false
+ });
+ assert.deepEqual(result.rewardBoundaryChecks,{
+  terminal:'loss',restart:'loss',shortRestart:'unknown',poke:'loss',
+  reward:'reward',earlyPoke:'unknown',inferred:'loss',filtered:'loss',
+  segments:[0,1],noCrossReward:'unknown'
  });
  assert.equal(result.qcWindow,0);
  assert.equal(result.choiceStartsWindow,true);

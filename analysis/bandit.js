@@ -2,15 +2,17 @@
 const banditTrialCache=new WeakMap(),trialSourceRows=new WeakMap(),trialByChoiceRow=new WeakMap();
 // Resolve selected choices against their original acquisition sequence; keep event totals window-local.
 function registerTrialSource(rows,source){if(rows!==source)trialSourceRows.set(rows,trialSourceRows.get(source)||source)}
+// A boundary can censor a choice only when its reward window is incomplete.
+function censorIncompleteRewardWindow(current,lastObserved){if(current&&!current.reward&&(!finite(current.t)||!finite(lastObserved?.t)||lastObserved.t-current.t<120000))current.rewardUnknown=true}
 function trials(rows){const cached=banditTrialCache.get(rows);if(cached)return cached;const out=[],choiceRows=[];let current=null,previous=null,segment=0;for(const r of rows){
- if(recordingSequenceBoundary(previous,r)){if(current&&!current.reward)current.rewardUnknown=true;current=null;segment++}
- if(r.e==='Poke'){if(current&&!current.reward)current.rewardUnknown=true;current=null;segment++;}
+ if(recordingSequenceBoundary(previous,r)){censorIncompleteRewardWindow(current,previous);current=null;segment++}
+ if(r.e==='Poke'){censorIncompleteRewardWindow(current,r);current=null;segment++;}
  else if(choice(r)){current={...r,concat:segment,reward:false};out.push(current);choiceRows.push(r)}
  else if(current&&r.e==='Pellet'&&finite(r.t)&&finite(current.t)&&r.t>=current.t&&r.t-current.t<=120000)current.reward=true;
  previous=r;
  }
  // A terminal choice without a complete observed reward window is censored.
- if(current&&!current.reward&&(!finite(current.t)||!finite(previous?.t)||previous.t-current.t<120000))current.rewardUnknown=true;
+ censorIncompleteRewardWindow(current,previous);
  const source=trialSourceRows.get(rows);
  if(source){trials(source);const byRow=trialByChoiceRow.get(source);for(let i=0;i<out.length;i++){const original=byRow.get(choiceRows[i]);if(original){out[i].reward=original.reward;out[i].rewardUnknown=!!original.rewardUnknown;out[i].concat=original.concat}else if(!out[i].reward)out[i].rewardUnknown=true}}
  trialByChoiceRow.set(rows,new WeakMap(choiceRows.map((r,i)=>[r,out[i]])));banditTrialCache.set(rows,out);return out}
