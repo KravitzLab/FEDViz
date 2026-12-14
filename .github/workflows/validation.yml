@@ -49,6 +49,9 @@ jobs:
           node scripts/generate-dark-css.mjs --check
       - name: Check documentation links and metric reference
         run: node scripts/check-docs.mjs
+      - name: Live public GitHub dataset regression (opt-in)
+        if: matrix.browser == 'chromium' && contains(github.event.pull_request.title, '[live GitHub]')
+        run: node tests/github-dataset-live.mjs --all
       - name: Install browser test dependencies
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1
@@ -57,7 +60,7 @@ jobs:
         env:
           FEDVIZ_TEST_BROWSER: ${{ matrix.browser }}
           # Full Chromium coverage on every change; full Firefox nightly/manual.
-          FEDVIZ_TEST_SCOPE: ${{ matrix.browser == 'chromium' && 'full' || (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full validation]')) && 'full' || 'scientific' }}
+          FEDVIZ_TEST_SCOPE: ${{ matrix.browser == 'chromium' && 'full' || (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full validation]') || contains(github.event.pull_request.title, '[full validation]')) && 'full' || 'scientific' }}
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/fedviz-server.log 2>&1 &
           for attempt in $(seq 1 30); do
