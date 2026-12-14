@@ -194,3 +194,8 @@ test('GitHub connector is off by default, remembers opt-in, resets, and tolerate
  assert.equal(opts.length,2);assert.equal(opts[0].value,'1');assert.match(opts[0].label,/Andrews, Fobbs \+1/);assert.match(opts[1].label,/FR1, Free|Free, FR1/);
  assert.equal(connector.groupingOptions([{path:'Key.csv'}]).length,0);
  });
+
+test('duplicate audit identifies redundant copies and points to the preferred nested recording',()=>{
+ const a={path:'Data/Lab/FR1/M1.csv',sha:'a'.repeat(40)},b={path:'Flat/M1.csv',sha:a.sha},c={path:'Data/Lab/FR1/M2.csv',sha:'b'.repeat(40)};
+ const copies=connector.duplicateCopies([b,c,a]);assert.equal(copies.size,1);assert.equal(copies.get(b),a);assert.equal(copies.has(a),false);
+});

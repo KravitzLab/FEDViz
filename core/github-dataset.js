@@ -90,6 +90,22 @@ const githubDataset = (() => {
  const depth=path=>parent(path).split('/').filter(Boolean).length;
  const keyName=path=>/(?:^|[^a-z0-9])(?:key|metadata)(?:[^a-z0-9]|$)/i.test(path.split('/').pop());
  const kind=path=>/\.zip$/i.test(path)?'archive':/\.xlsx?$/i.test(path)||keyName(path)?'key':'csv';
+ // Git blob hashes identify byte-identical files before downloading.
+ function duplicateCopies(entries,chosen=defaults(entries)){
+  const byHash=new Map();
+  for(const entry of entries){
+   if(!shaPattern.test(entry.sha||''))continue;
+   if(!byHash.has(entry.sha))byHash.set(entry.sha,[]);
+   byHash.get(entry.sha).push(entry);
+  }
+  const copies=new Map();
+  for(const group of byHash.values()){
+   if(group.length<2)continue;
+   const original=group.find(e=>chosen.has(e))||group[0];
+   for(const entry of group)if(entry!==original)copies.set(entry,original);
+  }
+  return copies;
+ }
  function defaults(entries){
   const seen=new Set(),chosen=new Set(),loose=entries.some(e=>kind(e.path)==='csv');
   // Prefer original nested structure over flattened duplicate exports.
@@ -180,7 +196,7 @@ const githubDataset = (() => {
   finally{options.signal?.removeEventListener('abort',cancel)}
   return wrappers;
  }
- return {parseURL,scan,download,defaults,groupForPath,groupingOptions,csvKind,combinedReason,needsIdentityCheck,kind,parent};
+ return {parseURL,scan,download,defaults,duplicateCopies,groupForPath,groupingOptions,csvKind,combinedReason,needsIdentityCheck,kind,parent};
 })();
 
 // Qualify path-based Key rows using the same normalization as the local importer.
@@ -220,12 +236,12 @@ function githubFolderRows(plan,recordings){
 function initGitHubDataset(){
  const panel=$('githubDatasetConnector'),toggle=$('githubDatasetToggle');if(!panel||!toggle)return;
  const input=$('githubDatasetURL'),scanButton=$('githubDatasetScan'),importButton=$('githubDatasetImport'),status=$('githubDatasetStatus'),list=$('githubDatasetFiles'),groupMode=$('githubDatasetGrouping');
- let plan=null,busy=false,controller=null,enabled=false;
+ let duplicates=new Map(),plan=null,busy=false,controller=null,enabled=false;
  const storage='fedviz-github-dataset-enabled';
  const setStatus=text=>{status.textContent=text};
  const selected=()=>plan?Array.from(list.querySelectorAll('input[data-index]:checked'),el=>plan.entries[Number(el.dataset.index)]):[];
- const update=()=>{const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected':'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
- const reset=()=>{plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Auto (skip task folders)','auto'),new Option('Do not group','none'));update()};
+ const update=()=>{const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected'+(duplicates.size?' · '+duplicates.size+' exact duplicate '+(duplicates.size===1?'copy':'copies')+' found':''):'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
+ const reset=()=>{duplicates=new Map();plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Auto (skip task folders)','auto'),new Option('Do not group','none'));update()};
  const blocked=()=>datasetBusy||sessionLoadingActive||importInProgress();
  function clearConnector(){input.value='';reset();setStatus('Public repositories only. Uses the import mode above.')}
  function show(on){
@@ -249,6 +265,7 @@ function initGitHubDataset(){
   try{
    plan=await githubDataset.scan(input.value,{signal:controller.signal});checkImportCancelled();
    const fragment=document.createDocumentFragment(),chosen=githubDataset.defaults(plan.entries),folders=new Map();
+   duplicates=githubDataset.duplicateCopies(plan.entries,chosen);
    for(const option of githubDataset.groupingOptions(plan.entries,plan.folder))groupMode.add(new Option(option.label,option.value));
    // Build the actual hierarchy, so a single checkbox can select an entire
    // experiment/lab, including its nested task folders.
@@ -262,7 +279,7 @@ function initGitHubDataset(){
     const folder={section,check,label,title};folders.set(key,folder);return folder;
    }
    plan.entries.forEach((entry,i)=>{
-    const folder=getFolder(githubDataset.parent(entry.path)),label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=chosen.has(entry);box.dataset.index=i;label.style.cssText='display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere;padding-left:18px';label.append(box,document.createTextNode(entry.path));folder.section.append(label);
+    const folder=getFolder(githubDataset.parent(entry.path)),label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=chosen.has(entry);box.dataset.index=i;label.style.cssText='display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere;padding-left:18px';label.append(box,document.createTextNode(entry.path));if(duplicates.has(entry)){label.dataset.githubDuplicate='true';label.title='Exact duplicate of '+duplicates.get(entry).path;box.setAttribute('aria-description',label.title)}folder.section.append(label);
    });
    for(const f of folders.values()){
     const children=[...f.section.querySelectorAll('input[data-index]')],n=children.filter(c=>c.checked).length;

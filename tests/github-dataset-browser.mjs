@@ -63,6 +63,7 @@ export async function checkGitHubDataset({fresh}){
    await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete');
    const layout=await p.evaluate(()=>{const u=$('githubDatasetURL').getBoundingClientRect(),s=$('githubDatasetScan').getBoundingClientRect();return {urlBottom:u.bottom,scanTop:s.top}});
    assert.ok(layout.scanTop>=layout.urlBottom,'URL input must have its own row');
+   assert.match(await p.locator('#githubDatasetURL').getAttribute('title'),/all subfolders/);
    if(url.endsWith('/'+folder))assert.match(await p.locator('#githubDatasetGrouping option[value="1"]').textContent(),/Chow/);
    await p.locator('#githubDatasetGrouping').selectOption('none');
   };
