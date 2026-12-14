@@ -65,6 +65,8 @@ export async function checkSSPDriveKey({fresh,tab}){
    await p.locator('#sspDriveGene').selectOption('__change_behavior_folder__');
    await p.waitForFunction(()=>$('sspDriveGene').value==='001_FIXTURE'&&!$('sspDriveImport').disabled);
    const alignment=await p.evaluate(()=>{const gene=$('sspDriveGene'),status=$('sspDriveStatus'),before=gene.getBoundingClientRect();const text=status.textContent;status.textContent='Finding five tasks and Excel Key…';const after=gene.getBoundingClientRect();status.textContent=text;return Math.abs(before.top-after.top)<1});assert.equal(alignment,true);
+   // A new connector import must not inherit manual grouping from a prior dataset.
+   await p.evaluate(()=>{for(const task of ['Bandit 100/0','Bandit 80/20','FR1','PR1','BEAM'])protocolSettings[task]={...captureProtocolSettings(),gx:'Group',autoGroup:false};gx='Group';autoGroup=false});
    await p.locator('#sspDriveImport').click();
    await p.waitForFunction(()=>files.length===5&&!importInProgress()&&$('fedUploadStatus').textContent==='Import complete');
    const read=()=>p.evaluate(()=>({detail:$('fedUploadDetail').textContent,gx,selectedProtocol,records:files.map(f=>[recordingProtocol(f),f.status,f.meta.Genotype||null]),videoReads:window.__videoReads()}));
@@ -78,7 +80,7 @@ export async function checkSSPDriveKey({fresh,tab}){
     const state=await read();taskGrouping.push([state.selectedProtocol,state.gx]);
    }
    assert.equal(output.videoReads,0);
-   assert.deepEqual(taskGrouping.map(([task,value])=>[task,value]),taskGrouping.map(([task])=>[task,isFull||scenario==='partial'&&task==='Bandit 100/0'?'Genotype':'Group']));
+   assert.deepEqual(taskGrouping.map(([task,value])=>[task,value]),taskGrouping.map(([task])=>[task,'Genotype']));
    if(scenario==='missing'){
     assert.match(output.detail,/No Key matched/);
     assert.ok(await p.locator('#loadedKeyCoverage').isHidden());

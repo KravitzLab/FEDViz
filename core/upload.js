@@ -152,7 +152,11 @@ async function load(list,continuingDrop=false,preferredGroup=''){
   if(autoKey&&!mergedKey)reconcileQCOverridesAfterKeyImport(firstKey);
   if(typeof fedAnalytics!=='undefined')fedAnalytics.record('import',pending);
   // A connector default belongs to the recordings, not to global grouping preferences.
-  if(preferredGroup==='Genotype')for(const f of pending)f.preferGenotypeGrouping=true;
+  if(preferredGroup==='Genotype'){
+   for(const f of pending)f.preferGenotypeGrouping=true;
+   // A fresh connector import starts with Genotype, even if a previous dataset used a manual grouping.
+   if(!append&&pending.length){gx='Genotype';autoGroup=true;for(const settings of Object.values(protocolSettings))if(settings&&typeof settings==='object'){settings.gx='Genotype';settings.autoGroup=true}}
+  }
   loadedSources.push(...sources);uploadProgress('Updating analysis…',pending.length+' new recordings loaded');await uploadYield();render();
   if(pending.length||autoKey){uploadProgress('Saving dataset locally…','Keeping recordings available in this browser');await uploadYield();if(append&&lastDatasetSessionName)await rememberDataset(lastDatasetSessionName,null,lastDatasetSessionOrigin,{appended:true});else await rememberDataset()}
   const keyResult=autoKey?'Key: '+keyCoverageText(keyCoverage(files).total):preferredGroup&&pending.length?
