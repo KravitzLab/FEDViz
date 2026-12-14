@@ -19,7 +19,7 @@ let uploadWarnings=[];
 
 let importingFED=false,scanningFED=false,importCancelled=false;
 function importInProgress(){return importingFED||scanningFED}
-function lockImportControls(active){for(const id of ['fileInput','keyInput','clearBtn','loadSampleData','loadLastDataset','loadSession','vizInput','forgetLastDataset','resetKey','addColumn','saveSession']){const el=$(id);if(!el)continue;if(active){if(!el.hasAttribute('data-fed-import-lock')){el.dataset.fedImportLock=String(el.disabled);el.disabled=true}}else if(el.hasAttribute('data-fed-import-lock')){el.disabled=el.dataset.fedImportLock==='true';delete el.dataset.fedImportLock}}}
+function lockImportControls(active){for(const id of ['fileInput','keyInput','clearBtn','loadSampleData','loadLastDataset','loadSession','vizInput','forgetLastDataset','resetKey','addColumn','saveSession','replaceFEDData','appendFEDData','githubDatasetScan','githubDatasetImport','githubDatasetURL','githubDatasetGrouping','githubDatasetToggle']){const el=$(id);if(!el)continue;if(active){if(!el.hasAttribute('data-fed-import-lock')){el.dataset.fedImportLock=String(el.disabled);el.disabled=true}}else if(el.hasAttribute('data-fed-import-lock')){el.disabled=el.dataset.fedImportLock==='true';delete el.dataset.fedImportLock}}}
 function checkImportCancelled(){if(importCancelled){const e=new Error('Import cancelled');e.name='AbortError';throw e}}
 function setImportCancellable(active){$('cancelFEDUpload').hidden=!active;$('cancelFEDUpload').disabled=false}
 function cancelFEDImport(){importCancelled=true;$('cancelFEDUpload').disabled=true;uploadProgress('Cancelling import…','Stopping after the current operation')}
@@ -56,7 +56,7 @@ function shortcutKeyMatches(rows,recordings){
  const index=buildKeyMatchIndex(rows,recordings);
  return recordings.some(f=>keyMatches(f,rows,recordings,index)?.length===1);
 }
-async function load(list,continuingDrop=false,preferredGroup=''){
+async function load(list,continuingDrop=false,preferredGroup='',githubPlan=null){
  if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){appAlert('Clear the synthetic sample before appending recordings.');return}
  if(!continuingDrop)importCancelled=false;importingFED=true;lockImportControls(true);setImportCancellable(true);
  let pending=[],sources=[],jobs=[],keyCandidates=[],done=0,skipped=0;const previousWarnings=uploadWarnings,logStart=logs.length;uploadWarnings=[];let stagedDisplay=false;
@@ -89,6 +89,19 @@ async function load(list,continuingDrop=false,preferredGroup=''){
     if(continuingDrop){
      const header=Papa.parse(txt,{header:true,preview:1,skipEmptyLines:'greedy'}).meta.fields||[];
      const fields=header.map(norm);
+     if(githubPlan){
+      const kind=githubDataset.csvKind(fields,job.name);
+      let reason=githubDataset.combinedReason(fields);
+      if(!reason&&kind==='recording'&&githubDataset.needsIdentityCheck(fields)){
+       // This applies to loose CSVs and CSV members of ZIP archives alike.
+       const checked=Papa.parse(txt,{header:true,skipEmptyLines:'greedy',transformHeader:norm});
+       reason=githubDataset.combinedReason(fields,checked.data);
+      }
+      if(reason||kind==='other'){
+       const message=reason||'not an individual FED/BEAM recording or metadata Key';
+       logs.push(job.name+' · skipped '+message);uploadWarnings.push(job.name+' — skipped '+message);skipped++;done++;continue;
+      }
+     }
      if(!fields.includes('event')&&!(fields.includes('activitypercent')&&(fields.includes('datetime')||fields.includes('timestamp')))&&fields.some(k=>['filename','file','mouseid','id'].includes(k))){
       const parsed=Papa.parse(txt,{header:true,skipEmptyLines:'greedy'});
       const rows=shortcutKeyRows(parsed.data);
@@ -108,6 +121,10 @@ async function load(list,continuingDrop=false,preferredGroup=''){
    const scope=sspKeyScope(k.name);
    if(scope)k.rows=k.rows.map(row=>({...row,_fedvizSSPKeyScope:scope}));
   }
+  // Keep GitHub keys bound to the repository snapshot, while using the shared
+  // matching, merge, fingerprint and persistence pipeline below.
+  if(githubPlan)for(const k of keyCandidates)k.rows=githubPrepareKeyCandidate(k,githubPlan,pending.length?pending:files,uploadWarnings);
+  const scopedImport=sspImport||!!githubPlan;
   const combined=append?[...files,...pending]:pending,mergeExistingKey=append&&key.length>0,supplementOnly=mergeExistingKey&&!pending.length;
   const matchingKeys=keyCandidates.filter(k=>shortcutKeyMatches(k.rows,mergeExistingKey&&pending.length?pending:combined));
   let autoKey=null;
@@ -115,19 +132,26 @@ async function load(list,continuingDrop=false,preferredGroup=''){
    autoKey=matchingKeys[0];
   }else if(matchingKeys.length>1){uploadWarnings.push('Multiple matching metadata keys found — choose one on Upload Key.')}
   for(const k of keyCandidates.filter(k=>!matchingKeys.includes(k)))uploadWarnings.push(k.name+' — metadata key did not uniquely match a recording.');
+  // A real (or ambiguous) Key always takes precedence over folder inference.
+  if(githubPlan&&!autoKey&&!keyCandidates.length&&pending.length){
+   const priorIndex=mergeExistingKey?buildKeyMatchIndex(key,combined):null;
+   const targets=priorIndex?pending.filter(f=>keyMatches(f,key,combined,priorIndex,false)?.length===0):pending;
+   const rows=githubFolderRows(githubPlan,targets);
+   if(rows.length)autoKey={name:'GitHub folder groups ('+githubPlan.owner+'/'+githubPlan.repo+')',rows};
+  }
   checkImportCancelled();setImportCancellable(false);
   sources=[...acceptedSources].map(file=>file.webkitRelativePath||file.name);
   if(!append){currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
   const previousFiles=append&&!autoKey&&key.length&&pending.length?[...files]:[];
-  let mergedKey=autoKey&&mergeExistingKey?mergeAppendedKeys(key,autoKey.rows,files,pending,sspImport,supplementOnly):null;
+  let mergedKey=mergeExistingKey&&(autoKey||githubPlan&&pending.length)?mergeAppendedKeys(key,autoKey?.rows||[],files,pending,scopedImport,supplementOnly):null;
   if(supplementOnly&&mergedKey&&!mergedKey.newHits.size){
    uploadWarnings.push(autoKey.name+' — no unmatched recordings updated. To replace existing matches, use Upload Key.');
    autoKey=mergedKey=null;
   }
-  const previousScopes=sspImport?new Set(files.map(f=>sspKeyScope(f.name))):null;
+  const previousScopes=scopedImport?new Set(files.map(f=>recordingKeyScope(f.name))):null;
   files.push(...pending);
   const firstKey=!key.length;
-  if(autoKey){key=mergedKey?mergedKey.rows:autoKey.rows;keyMsg=mergedKey?(keyMsg?keyMsg+' + ':'')+autoKey.name:autoKey.name;focusTask='';}
+  if(autoKey){key=mergedKey?mergedKey.rows:autoKey.rows;keyMsg=mergedKey?(keyMsg?keyMsg+' + ':'')+autoKey.name:autoKey.name;focusTask='';}else if(mergedKey)key=mergedKey.rows;
   if(key.length){
    let n=0;const all=files.length,added=new Set(pending),index=buildKeyMatchIndex(key,files),previousIndex=previousFiles.length?buildKeyMatchIndex(key,previousFiles):undefined;
    const matchProgress=uploadProgressBatch();
@@ -142,7 +166,7 @@ async function load(list,continuingDrop=false,preferredGroup=''){
     }
     else if(autoKey||added.has(f)){
      const before=effectiveSession(f);if(autoKey)f.meta={...f.baseMeta};
-     applyKeyHits(f,keyMatches(f,key,files,index,!sspImport||!!autoKey||appendAllowsUnscopedKey(f,previousScopes,true)));
+     applyKeyHits(f,keyMatches(f,key,files,index,!scopedImport||!!autoKey||appendAllowsUnscopedKey(f,previousScopes,true)));
      if(effectiveSession(f)!==before)calc(f);
     }
     else if(previousFiles.length){const before=effectiveSession(f);reconcileAppendedKey(f,previousFiles,files,previousIndex,index);if(effectiveSession(f)!==before)calc(f)}

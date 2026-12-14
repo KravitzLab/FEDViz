@@ -44,6 +44,7 @@ jobs:
           find core analysis -name '*.js' -print0 | xargs -0 -n1 node --check
           for file in *.js; do node --check "$file"; done
           node --check tests/browser-validation.mjs
+          node --test tests/github-dataset.test.mjs tests/github-dataset-metadata.test.mjs
           node --check tests/css-equivalence.mjs
           node scripts/generate-dark-css.mjs --check
       - name: Check documentation links and metric reference
