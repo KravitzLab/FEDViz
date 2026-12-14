@@ -104,7 +104,8 @@ function computeRawSliceWindow(f){
  }
  if(modeTime()){
   const span=(slice.timeN??Infinity)*3600000;
-  if(slice.timeEdge==='First')last=Math.min(last,start+span);
+  if(slice.timeEdge==='Window'){first=Math.max(first,start+(slice.timeStart??0)*3600000);last=Math.min(last,start+span)}
+  else if(slice.timeEdge==='First')last=Math.min(last,start+span);
   else first=Math.max(first,end-span);
  }
  const selected=[],keepUntimed=!modeTime()&&!syncActive();
@@ -114,14 +115,14 @@ function computeRawSliceWindow(f){
 function computeRawSliceRows(f){return computeRawSliceWindow(f).rows}
 const selectionCache=new WeakMap(),sliceSourceRows=new WeakMap();
 const perfCounts={selectionHits:0,selectionMisses:0,metricHits:0,metricMisses:0,metricMs:0,qcPlots:0,reversalHits:0,reversalMisses:0};
-function selectionSignature(f){return JSON.stringify([slice.mode,slice.trialN,slice.trialEdge,slice.timeN,slice.timeEdge,slice.syncMode,slice.syncMinute,slice.syncDay,slice.omitInitialBlock,slice.omitFinalBlock,effectiveSession(f)])}
+function selectionSignature(f){return JSON.stringify([slice.mode,slice.trialN,slice.trialEdge,slice.timeN,slice.timeEdge,slice.timeStart,slice.syncMode,slice.syncMinute,slice.syncDay,slice.omitInitialBlock,slice.omitFinalBlock,effectiveSession(f)])}
 function selectionEntry(f){const key=selectionSignature(f),old=selectionCache.get(f);if(old&&old.key===key&&old.source===f.rows){perfCounts.selectionHits++;return old}perfCounts.selectionMisses++;const window=computeRawSliceWindow(f),raw=window.rows,rows=trimIncompleteBlocks(f,raw),entry={key,source:f.rows,raw,rows,window};registerTrialSource(raw,f.rows);registerTrialSource(rows,f.rows);selectionCache.set(f,entry);return entry}
 function rawSliceRows(f){return selectionEntry(f).raw}
 function sliceRows(f){return selectionEntry(f).rows}
 const qcSliceCache=new WeakMap();
 function qcSlice(f){
  if(slice.mode==='All data'&&!syncActive())return f;
- const key=JSON.stringify([slice.mode,slice.trialN,slice.trialEdge,slice.timeN,slice.timeEdge,slice.syncMode,slice.syncMinute,slice.syncDay,slice.omitInitialBlock,slice.omitFinalBlock,effectiveSession(f)]);
+ const key=JSON.stringify([slice.mode,slice.trialN,slice.trialEdge,slice.timeN,slice.timeEdge,slice.timeStart,slice.syncMode,slice.syncMinute,slice.syncDay,slice.omitInitialBlock,slice.omitFinalBlock,effectiveSession(f)]);
  const cached=qcSliceCache.get(f);if(cached&&cached.key===key&&cached.source===f.rows)return cached.value;
  const rows=rawSliceRows(f),value={...f,rows,profile:null,secondsOK:f.secondsOK&&rows.every(r=>finite(r.t))};
  qcSliceCache.set(f,{key,source:f.rows,value});return value;
@@ -149,7 +150,8 @@ function meetsWindow(f,checkLength=false){
  if(!modeTime()&&!modeTrials(f))return !(slice.requireFull&&syncActive()&&(p.first>start||p.last<end));
  if(slice.requireFull&&syncActive()&&(p.first>start||p.last<end))return false;
  const w=preBlockWindow(f),strict=slice.requireFull||checkLength;
- const minHours=finite(slice.timeMin)?slice.timeMin:(strict?slice.timeN:0),minTrials=finite(slice.trialMin)?slice.trialMin:(strict?slice.trialN:0);
+ const minHours=slice.timeEdge==='Window'?slice.timeN-(slice.timeStart??0):finite(slice.timeMin)?slice.timeMin:(strict?slice.timeN:0),minTrials=finite(slice.trialMin)?slice.trialMin:(strict?slice.trialN:0);
+ if(modeTime()&&slice.timeEdge==='Window'&&!(minHours>0))return false;
  if(modeTime()&&minHours>0&&(!finite(w.minutes)||w.minutes+1e-8<60*minHours))return false;
  if(modeTrials(f)&&minTrials>0&&w.trials<minTrials)return false;
  return true;

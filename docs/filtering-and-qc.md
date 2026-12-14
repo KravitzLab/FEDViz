@@ -6,6 +6,7 @@ Filters do not change your original files.
 
 - **All Data** uses the available recording.
 - **From Start** or **From End** keeps a window at the beginning or end.
+- **Between** selects an exact middle window: drag the two handles to the start and end hour (e.g., 1–6). Double-click either number to type an exact hour. Only recordings spanning the full interval qualify. With clock alignment on, the hours are relative to the selected alignment time.
 - Choose **Hours** for feeding or activity over time, or **Trials** for behavior across choices when available.
 - The required duration determines which recordings qualify. The analyzed duration determines how much of each qualifying recording is used.
 

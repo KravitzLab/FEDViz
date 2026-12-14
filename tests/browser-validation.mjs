@@ -68,6 +68,21 @@ async function tab(page,name){
  await page.evaluate(async()=>{const plots=[...document.querySelectorAll('#body .js-plotly-plot')];await Promise.all(plots.map(p=>p._promises?Promise.all(p._promises):Promise.resolve()));});
 }
 try{
+ await check('Between filter reuses hour handles and persists exact offsets',async()=>{
+  const {page,context}=await fresh();
+  try{
+   const result=await page.evaluate(()=>{
+    const f=parse('middle.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:00,Left,FR1,1,0\n2025-01-01 19:00:00,Pellet,FR1,1,1\n2025-01-02 00:00:00,Pellet,FR1,2,2\n2025-01-02 01:00:00,Left,FR1,3,2');
+    files=[f];selectedProtocol='FR1';page=1;view='Data Selection';Object.assign(slice,sliceDefaults,{syncMode:'None',syncManual:true});slicer();
+    const radio=document.querySelector('[name=windowEdge][value=Window]');radio.click();
+    const enter=(id,value)=>{const out=$(id);out.dispatchEvent(new MouseEvent('dblclick'));const input=out.querySelector('input');input.value=value;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))};enter('timeNValue',6);enter('timeMinValue',1);
+    const before=[slice.timeStart,slice.timeN,sliceRows(f).length,$('timeMinLabel').textContent,$('timeNLabel').textContent];
+    const prefs=preferenceSnapshot();Object.assign(slice,sliceDefaults);restorePreferences(prefs);
+    return {before,restored:[slice.timeEdge,slice.timeStart,slice.timeN]};
+   });
+   assert.deepEqual(result,{before:[1,6,2,'Start hour','End hour'],restored:['Window',1,6]});
+  }finally{await context.close()}
+ });
  await check('Quickstart guide arrow respects reduced motion and empty-state visibility',async()=>{
   const {page,context}=await fresh();
   try{

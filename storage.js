@@ -39,10 +39,11 @@ function restorePreferences(snapshot){
   const v=p.slice||{},bounded=(x,min,max,def)=>Number.isFinite(x)?Math.min(max,Math.max(min,x)):def;
   slice.syncManual=v.syncManual===true;slice.syncMode=v.syncMode==='None'?'None':v.syncMode==='DateTime'&&finite(v.syncDay)?'DateTime':'ClockTime';slice.syncDay=finite(v.syncDay)?v.syncDay:null;slice.syncMinute=Math.round(bounded(v.syncMinute,0,1380,1080)/60)*60;
   slice.requireFull=v.requireFull!==false;slice.omitInitialBlock=v.omitInitialBlock===true;slice.omitFinalBlock=v.omitFinalBlock===true;
-  for(const k of ['trial','time'])slice[k+'Edge']=['First','Last'].includes(v[k+'Edge'])?v[k+'Edge']:null;
+  for(const k of ['trial','time'])slice[k+'Edge']=(k==='time'?['First','Last','Window']:['First','Last']).includes(v[k+'Edge'])?v[k+'Edge']:null;
+  if(slice.timeEdge==='Window')slice.trialEdge=null;
   if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge;
   slice.mode=slice.trialEdge?(slice.timeEdge?'Both':'Trials'):(slice.timeEdge?'Time':'All data');
-  slice.trialN=Math.round(bounded(v.trialN,1,100000000,300));slice.trialMin=finite(v.trialMin)?Math.min(slice.trialN,Math.max(0,Math.round(v.trialMin))):null;slice.timeN=bounded(v.timeN,0.01,1000000,36);slice.timeMin=finite(v.timeMin)?Math.min(slice.timeN,Math.max(0,v.timeMin)):null;
+  slice.trialN=Math.round(bounded(v.trialN,1,100000000,300));slice.trialMin=finite(v.trialMin)?Math.min(slice.trialN,Math.max(0,Math.round(v.trialMin))):null;slice.timeN=bounded(v.timeN,0.01,1000000,36);slice.timeMin=finite(v.timeMin)?Math.min(slice.timeN,Math.max(0,v.timeMin)):null;slice.timeStart=bounded(v.timeStart,0,Math.max(0,slice.timeN-.01),0);
   qc.pellets=Math.round(bounded(p.pellets,0,100000000,0));qc.hours=Math.round(bounded(p.hours,0,1000000,0));qc.excludeRTC=p.excludeRTC===true;banditSwitchMin=Math.round(bounded(p.banditSwitchMin,0,1000000,1));prRunMin=Math.round(bounded(p.prRunMin,0,1000000,0));for(const [task,settings] of Object.entries(protocolSettings))if(settings&&typeof settings==='object'&&/^Bandit/i.test(task)&&!Number.isFinite(settings.banditSwitchMin))settings.banditSwitchMin=banditSwitchMin;qc.switches=selectedSwitchMinimum();
   primaryGroupDisplay=p.primaryGroupDisplay==='Color'?'Color':'Bars';secondaryGroupDisplay=p.secondaryGroupDisplay==='Bars'?'Bars':'Color';if(typeof p.gx==='string')gx=p.gx;if(typeof p.gh==='string')gh=p.gh;autoGroup=p.autoGroup!==false;autoSex=p.autoSex===true;
   for(const mode of Object.keys(p.metricPrefs||{}).filter(k=>/^(?:FR1Analysis|(?:(?:Daily|Meal|BanditAnalysis|Correlations):)?(?:Bandit|FR1|PR1|PRExp|FREE_FEED|BEAM))$/.test(k)))if(Array.isArray(p.metricPrefs?.[mode]))metricPrefs[mode]=p.metricPrefs[mode].filter(x=>typeof x==='string');
