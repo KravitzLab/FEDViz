@@ -87,14 +87,14 @@ export async function checkGitHubDataset({fresh}){
   const snapshot=await p.evaluate(()=>JSON.parse(JSON.stringify(sessionSnapshot())));
   assert.ok(snapshot.state.key.every(k=>k._fedvizGitHubKeyScope==='github.com/kravitzlab/fedviz/'+sha));
   assert.deepEqual(await p.evaluate(s=>decodeVizSession(s).map(f=>[f.name,f.contentFingerprint,f.meta.Group]),snapshot),first.records.map(f=>[f.name,f.fp,f.group]));
-  await p.locator('#appendFEDData').check();await choose(['duplicate-control/copy.csv']);await importSelected(5);
+  await p.locator('label[for="appendFEDData"]').click();assert.ok(await p.locator('#appendFEDData').isChecked());await choose(['duplicate-control/copy.csv']);await importSelected(5);
   const dup=await state();assert.equal(dup.records.filter(r=>r.fp===first.records.find(f=>f.name===prefix+original[0]).fp).length,2);
   // Same relative filename in another repository must not inherit this Key.
   await scan('https://github.com/Other/Data/tree/main/'+folder);await choose([original[0]]);await importSelected(6);
   const other=await state();assert.deepEqual(other.records.slice(0,4),first.records);
   assert.equal(other.records.at(-1).status,'Unmatched');assert.equal(other.records.at(-1).group,'');
   // A failed raw download in replace mode must not clear the old dataset.
-  await p.locator('#replaceFEDData').check();await scan(url);await choose([...original,'Key.csv']);failRaw=true;await importSelected(6,'GitHub download failed');
+  await p.locator('label[for="replaceFEDData"]').click();assert.ok(await p.locator('#replaceFEDData').isChecked());await scan(url);await choose([...original,'Key.csv']);failRaw=true;await importSelected(6,'GitHub download failed');
   assert.deepEqual((await state()).records,other.records);failRaw=false;
   // Two individually matching Keys must not be selected automatically.
   await choose([...original,'Key.csv','Second Key.csv']);await importSelected(4);
