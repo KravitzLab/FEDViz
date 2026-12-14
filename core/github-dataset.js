@@ -111,6 +111,19 @@ const githubDataset = (() => {
   }
   const n=Number(mode);return Number.isInteger(n)&&n>0?(relative[n-1]||''):'';
  }
+ // Describe actual grouping values, not just abstract directory depths.
+ function groupingOptions(entries,root=''){
+  const candidates=entries.filter(e=>kind(e.path)==='csv'||kind(e.path)==='archive');
+  const maxDepth=Math.max(0,...candidates.map(e=>parent(e.path.slice(root?root.length+1:0)).split('/').filter(Boolean).length));
+  const options=[];
+  for(let i=1;i<=maxDepth;i++){
+   const values=[...new Set(candidates.map(e=>groupForPath(e.path,String(i),root)).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+   if(!values.length)continue;
+   const examples=values.slice(0,2).map(v=>v.length>24?v.slice(0,21)+'…':v).join(', ');
+   options.push({value:String(i),label:'Level '+i+' — '+examples+(values.length>2?' +'+(values.length-2):'')});
+  }
+  return options;
+ }
  // A multi-animal or multi-recording export must not become one recording.
  // Check explicit row-level identities, not device counters, concat markers or
  // arbitrary inferred IDs. Only inspect rows if the relevant header exists.
@@ -167,7 +180,7 @@ const githubDataset = (() => {
   finally{options.signal?.removeEventListener('abort',cancel)}
   return wrappers;
  }
- return {parseURL,scan,download,defaults,groupForPath,csvKind,combinedReason,needsIdentityCheck,kind,parent};
+ return {parseURL,scan,download,defaults,groupForPath,groupingOptions,csvKind,combinedReason,needsIdentityCheck,kind,parent};
 })();
 
 // Qualify path-based Key rows using the same normalization as the local importer.
@@ -236,8 +249,7 @@ function initGitHubDataset(){
   try{
    plan=await githubDataset.scan(input.value,{signal:controller.signal});checkImportCancelled();
    const fragment=document.createDocumentFragment(),chosen=githubDataset.defaults(plan.entries),folders=new Map();
-   const maxDepth=Math.max(...plan.entries.map(e=>githubDataset.parent(e.path.slice(plan.folder?plan.folder.length+1:0)).split('/').filter(Boolean).length));
-   for(let i=1;i<=maxDepth;i++)groupMode.add(new Option('Folder level '+i+' (from selected root)',String(i)));
+   for(const option of githubDataset.groupingOptions(plan.entries,plan.folder))groupMode.add(new Option(option.label,option.value));
    // Build the actual hierarchy, so a single checkbox can select an entire
    // experiment/lab, including its nested task folders.
    function getFolder(key){
@@ -258,7 +270,7 @@ function initGitHubDataset(){
    }
    list.append(fragment);list.hidden=false;
    const detail=plan.entries.length+' candidates · '+chosen.size+' selected · '+plan.ref+' @ '+plan.sha.slice(0,12);
-   setStatus(detail+'. Expand folders to include duplicate copies or optional archives. Non-recording tables are skipped after header checks.');uploadProgress('GitHub scan complete',detail,1,1);
+   setStatus(detail+'. Includes all selected subfolders, which may contain separate experiments. For a single experiment, scan its folder URL or select only that folder. Non-recording tables are skipped after header checks.');uploadProgress('GitHub scan complete',detail,1,1);
   }catch(e){reset();setStatus(e.name==='AbortError'?'Scan cancelled.':e.message);uploadProgress(e.name==='AbortError'?'Scan cancelled':'GitHub scan failed',e.name==='AbortError'?'Existing recordings retained.':e.message,0,1)}finally{finish()}
  });
  importButton.addEventListener('click',async()=>{
