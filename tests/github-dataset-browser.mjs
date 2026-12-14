@@ -50,6 +50,7 @@ export async function checkGitHubDataset({fresh}){
   assert.equal(requests.length,0);
   await settings.click();await toggle.click();await settings.click();
   assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'1');
   await p.reload();await p.waitForFunction(()=>typeof initGitHubDataset==='function');
   assert.equal(await panel.isVisible(),true);assert.equal(requests.length,0);
@@ -61,6 +62,10 @@ export async function checkGitHubDataset({fresh}){
    if(!(await p.locator('#githubDatasetConnector').evaluate(e=>e.open)))await p.locator('#githubDatasetConnector summary').click();
    await p.locator('#githubDatasetURL').fill(url);await p.locator('#githubDatasetScan').click();
    await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete');
+   const layout=await p.evaluate(()=>{const u=$('githubDatasetURL').getBoundingClientRect(),s=$('githubDatasetScan').getBoundingClientRect();return {urlBottom:u.bottom,scanTop:s.top}});
+   assert.ok(layout.scanTop>=layout.urlBottom,'URL input must have its own row');
+   assert.match(await p.locator('#githubDatasetURL').getAttribute('title'),/all subfolders/);
+   if(url.endsWith('/'+folder))assert.match(await p.locator('#githubDatasetGrouping option[value="1"]').textContent(),/Chow/);
    await p.locator('#githubDatasetGrouping').selectOption('none');
   };
   const choose=async names=>p.locator('#githubDatasetFiles input[data-index]').evaluateAll((inputs,names)=>{

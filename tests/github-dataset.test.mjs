@@ -183,7 +183,19 @@ test('GitHub connector is off by default, remembers opt-in, resets, and tolerate
  }
  const a=init();assert.equal(a.panel.hidden,true);assert.equal(a.toggle.attrs['aria-pressed'],'false');assert.equal(a.scan.disabled,true);
  a.click();assert.equal(a.panel.hidden,false);assert.equal(a.panel.open,false);assert.equal(a.scan.disabled,false);assert.equal(a.toggle.attrs['aria-pressed'],'true');
- assert.equal(a.requests(),0);const b=init();assert.equal(b.panel.hidden,false);assert.equal(b.toggle.attrs['aria-pressed'],'true');
- b.panel.open=true;b.input.value='https://github.com/KravitzLab/Barrett2024';b.reset();assert.equal(b.panel.hidden,true);assert.equal(b.panel.open,false);assert.equal(b.input.value,'');assert.equal(b.scan.disabled,true);assert.equal(b.requests(),0);
+ assert.equal(a.input.value,'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');assert.equal(a.requests(),0);const b=init();assert.equal(b.panel.hidden,false);assert.equal(b.toggle.attrs['aria-pressed'],'true');
+ b.panel.open=true;b.input.value='https://github.com/KravitzLab/Barrett2024';b.reset();assert.equal(b.panel.hidden,true);assert.equal(b.panel.open,false);assert.equal(b.input.value,'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');assert.equal(b.scan.disabled,true);assert.equal(b.requests(),0);
  assert.equal(init().panel.hidden,true);const c=init({denied:true});assert.equal(c.panel.hidden,true);c.click();assert.equal(c.panel.hidden,false);c.click();assert.equal(c.panel.hidden,true);
+});
+
+ test('folder grouping labels show actual folder examples relative to the selected root',()=>{
+ const entries=['Data/Fig4/Curated/Andrews/FR1/a.csv','Data/Fig4/Curated/Fobbs/Free/b.csv','Data/Fig4/Curated/Sutton/FR1/c.csv','Data/Fig4/Curated/Key.csv'].map(path=>({path}));
+ const opts=connector.groupingOptions(entries,'Data/Fig4/Curated');
+ assert.equal(opts.length,2);assert.equal(opts[0].value,'1');assert.match(opts[0].label,/Andrews, Fobbs \+1/);assert.match(opts[1].label,/FR1, Free|Free, FR1/);
+ assert.equal(connector.groupingOptions([{path:'Key.csv'}]).length,0);
+ });
+
+test('duplicate audit identifies redundant copies and points to the preferred nested recording',()=>{
+ const a={path:'Data/Lab/FR1/M1.csv',sha:'a'.repeat(40)},b={path:'Flat/M1.csv',sha:a.sha},c={path:'Data/Lab/FR1/M2.csv',sha:'b'.repeat(40)};
+ const copies=connector.duplicateCopies([b,c,a]);assert.equal(copies.size,1);assert.equal(copies.get(b),a);assert.equal(copies.has(a),false);
 });
