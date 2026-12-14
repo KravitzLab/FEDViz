@@ -211,7 +211,7 @@ function initGitHubDataset(){
  const storage='fedviz-github-dataset-enabled';
  const setStatus=text=>{status.textContent=text};
  const selected=()=>plan?Array.from(list.querySelectorAll('input[data-index]:checked'),el=>plan.entries[Number(el.dataset.index)]):[];
- const update=()=>{const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected':'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
+ const update=()=>{const preview=$('githubDatasetGroupingPreview');if(preview){const counts=new Map();if(plan&&groupMode.value!=='none')for(const e of selected()){if(githubDataset.kind(e.path)==='key')continue;const g=githubDataset.groupForPath(e.path,groupMode.value,plan.folder)||'(no folder)';counts.set(g,(counts.get(g)||0)+1)}const groups=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));preview.textContent=groups.length?groups.length+' potential groups · '+groups.slice(0,4).map(([g,n])=>g+' ('+n+')').join(' · ')+(groups.length>4?' · …':''):'';preview.title=groups.map(([g,n])=>g+' ('+n+')').join('\n');}const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected':'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
  const reset=()=>{plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Auto (skip task folders)','auto'),new Option('Do not group','none'));update()};
  const blocked=()=>datasetBusy||sessionLoadingActive||importInProgress();
  function clearConnector(){input.value='';reset();setStatus('Public repositories only. Uses the import mode above.')}
@@ -229,6 +229,7 @@ function initGitHubDataset(){
  function finish(refresh=false){busy=false;controller=null;scanningFED=false;setImportCancellable(false);lockImportControls(false);if(!enabled)clearConnector();if(refresh)render();if(typeof updateDatasetButtons==='function')updateDatasetButtons();update()}
  $('cancelFEDUpload').addEventListener('click',()=>controller?.abort());
  input.addEventListener('input',()=>{reset();setStatus('')});
+ groupMode.addEventListener('change',update);
  panel.addEventListener('change',e=>{if(e.target.matches('input[data-folder]')){for(const box of e.target.closest('details').querySelectorAll('input[data-index]'))box.checked=e.target.checked}for(const box of list.querySelectorAll('input[data-folder]')){const children=[...box.closest('details').querySelectorAll('input[data-index]')],n=children.filter(c=>c.checked).length;box.checked=n===children.length;box.indeterminate=n>0&&n<children.length}update()});
  scanButton.addEventListener('click',async()=>{
   if(!enabled||busy||blocked())return;
@@ -237,7 +238,10 @@ function initGitHubDataset(){
    plan=await githubDataset.scan(input.value,{signal:controller.signal});checkImportCancelled();
    const fragment=document.createDocumentFragment(),chosen=githubDataset.defaults(plan.entries),folders=new Map();
    const maxDepth=Math.max(...plan.entries.map(e=>githubDataset.parent(e.path.slice(plan.folder?plan.folder.length+1:0)).split('/').filter(Boolean).length));
-   for(let i=1;i<=maxDepth;i++)groupMode.add(new Option('Folder level '+i+' (from selected root)',String(i)));
+   for(let i=1;i<=maxDepth;i++){
+    const names=[...new Set(plan.entries.filter(e=>githubDataset.kind(e.path)!=='key').map(e=>githubDataset.groupForPath(e.path,String(i),plan.folder)).filter(Boolean))].sort();
+    if(names.length)groupMode.add(new Option('Level '+i+': '+names.slice(0,3).join(', ')+(names.length>3?' … ('+names.length+')':''),String(i)));
+   }
    // Build the actual hierarchy, so a single checkbox can select an entire
    // experiment/lab, including its nested task folders.
    function getFolder(key){
@@ -250,7 +254,7 @@ function initGitHubDataset(){
     const folder={section,check,label,title};folders.set(key,folder);return folder;
    }
    plan.entries.forEach((entry,i)=>{
-    const folder=getFolder(githubDataset.parent(entry.path)),label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=chosen.has(entry);box.dataset.index=i;label.style.cssText='display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere;padding-left:18px';label.append(box,document.createTextNode(entry.path));folder.section.append(label);
+    const folder=getFolder(githubDataset.parent(entry.path)),label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=chosen.has(entry);box.dataset.index=i;label.style.cssText='display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere;padding-left:18px';label.title=entry.path;label.append(box,document.createTextNode(entry.path.split('/').pop()));folder.section.append(label);
    });
    for(const f of folders.values()){
     const children=[...f.section.querySelectorAll('input[data-index]')],n=children.filter(c=>c.checked).length;

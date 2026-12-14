@@ -7,7 +7,7 @@ $('vizInput').onchange=async e=>{const f=e.target.files[0];e.target.value='';awa
 
 $('uploadAbsoluteTime').onchange=()=>{savePreferences();uploadPelletPreview()};
 restorePreferences();
-function updateBetaToggle(){ $('betaTesting').setAttribute('aria-pressed',String(betaTestingEnabled));$('betaTesting').textContent=betaTestingEnabled?'Beta features: on':'Beta features';}
+function updateBetaToggle(){ $('betaTesting').setAttribute('aria-pressed',String(betaTestingEnabled));$('betaTesting').textContent=betaTestingEnabled?'Beta features: On':'Beta features';}
 updateBetaToggle();
 bind('betaTesting',()=>{betaTestingEnabled=!betaTestingEnabled;try{localStorage.setItem('fedviz-beta-features',String(betaTestingEnabled))}catch(e){}updateBetaToggle();render()});
 bind('resetSettings',resetPreferences);
