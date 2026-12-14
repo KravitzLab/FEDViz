@@ -238,12 +238,13 @@ function initGitHubDataset(){
  const input=$('githubDatasetURL'),scanButton=$('githubDatasetScan'),importButton=$('githubDatasetImport'),status=$('githubDatasetStatus'),list=$('githubDatasetFiles'),groupMode=$('githubDatasetGrouping');
  let duplicates=new Map(),plan=null,busy=false,controller=null,enabled=false;
  const storage='fedviz-github-dataset-enabled';
+ const exampleURL='https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed';
  const setStatus=text=>{status.textContent=text};
  const selected=()=>plan?Array.from(list.querySelectorAll('input[data-index]:checked'),el=>plan.entries[Number(el.dataset.index)]):[];
  const update=()=>{const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected'+(duplicates.size?' · '+duplicates.size+' exact duplicate '+(duplicates.size===1?'copy':'copies')+' found':''):'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
  const reset=()=>{duplicates=new Map();plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Auto (skip task folders)','auto'),new Option('Do not group','none'));update()};
  const blocked=()=>datasetBusy||sessionLoadingActive||importInProgress();
- function clearConnector(){input.value='';reset();setStatus('Public repositories only. Uses the import mode above.')}
+ function clearConnector(){input.value=exampleURL;reset();setStatus('Public repositories only. Uses the import mode above.')}
  function show(on){
   enabled=on;panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='GitHub connector'+(on?': On':'');
   try{localStorage.setItem(storage,on?'1':'0')}catch{}
@@ -251,6 +252,7 @@ function initGitHubDataset(){
   update();
  }
  try{enabled=localStorage.getItem(storage)==='1'}catch{}
+ input.value=exampleURL;
  show(enabled);
  toggle.addEventListener('click',()=>{if(!busy&&!blocked())show(!enabled)});
  document.addEventListener('fedviz:restore-default-settings',()=>show(false));

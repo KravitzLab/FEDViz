@@ -50,6 +50,7 @@ export async function checkGitHubDataset({fresh}){
   assert.equal(requests.length,0);
   await settings.click();await toggle.click();await settings.click();
   assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'1');
   await p.reload();await p.waitForFunction(()=>typeof initGitHubDataset==='function');
   assert.equal(await panel.isVisible(),true);assert.equal(requests.length,0);

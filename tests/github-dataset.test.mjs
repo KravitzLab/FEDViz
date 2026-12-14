@@ -183,8 +183,8 @@ test('GitHub connector is off by default, remembers opt-in, resets, and tolerate
  }
  const a=init();assert.equal(a.panel.hidden,true);assert.equal(a.toggle.attrs['aria-pressed'],'false');assert.equal(a.scan.disabled,true);
  a.click();assert.equal(a.panel.hidden,false);assert.equal(a.panel.open,false);assert.equal(a.scan.disabled,false);assert.equal(a.toggle.attrs['aria-pressed'],'true');
- assert.equal(a.requests(),0);const b=init();assert.equal(b.panel.hidden,false);assert.equal(b.toggle.attrs['aria-pressed'],'true');
- b.panel.open=true;b.input.value='https://github.com/KravitzLab/Barrett2024';b.reset();assert.equal(b.panel.hidden,true);assert.equal(b.panel.open,false);assert.equal(b.input.value,'');assert.equal(b.scan.disabled,true);assert.equal(b.requests(),0);
+ assert.equal(a.input.value,'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');assert.equal(a.requests(),0);const b=init();assert.equal(b.panel.hidden,false);assert.equal(b.toggle.attrs['aria-pressed'],'true');
+ b.panel.open=true;b.input.value='https://github.com/KravitzLab/Barrett2024';b.reset();assert.equal(b.panel.hidden,true);assert.equal(b.panel.open,false);assert.equal(b.input.value,'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');assert.equal(b.scan.disabled,true);assert.equal(b.requests(),0);
  assert.equal(init().panel.hidden,true);const c=init({denied:true});assert.equal(c.panel.hidden,true);c.click();assert.equal(c.panel.hidden,false);c.click();assert.equal(c.panel.hidden,true);
 });
 
