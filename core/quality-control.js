@@ -228,8 +228,14 @@ function exportKeyRow(f){
  row.ExclusionNotes=excluded?reasonsWithIssues(f,rs).join('; '):'';
  return row;
 }
-function prQCPlot(f,id,sharedHours){
- const rows=qcSlice(f).rows,first=profile(qcSlice(f)).first,H=3600000;
+function banditQCPlot(f,id,large=false,rows=qcSlice(f).rows){
+ const a=rows.filter(choice),x=a.map((_,k)=>k+1),y=[];let left=0;
+ a.forEach((r,k)=>{left+=r.e==='Left';if(k>=10)left-=a[k-10].e==='Left';y.push(k>=9?left/10:null)});
+ const traces=[{x,y:a.map(r=>finite(r.pl)?r.pl/100:null),mode:'lines',name:'Programmed P(left reward)',line:{color:'#8795a4',width:1.2}},{x,y,mode:'lines',name:'P(left choice), 10 trials',line:{color:color(group(f,gx)),width:1.6}}];
+ return Plotly.newPlot(id,traces,{height:large?245:110,margin:large?{t:34,l:54,r:12,b:42}:{t:3,l:39,r:5,b:23},showlegend:large,legend:{orientation:'h',x:0,y:1.04,yanchor:'bottom',font:{size:11}},xaxis:{title:{text:'Trial',font:{size:large?11:9}},showgrid:false},yaxis:{range:[-.05,1.05],tickmode:'array',tickvals:[0,1],ticktext:['Right','Left'],showgrid:false},font:{size:large?11:9}},{responsive:true,displayModeBar:large,displaylogo:false});
+}
+function prQCPlot(f,id,sharedHours,large=false,rows=qcSlice(f).rows){
+ const first=large?rows.reduce((v,r)=>finite(r.t)?Math.min(v,r.t):v,Infinity):profile(qcSlice(f)).first,H=3600000;
  const pellets=rows.filter(r=>r.e==='Pellet'&&finite(r.t)&&finite(r.bpc)&&r.bpc>=0);
  const x=pellets.map(r=>(r.t-first)/H),y=pellets.map(r=>r.bpc),shapes=[],long=sharedHours>96||pellets.length>1200;
  if(finite(first)){
@@ -239,10 +245,10 @@ function prQCPlot(f,id,sharedHours){
    if(hi>lo)shapes.push({type:'rect',xref:'x',yref:'paper',x0:lo,x1:hi,y0:0,y1:1,fillcolor:'#999999',opacity:long?.055:.14,line:{width:0},layer:'below'});
   }
  }
- if(!pellets.length){$(id).innerHTML='<p class="empty-state">No pellet events with block counters.</p>';return}
+ if(!pellets.length){(typeof id==='string'?$(id):id).innerHTML='<p class="empty-state">No pellet events with block counters.</p>';return}
  const peaks=long?completedPRRuns(rows).map(run=>({y:run.breakpoint,t:run.rows.slice(0,-1).findLast(r=>r.e==='Pellet'&&finite(r.t))?.t})).filter(r=>finite(r.t)&&finite(r.y)):[];
  const traces=[{x,y,mode:'markers',marker:{size:long?2.2:4.5,color:y,colorscale:[[0,'#e64bcb'],[.5,'#ffa6a0'],[1,'#f5db45']],showscale:false,opacity:.8,cmin:0,cmax:y.reduce((m,v)=>Math.max(m,v),1)},customdata:pellets.map(r=>new Date(r.t).toISOString().slice(0,16).replace('T',' ')),hovertemplate:'%{customdata}<br>Pellets in block: %{y}<extra></extra>'}];if(long&&peaks.length)traces.push({x:peaks.map(r=>(r.t-first)/H),y:peaks.map(r=>r.y),mode:'markers',marker:{size:4,color:'#f5db45',opacity:.95},hovertemplate:'Elapsed hours: %{x:.1f}<br>Completed run breakpoint: %{y}<extra></extra>'});
- Plotly.newPlot(id,traces,{height:long?225:175,margin:{t:4,l:44,r:12,b:35},showlegend:false,xaxis:{title:{text:'Elapsed hours',font:{size:9}},range:[0,sharedHours],showgrid:false},yaxis:{title:{text:'Pellets / block',font:{size:9}},rangemode:'tozero',showgrid:false},shapes,font:{size:9}},{responsive:true,displayModeBar:false});
+ Plotly.newPlot(id,traces,{height:large?270:long?225:175,margin:large?{t:12,l:58,r:14,b:44}:{t:4,l:44,r:12,b:35},showlegend:false,xaxis:{title:{text:'Elapsed hours',font:{size:large?12:9}},range:[0,sharedHours],showgrid:false},yaxis:{title:{text:'Pellets / block',font:{size:large?12:9}},rangemode:'tozero',showgrid:false},shapes,font:{size:large?11:9}},{responsive:true,displayModeBar:large,displaylogo:false});
 }
 function inspect(){
  bind('exportUpdatedKey',()=>save('FEDViz_key',keyExportRows(files,exportKeyRow)));
@@ -266,10 +272,7 @@ function inspect(){
   const end=rows.reduce((m,r)=>Math.max(m,r.t),start),span=(end-start)/3600000;const refs=span>0?[previewMeanTrace(span,count,'Mean pellet rate')]:[];
   Plotly.newPlot('trace'+i,[...refs,{x,y,mode:'lines',line:{color:color(group(f,gx)),width:1.6,shape:'hv'}}],{shapes:previewNightShapes(start,end),height:98,margin:{t:3,l:36,r:5,b:23},showlegend:false,xaxis:{title:{text:'Hours',font:{size:9}},range:[0,sharedHours],showgrid:false},yaxis:{title:{text:'Pellets',font:{size:9}},rangemode:'tozero',showgrid:false},font:{size:9}},{responsive:true,displayModeBar:false});return;
  }
- const a=qcSlice(f).rows.filter(choice),x=a.map((_,k)=>k+1),y=[];let left=0;
- a.forEach((r,k)=>{left+=r.e==='Left';if(k>=10)left-=a[k-10].e==='Left';y.push(k>=9?left/10:null)});
- const traces=[{x,y:a.map(r=>finite(r.pl)?r.pl/100:null),mode:'lines',name:'Programmed P(left reward)',line:{color:'#8795a4',width:1.2}},{x,y,mode:'lines',name:'P(left choice), 10 trials',line:{color:color(group(f,gx)),width:1.6}}];
- Plotly.newPlot('trace'+i,traces,{height:110,margin:{t:3,l:39,r:5,b:23},showlegend:false,xaxis:{title:{text:'Trial',font:{size:9}},showgrid:false},yaxis:{range:[-.05,1.05],tickmode:'array',tickvals:[0,1],ticktext:['Right','Left'],showgrid:false},font:{size:9}},{responsive:true,displayModeBar:false});
+ banditQCPlot(f,'trace'+i);
  };scheduleQCPlots(scoped,drawQC,sharedHours,cardIndex);update();
 }
 

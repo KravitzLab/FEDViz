@@ -326,6 +326,20 @@ function inspectRecordingPoint(name){
  $('recordingInspectorTitle').textContent=f.meta.Mouse_ID||f.meta.id||f.name.split(/[\\/]/).pop();
  for(const p of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(p);panel.replaceChildren();
  if(!dialog.open)dialog.showModal();
+ // Match the analyzed window, including any incomplete-block trimming.
+ const selected=sliceFile(f,false),rows=selected.rows;
+ if(isBandit(f)||isPR1(f)){
+  const p=profile(selected),node=document.createElement('div');panel.append(node);
+  if(isBandit(f)){
+   inspectorReference(panel,p.trials+' trials · '+p.switches+' switches');
+   banditQCPlot(f,node,true,rows);
+  }else{
+   inspectorReference(panel,completedPRRuns(rows).length+' completed runs · '+rows.filter(r=>r.e==='Pellet').length+' pellets');
+   prQCPlot(f,node,Math.max(0.01,p.minutes/60||0),true,rows);
+  }
+  const warnings=investigationWarnings(f);if(warnings.length){const note=document.createElement('div');note.className='inspector-qc-warnings';note.textContent=warnings.map(w=>w[0]+': '+w[1]).join(' · ');panel.append(note)}
+  return;
+ }
  const a=qcSlice(f).rows.filter(r=>finite(r.t)),beam=isBeam(f);
  if(!a.length){panel.textContent='No valid timestamps.';return}
  const start=a.reduce((m,r)=>Math.min(m,r.t),Infinity),span=a.reduce((m,r)=>Math.max(m,r.t),start)-start,unit=span>48*3600000?86400000:3600000;

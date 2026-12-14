@@ -68,6 +68,20 @@ async function tab(page,name){
  await page.evaluate(async()=>{const plots=[...document.querySelectorAll('#body .js-plotly-plot')];await Promise.all(plots.map(p=>p._promises?Promise.all(p._promises):Promise.resolve()));});
 }
 try{
+ await check('Recording point inspector uses Bandit switches and PR pellet runs',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(async()=>{
+    const bandit=parse('bandit.csv','DateTime,Event,Session_Type,Left_Poke_Count,Right_Poke_Count,Pellet_Count,High_Prob_Poke,Prob_Left,Prob_Right\n2025-01-01 18:00:00,Left,Bandit,1,0,0,Left,100,0\n2025-01-01 18:00:01,Right,Bandit,1,1,0,Right,0,100');
+    const pr=parse('pr.csv','DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count,Block_Pellet_Count\n2025-01-01 18:00:00,Left,PR1,1,0,0\n2025-01-01 18:00:01,Pellet,PR1,1,1,1\n2025-01-01 18:00:02,Pellet,PR1,2,2,2');
+    files=[bandit,pr];Object.assign(slice,sliceDefaults,{syncMode:'None'});selectedProtocol=recordingProtocol(bandit);
+    const read=async f=>{inspectRecordingPoint(f.name);const el=$('recordingInspectorPlot').querySelector('.js-plotly-plot');await Promise.all(el?._promises||[]);const v={x:el?.layout?.xaxis?.title?.text,y:el?.layout?.yaxis?.title?.text,traces:el?.data?.map(t=>t.name),pellets:el?.data?.[0]?.y};$('recordingInspector').close();return v};
+    return {bandit:await read(bandit),pr:await read(pr)};
+   });
+   assert.equal(result.bandit.x,'Trial');assert.deepEqual(result.bandit.traces,['Programmed P(left reward)','P(left choice), 10 trials']);
+   assert.equal(result.pr.y,'Pellets / block');assert.deepEqual(result.pr.pellets,[1,2]);assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Between filter reuses hour handles and persists exact offsets',async()=>{
   const {page,context}=await fresh();
   try{
