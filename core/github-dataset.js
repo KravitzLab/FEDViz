@@ -218,8 +218,8 @@ function initGitHubDataset(){
  function show(on){
   enabled=on;panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='GitHub connector'+(on?': On':'');
   try{localStorage.setItem(storage,on?'1':'0')}catch{}
-  if(!on){panel.open=false;if(busy)controller?.abort();else clearConnector()}
-  update();
+  if(!on){clearTimeout(scanTimer);if(busy)controller?.abort();else clearConnector()}
+  update();if(on)scheduleScan();
  }
  try{enabled=localStorage.getItem(storage)==='1'}catch{}
  show(enabled);
@@ -228,12 +228,12 @@ function initGitHubDataset(){
  function begin(){busy=true;controller=new AbortController();scanningFED=true;importCancelled=false;lockImportControls(true);setImportCancellable(true);update()}
  function finish(refresh=false){busy=false;controller=null;scanningFED=false;setImportCancellable(false);lockImportControls(false);if(!enabled)clearConnector();if(refresh)render();if(typeof updateDatasetButtons==='function')updateDatasetButtons();update()}
  $('cancelFEDUpload').addEventListener('click',()=>controller?.abort());
- // Scan only while the opt-in connector is open; debounce URL edits.
+ // Scan automatically when the connector is enabled; debounce URL edits.
  function scheduleScan(delay=650){
   clearTimeout(scanTimer);
-  if(!enabled||!panel.open||busy||plan)return;
+  if(!enabled||panel.hidden||busy||plan)return;
   scanTimer=setTimeout(()=>{
-   if(!enabled||!panel.open||busy||plan)return;
+   if(!enabled||panel.hidden||busy||plan)return;
    if(blocked()){scheduleScan();return}
    if(!input.value.trim())return;
    try{githubDataset.parseURL(input.value)}catch(e){setStatus(e.message);return}
@@ -242,7 +242,6 @@ function initGitHubDataset(){
  }
  input.addEventListener('input',()=>{reset();setStatus('');scheduleScan()});
  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!busy&&!blocked()){reset();setStatus('');scheduleScan(0)}}});
- panel.addEventListener('toggle',e=>{if(e.target!==panel)return;if(panel.open)scheduleScan();else clearTimeout(scanTimer)});
  groupMode.addEventListener('change',update);
  panel.addEventListener('change',e=>{if(e.target.matches('input[data-folder]')){for(const box of e.target.closest('details').querySelectorAll('input[data-index]'))box.checked=e.target.checked}for(const box of list.querySelectorAll('input[data-folder]')){const children=[...box.closest('details').querySelectorAll('input[data-index]')],n=children.filter(c=>c.checked).length;box.checked=n===children.length;box.indeterminate=n>0&&n<children.length}update()});
  async function scan(){
@@ -294,6 +293,6 @@ function initGitHubDataset(){
   }catch(e){const message=e.name==='AbortError'?'Import cancelled. Existing recordings retained.':e.message;setStatus(message);uploadProgress(e.name==='AbortError'?'Import cancelled':'GitHub download failed',message,0,1)}finally{finish(true)}
  });
  reset();
- if(panel.open)scheduleScan();
+ if(enabled)scheduleScan();
 }
 if(typeof document!=='undefined')initGitHubDataset();

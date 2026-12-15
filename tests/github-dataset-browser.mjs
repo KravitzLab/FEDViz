@@ -49,22 +49,23 @@ export async function checkGitHubDataset({fresh}){
   assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(requests.length,0);
   await settings.click();await toggle.click();await settings.click();
-  assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');assert.equal(requests.length,0);
+  assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'1');
   await p.reload();await p.waitForFunction(()=>typeof initGitHubDataset==='function');
-  assert.equal(await panel.isVisible(),true);assert.equal(requests.length,0);assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');
+  assert.equal(await panel.isVisible(),true);assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');
+  await p.waitForFunction(()=>!importInProgress()&&!$('githubDatasetImport').disabled);
   await p.evaluate(()=>document.dispatchEvent(new Event('fedviz:restore-default-settings')));
   assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'0');
   await settings.click();await toggle.click();await settings.click();
   assert.equal(await p.locator('#githubDatasetScan').count(),0);
-  await panel.locator('summary').first().click();
+  assert.equal(await panel.evaluate(el=>el.tagName),'DIV');
+  assert.equal(await p.locator('#githubDatasetImport').textContent(),'Import from GitHub');
   await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete'&&!$('githubDatasetImport').disabled);
   assert.ok(requests.some(url=>url.includes('/repos/KravitzLab/Barrett2024')));assert.match(await p.locator('#githubDatasetURL').getAttribute('title'),/Barrett et al\. \(2025\), Current Biology/);assert.ok(requests.every(url=>!url.includes('raw.githubusercontent.com')));
   const scan=async url=>{
-   if(!(await p.locator('#githubDatasetConnector').evaluate(e=>e.open)))await p.locator('#githubDatasetConnector summary').click();
    const input=p.locator('#githubDatasetURL');await input.fill(url);await input.dispatchEvent('input');
-   await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete');
+   await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete'&&!$('githubDatasetImport').disabled);
    assert.equal(await p.locator('#githubDatasetURL').evaluate(el=>getComputedStyle(el).gridColumn),'1 / -1');
    const levels=await p.locator('#githubDatasetGrouping option').allTextContents();assert.ok(levels.some(label=>label.startsWith('Group by: Level 1')));assert.ok(levels.every(label=>label.startsWith('Group by: ')));assert.equal(await p.locator('#githubDatasetStatus').isHidden(),true);
    await p.locator('#githubDatasetGrouping').selectOption('none');
