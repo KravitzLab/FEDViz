@@ -19,7 +19,7 @@ let uploadWarnings=[];
 
 let importingFED=false,scanningFED=false,importCancelled=false;
 function importInProgress(){return importingFED||scanningFED}
-function lockImportControls(active){for(const id of ['fileInput','keyInput','clearBtn','loadSampleData','loadLastDataset','loadSession','vizInput','forgetLastDataset','resetKey','addColumn','saveSession','replaceFEDData','appendFEDData','githubDatasetScan','githubDatasetImport','githubDatasetURL','githubDatasetGrouping','githubDatasetToggle']){const el=$(id);if(!el)continue;if(active){if(!el.hasAttribute('data-fed-import-lock')){el.dataset.fedImportLock=String(el.disabled);el.disabled=true}}else if(el.hasAttribute('data-fed-import-lock')){el.disabled=el.dataset.fedImportLock==='true';delete el.dataset.fedImportLock}}}
+function lockImportControls(active){for(const id of ['fileInput','keyInput','clearBtn','loadSampleData','loadLastDataset','loadSession','vizInput','forgetLastDataset','resetKey','addColumn','saveSession','replaceFEDData','appendFEDData','githubDatasetImport','githubDatasetURL','githubDatasetGrouping','githubDatasetToggle']){const el=$(id);if(!el)continue;if(active){if(!el.hasAttribute('data-fed-import-lock')){el.dataset.fedImportLock=String(el.disabled);el.disabled=true}}else if(el.hasAttribute('data-fed-import-lock')){el.disabled=el.dataset.fedImportLock==='true';delete el.dataset.fedImportLock}}}
 function checkImportCancelled(){if(importCancelled){const e=new Error('Import cancelled');e.name='AbortError';throw e}}
 function setImportCancellable(active){$('cancelFEDUpload').hidden=!active;$('cancelFEDUpload').disabled=false}
 function cancelFEDImport(){importCancelled=true;$('cancelFEDUpload').disabled=true;uploadProgress('Cancelling import…','Stopping after the current operation')}

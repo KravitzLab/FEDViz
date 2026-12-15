@@ -206,15 +206,15 @@ function githubFolderRows(plan,recordings){
 
 function initGitHubDataset(){
  const panel=$('githubDatasetConnector'),toggle=$('githubDatasetToggle');if(!panel||!toggle)return;
- const input=$('githubDatasetURL'),scanButton=$('githubDatasetScan'),importButton=$('githubDatasetImport'),status=$('githubDatasetStatus'),list=$('githubDatasetFiles'),groupMode=$('githubDatasetGrouping');
- let plan=null,busy=false,controller=null,enabled=false;
+ const input=$('githubDatasetURL'),importButton=$('githubDatasetImport'),status=$('githubDatasetStatus'),list=$('githubDatasetFiles'),groupMode=$('githubDatasetGrouping');
+ let plan=null,busy=false,controller=null,enabled=false,scanTimer=null;
  const storage='fedviz-github-dataset-enabled';
  const setStatus=text=>{status.textContent=text;status.hidden=!text};
  const selected=()=>plan?Array.from(list.querySelectorAll('input[data-index]:checked'),el=>plan.entries[Number(el.dataset.index)]):[];
- const update=()=>{const preview=$('githubDatasetGroupingPreview');if(preview){const counts=new Map();if(plan&&groupMode.value!=='none')for(const e of selected()){if(githubDataset.kind(e.path)==='key')continue;const g=githubDataset.groupForPath(e.path,groupMode.value,plan.folder)||'(no folder)';counts.set(g,(counts.get(g)||0)+1)}const groups=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));preview.textContent=groups.length?groups.length+' potential groups · '+groups.slice(0,4).map(([g,n])=>g+' ('+n+')').join(' · ')+(groups.length>4?' · …':''):'';preview.title=groups.map(([g,n])=>g+' ('+n+')').join('\n');}const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected':'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
+ const update=()=>{const preview=$('githubDatasetGroupingPreview');if(preview){const counts=new Map();if(plan&&groupMode.value!=='none')for(const e of selected()){if(githubDataset.kind(e.path)==='key')continue;const g=githubDataset.groupForPath(e.path,groupMode.value,plan.folder)||'(no folder)';counts.set(g,(counts.get(g)||0)+1)}const groups=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));preview.textContent=groups.length?groups.length+' potential groups · '+groups.slice(0,4).map(([g,n])=>g+' ('+n+')').join(' · ')+(groups.length>4?' · …':''):'';preview.title=groups.map(([g,n])=>g+' ('+n+')').join('\n');}const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected':'';input.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
  const reset=()=>{plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Group by: Auto','auto'),new Option('Group by: None','none'));update()};
  const blocked=()=>datasetBusy||sessionLoadingActive||importInProgress();
- function clearConnector(){input.value=input.defaultValue;reset();setStatus('')}
+ function clearConnector(){clearTimeout(scanTimer);input.value=input.defaultValue;reset();setStatus('')}
  function show(on){
   enabled=on;panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='GitHub connector'+(on?': On':'');
   try{localStorage.setItem(storage,on?'1':'0')}catch{}
@@ -228,10 +228,24 @@ function initGitHubDataset(){
  function begin(){busy=true;controller=new AbortController();scanningFED=true;importCancelled=false;lockImportControls(true);setImportCancellable(true);update()}
  function finish(refresh=false){busy=false;controller=null;scanningFED=false;setImportCancellable(false);lockImportControls(false);if(!enabled)clearConnector();if(refresh)render();if(typeof updateDatasetButtons==='function')updateDatasetButtons();update()}
  $('cancelFEDUpload').addEventListener('click',()=>controller?.abort());
- input.addEventListener('input',()=>{reset();setStatus('')});
+ // Scan only while the opt-in connector is open; debounce URL edits.
+ function scheduleScan(delay=650){
+  clearTimeout(scanTimer);
+  if(!enabled||!panel.open||busy||plan)return;
+  scanTimer=setTimeout(()=>{
+   if(!enabled||!panel.open||busy||plan)return;
+   if(blocked()){scheduleScan();return}
+   if(!input.value.trim())return;
+   try{githubDataset.parseURL(input.value)}catch(e){setStatus(e.message);return}
+   void scan();
+  },delay);
+ }
+ input.addEventListener('input',()=>{reset();setStatus('');scheduleScan()});
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!busy&&!blocked()){reset();setStatus('');scheduleScan(0)}}});
+ panel.addEventListener('toggle',e=>{if(e.target!==panel)return;if(panel.open)scheduleScan();else clearTimeout(scanTimer)});
  groupMode.addEventListener('change',update);
  panel.addEventListener('change',e=>{if(e.target.matches('input[data-folder]')){for(const box of e.target.closest('details').querySelectorAll('input[data-index]'))box.checked=e.target.checked}for(const box of list.querySelectorAll('input[data-folder]')){const children=[...box.closest('details').querySelectorAll('input[data-index]')],n=children.filter(c=>c.checked).length;box.checked=n===children.length;box.indeterminate=n>0&&n<children.length}update()});
- scanButton.addEventListener('click',async()=>{
+ async function scan(){
   if(!enabled||busy||blocked())return;
   reset();begin();setStatus('Scanning public GitHub repository…');uploadProgress('Scanning GitHub…','Resolving repository, ref and folder');
   try{
@@ -264,7 +278,7 @@ function initGitHubDataset(){
    const detail=plan.entries.length+' candidates · '+chosen.size+' selected · '+plan.ref+' @ '+plan.sha.slice(0,12);
    setStatus('');uploadProgress('GitHub scan complete',detail,1,1);
   }catch(e){reset();setStatus(e.name==='AbortError'?'Scan cancelled.':e.message);uploadProgress(e.name==='AbortError'?'Scan cancelled':'GitHub scan failed',e.name==='AbortError'?'Existing recordings retained.':e.message,0,1)}finally{finish()}
- });
+ }
  importButton.addEventListener('click',async()=>{
   if(!enabled||busy||blocked()||!plan)return;
   const chosen=selected();if(!chosen.length)return;
@@ -280,5 +294,6 @@ function initGitHubDataset(){
   }catch(e){const message=e.name==='AbortError'?'Import cancelled. Existing recordings retained.':e.message;setStatus(message);uploadProgress(e.name==='AbortError'?'Import cancelled':'GitHub download failed',message,0,1)}finally{finish(true)}
  });
  reset();
+ if(panel.open)scheduleScan();
 }
 if(typeof document!=='undefined')initGitHubDataset();

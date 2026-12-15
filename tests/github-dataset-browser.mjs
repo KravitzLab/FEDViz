@@ -57,9 +57,13 @@ export async function checkGitHubDataset({fresh}){
   assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'0');
   await settings.click();await toggle.click();await settings.click();
+  assert.equal(await p.locator('#githubDatasetScan').count(),0);
+  await panel.locator('summary').first().click();
+  await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete'&&!$('githubDatasetImport').disabled);
+  assert.ok(requests.some(url=>url.includes('/repos/KravitzLab/Barrett2024')));assert.ok(requests.every(url=>!url.includes('raw.githubusercontent.com')));
   const scan=async url=>{
    if(!(await p.locator('#githubDatasetConnector').evaluate(e=>e.open)))await p.locator('#githubDatasetConnector summary').click();
-   await p.locator('#githubDatasetURL').fill(url);await p.locator('#githubDatasetScan').click();
+   const input=p.locator('#githubDatasetURL');await input.fill(url);await input.dispatchEvent('input');
    await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete');
    assert.equal(await p.locator('#githubDatasetURL').evaluate(el=>getComputedStyle(el).gridColumn),'1 / -1');
    const levels=await p.locator('#githubDatasetGrouping option').allTextContents();assert.ok(levels.some(label=>label.startsWith('Group by: Level 1')));assert.ok(levels.every(label=>label.startsWith('Group by: ')));assert.equal(await p.locator('#githubDatasetStatus').isHidden(),true);

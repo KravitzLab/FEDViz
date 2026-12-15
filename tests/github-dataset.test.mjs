@@ -179,11 +179,11 @@ test('GitHub connector is off by default, remembers opt-in, resets, and tolerate
   const c=vm.createContext({URL,AbortController,DOMException,File,TextDecoder,TextEncoder,setTimeout,clearTimeout,$,document,localStorage,Option:function(){},datasetBusy:false,sessionLoadingActive:false,importInProgress:()=>false,fetch:()=>{requests++;throw Error('unexpected network')}});
   vm.runInContext(source,c);
   const toggle=$('githubDatasetToggle'),panel=$('githubDatasetConnector'),input=$('githubDatasetURL');
-  return {toggle,panel,input,scan:$('githubDatasetScan'),click:()=>toggle.listeners.get('click')(),reset:()=>listeners.get('fedviz:restore-default-settings')(),requests:()=>requests};
+  return {toggle,panel,input,importButton:$('githubDatasetImport'),click:()=>toggle.listeners.get('click')(),reset:()=>listeners.get('fedviz:restore-default-settings')(),requests:()=>requests};
  }
- const a=init();assert.equal(a.panel.hidden,true);assert.equal(a.toggle.attrs['aria-pressed'],'false');assert.equal(a.scan.disabled,true);assert.equal(a.input.value,'https://github.com/KravitzLab/Barrett2024');
- a.click();assert.equal(a.panel.hidden,false);assert.equal(a.panel.open,false);assert.equal(a.scan.disabled,false);assert.equal(a.toggle.attrs['aria-pressed'],'true');
+ const a=init();assert.equal(a.panel.hidden,true);assert.equal(a.toggle.attrs['aria-pressed'],'false');assert.equal(a.importButton.disabled,true);assert.equal(a.input.value,'https://github.com/KravitzLab/Barrett2024');
+ a.click();assert.equal(a.panel.hidden,false);assert.equal(a.panel.open,false);assert.equal(a.importButton.disabled,true);assert.equal(a.toggle.attrs['aria-pressed'],'true');
  assert.equal(a.requests(),0);const b=init();assert.equal(b.panel.hidden,false);assert.equal(b.toggle.attrs['aria-pressed'],'true');
- b.panel.open=true;b.input.value='https://github.com/Other/Data';b.reset();assert.equal(b.panel.hidden,true);assert.equal(b.panel.open,false);assert.equal(b.input.value,'https://github.com/KravitzLab/Barrett2024');assert.equal(b.scan.disabled,true);assert.equal(b.requests(),0);
+ b.panel.open=true;b.input.value='https://github.com/Other/Data';b.reset();assert.equal(b.panel.hidden,true);assert.equal(b.panel.open,false);assert.equal(b.input.value,'https://github.com/KravitzLab/Barrett2024');assert.equal(b.importButton.disabled,true);assert.equal(b.requests(),0);
  assert.equal(init().panel.hidden,true);const c=init({denied:true});assert.equal(c.panel.hidden,true);c.click();assert.equal(c.panel.hidden,false);c.click();assert.equal(c.panel.hidden,true);
 });
