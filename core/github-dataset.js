@@ -214,7 +214,7 @@ function initGitHubDataset(){
  const update=()=>{const preview=$('githubDatasetGroupingPreview');if(preview){const counts=new Map();if(plan&&groupMode.value!=='none')for(const e of selected()){if(githubDataset.kind(e.path)==='key')continue;const g=githubDataset.groupForPath(e.path,groupMode.value,plan.folder)||'(no folder)';counts.set(g,(counts.get(g)||0)+1)}const groups=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));preview.textContent=groups.length?groups.length+' potential groups · '+groups.slice(0,4).map(([g,n])=>g+' ('+n+')').join(' · ')+(groups.length>4?' · …':''):'';preview.title=groups.map(([g,n])=>g+' ('+n+')').join('\n');}const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected':'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
  const reset=()=>{plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Group by: Auto','auto'),new Option('Group by: None','none'));update()};
  const blocked=()=>datasetBusy||sessionLoadingActive||importInProgress();
- function clearConnector(){input.value='';reset();setStatus('')}
+ function clearConnector(){input.value=input.defaultValue;reset();setStatus('')}
  function show(on){
   enabled=on;panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='GitHub connector'+(on?': On':'');
   try{localStorage.setItem(storage,on?'1':'0')}catch{}

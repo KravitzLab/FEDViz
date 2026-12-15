@@ -49,10 +49,10 @@ export async function checkGitHubDataset({fresh}){
   assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(requests.length,0);
   await settings.click();await toggle.click();await settings.click();
-  assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024');assert.equal(requests.length,0);
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'1');
   await p.reload();await p.waitForFunction(()=>typeof initGitHubDataset==='function');
-  assert.equal(await panel.isVisible(),true);assert.equal(requests.length,0);
+  assert.equal(await panel.isVisible(),true);assert.equal(requests.length,0);assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024');
   await p.evaluate(()=>document.dispatchEvent(new Event('fedviz:restore-default-settings')));
   assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'0');
