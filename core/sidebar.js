@@ -33,7 +33,7 @@ function openGroupColorPicker(anchor,g){
 }
 
 function bindSidebarGroupOrder(groups,column){
- if(groups.length<2||!column)return;
+ if(groups.length<2||(!column&&!multiTask()))return;
  const rows=[...document.querySelectorAll('#analysisFilters [data-group-order]')],parent=rows[0].parentElement;
  let drag=null;
  function finish(e,cancel=false){

@@ -14,8 +14,9 @@ function scatterFitTrace(x,fit,line,options={}){
  return {type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi].map(v=>fit.intercept+fit.slope*v),line,showlegend:false,...options};
 }
 // FEDViz — core/plotting.js
-const group=(f,col,role=col===gx?'primary':'metadata')=>{const value=col?col.split(' ⊕ ').map(c=>String(c==='Task'&&multiTask()?recordingProtocol(f):c==='Session_type'?(String(f.meta[c]||f.sessionType||'').trim().toUpperCase()||'Unassigned'):f.meta[c]||'Unassigned')).join(' | '):'All';return multiTask()&&role==='primary'&&col!=='Task'?recordingProtocol(f)+(col&&value!==recordingProtocol(f)?' | '+value:''):value},palette=['#38ad86','#819ffc','#c693e1','#8b6bab','#b78332','#587b85'],uniqueGroups=(fs,c,role)=>orderedGroups(defaultGroupOrder(fs,c,role),c),section=(title,html)=>'<section><h2>'+esc(title)+'</h2>'+html+'</section>',btn=(label,id)=>'<button id="'+id+'">'+esc(label)+'</button>',plotDiv=id=>'<div class="plot" id="'+id+'"></div>',active=()=> (beamOnly()?beamSelectedCohort().recordings:selectedFiles()).filter(f=>!excludedFile(f)),summary=f=>f.analysisValues||({filename:f.name,...f.meta,...f.m,...mealMetrics(f),...(isBandit(f)?{ChoiceHistory_AUC:choiceHistory(f.rows)?.auc??NaN}:{}),Weight:num(f.meta.Weight5_Friday),...(f.rl||{}),...Object.fromEntries(metadataMetrics().map(k=>[k,metadataNumber(f.meta[k])]))});
+const group=(f,col,role=col===gx?'primary':'metadata')=>{const value=col?col.split(' ⊕ ').map(c=>String(c==='Task'&&multiTask()?recordingProtocol(f):c==='Session_type'?(String(f.meta[c]||f.sessionType||'').trim().toUpperCase()||'Unassigned'):f.meta[c]||'Unassigned')).join(' | '):'All';return multiTask()&&role==='primary'&&col!=='Task'?recordingProtocol(f)+(col&&value!==recordingProtocol(f)?' | '+value:''):value},palette=['#38ad86','#819ffc','#c693e1','#8b6bab','#b78332','#587b85'],uniqueGroups=(fs,c,role)=>orderedGroups(defaultGroupOrder(fs,c,role),groupOrderKey(c,role)),section=(title,html)=>'<section><h2>'+esc(title)+'</h2>'+html+'</section>',btn=(label,id)=>'<button id="'+id+'">'+esc(label)+'</button>',plotDiv=id=>'<div class="plot" id="'+id+'"></div>',active=()=> (beamOnly()?beamSelectedCohort().recordings:selectedFiles()).filter(f=>!excludedFile(f)),summary=f=>f.analysisValues||({filename:f.name,...f.meta,...f.m,...mealMetrics(f),...(isBandit(f)?{ChoiceHistory_AUC:choiceHistory(f.rows)?.auc??NaN}:{}),Weight:num(f.meta.Weight5_Friday),...(f.rl||{}),...Object.fromEntries(metadataMetrics().map(k=>[k,metadataNumber(f.meta[k])]))});
 const groupOrders=new Map();
+function groupOrderKey(column,role=column===gx?'primary':'metadata'){return multiTask()&&role==='primary'? 'Multi-task:'+column:column}
 function defaultGroupOrder(fs,c,role){return uniq(fs.map(f=>group(f,c,role))).sort((a,b)=>Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(b))-Number(/^(wt|ctrl|control|naive|naïve|niave)$/i.test(a))||a.localeCompare(b))}
 function orderedGroups(groups,column){const saved=groupOrders.get(column)||[];return [...saved.filter(g=>groups.includes(g)),...groups.filter(g=>!saved.includes(g))]}
 function movedGroupOrder(groups,from,to){const out=[...groups];if(from===to||from<0||to<0||from>=out.length||to>=out.length)return out;out.splice(to,0,out.splice(from,1)[0]);return out}
@@ -25,7 +26,7 @@ function reorderPlotGroups(shown,from,to,column){
  // Preserve default colors before the category positions change.
  for(const g of all)if(!Object.prototype.hasOwnProperty.call(colors,g))colors[g]=color(g);
  const present=new Set(shown);let i=0;
- groupOrders.set(column,all.map(g=>present.has(g)?next[i++]:g));
+ groupOrders.set(groupOrderKey(column,'primary'),all.map(g=>present.has(g)?next[i++]:g));
  savePreferences();refreshGroupPlots(true);
 }
 // Keep the viewport and sidebar state stable during cosmetic group changes.
