@@ -39,7 +39,7 @@ function uploadDisplayBatch(interval=500,now=()=>performance.now()){
  let last=now();return async (pending,append)=>{if(page!==0||!pending.length||now()-last<interval)return false;await stagedUploadView(pending,append);await uploadYield();last=now();return true};
 }
 function uploadProgress(status,detail='',done=null,total=1){
- const panel=$('fedUploadProgress'),meter=$('fedUploadMeter');panel.hidden=false;
+ const panel=$('fedUploadProgress'),meter=$('fedUploadMeter');if($('githubDatasetConnector').dataset.importActive!=='true')$('fedUploadProgressHome').after(panel);panel.hidden=false;
  $('fedUploadStatus').textContent=status;$('fedUploadDetail').textContent=detail;
  meter.max=Math.max(1,total);if(done===null)meter.removeAttribute('value');else meter.value=done;
 }

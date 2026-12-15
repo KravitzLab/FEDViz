@@ -218,15 +218,15 @@ function initGitHubDataset(){
  function show(on){
   enabled=on;panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='GitHub connector'+(on?': On':'');
   try{localStorage.setItem(storage,on?'1':'0')}catch{}
-  if(!on){clearTimeout(scanTimer);if(busy)controller?.abort();else clearConnector()}
+  if(!on){$('fedUploadProgressHome').after($('fedUploadProgress'));clearTimeout(scanTimer);if(busy)controller?.abort();else clearConnector()}
   update();if(on)scheduleScan();
  }
  try{enabled=localStorage.getItem(storage)==='1'}catch{}
  show(enabled);
  toggle.addEventListener('click',()=>{if(!busy&&!blocked())show(!enabled)});
  document.addEventListener('fedviz:restore-default-settings',()=>show(false));
- function begin(){busy=true;controller=new AbortController();scanningFED=true;importCancelled=false;lockImportControls(true);setImportCancellable(true);update()}
- function finish(refresh=false){busy=false;controller=null;scanningFED=false;setImportCancellable(false);lockImportControls(false);if(!enabled)clearConnector();if(refresh)render();if(typeof updateDatasetButtons==='function')updateDatasetButtons();update()}
+ function begin(){$('githubDatasetProgressSlot').append($('fedUploadProgress'));panel.dataset.importActive='true';busy=true;controller=new AbortController();scanningFED=true;importCancelled=false;lockImportControls(true);setImportCancellable(true);update()}
+ function finish(refresh=false){delete panel.dataset.importActive;if(!enabled)$('fedUploadProgressHome').after($('fedUploadProgress'));busy=false;controller=null;scanningFED=false;setImportCancellable(false);lockImportControls(false);if(!enabled)clearConnector();if(refresh)render();if(typeof updateDatasetButtons==='function')updateDatasetButtons();update()}
  $('cancelFEDUpload').addEventListener('click',()=>controller?.abort());
  // Scan automatically when the connector is enabled; debounce URL edits.
  function scheduleScan(delay=650){
