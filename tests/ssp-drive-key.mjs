@@ -72,7 +72,8 @@ export async function checkSSPDriveKey({fresh,tab}){
    const read=()=>p.evaluate(()=>({detail:$('fedUploadDetail').textContent,gx,selectedProtocol,records:files.map(f=>[recordingProtocol(f),f.status,f.meta.Genotype||null]),videoReads:window.__videoReads()}));
    const output=await read(),taskGrouping=[[output.selectedProtocol,output.gx]],isFull=scenario==='full';
    const selectTask=async(task)=>{
-    await p.locator('#protocolTicks button').filter({hasText:task}).click();
+    const target=p.locator('#protocolTicks button').filter({hasText:task});if(await target.getAttribute('aria-pressed')!=='true')await target.click();
+    for(const label of await p.locator('#protocolTicks button[aria-pressed="true"]').allTextContents()){if(!label.includes(task))await p.locator('#protocolTicks button').filter({hasText:label}).click();}
     await p.waitForFunction(task=>selectedProtocol===task,task);
    };
    for(const [task] of output.records.filter(r=>r[0]!==output.selectedProtocol)){

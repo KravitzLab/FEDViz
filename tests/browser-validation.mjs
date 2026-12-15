@@ -377,7 +377,7 @@ try{
    };
    await load('master.csv',Buffer.from('filename,Mouse_ID,Group,DOB\nFED001.csv,001,Control,2024-01-01\nFED002.csv,002,HFD,2024-01-02\nFED003.csv,,HFD,2024-01-03\nFED004.csv,004,Control,2024-01-04\n'));
    const choose=async n=>{
-    await page.locator('#protocolTicks button').filter({hasText:n}).click();
+    const target=()=>page.locator('#protocolTicks button').filter({hasText:n});if(await target().getAttribute('aria-pressed')!=='true')await target().click();for(const label of await page.locator('#protocolTicks button[aria-pressed="true"]').allTextContents()){if(!label.includes(n))await page.locator('#protocolTicks button').filter({hasText:label}).click();}
     await page.waitForFunction(n=>selectedProtocol.startsWith(n),n);
    };
    await choose('FR1');
@@ -985,7 +985,7 @@ try{
     const d=crossTaskCollect(),m='FREE_FEED · Total_pellets';
     return {totals:d.rows.map(r=>r.v[m]),saved:savedProtocolSettings('FREE_FEED')?.slice?.syncMode??null,pair:anchorCorrelations(d,'FR1 · Total_pellets',5,'across').find(p=>p.b===m)?.fit.r2??null};
    });
-   const task=async name=>{await page.locator('#protocolTicks button').filter({hasText:name}).click();await page.waitForFunction(name=>selectedProtocol===name,name);};
+   const task=async name=>{const n=name;const target=()=>page.locator('#protocolTicks button').filter({hasText:n});if(await target().getAttribute('aria-pressed')!=='true')await target().click();for(const label of await page.locator('#protocolTicks button[aria-pressed="true"]').allTextContents()){if(!label.includes(n))await page.locator('#protocolTicks button').filter({hasText:label}).click();}await page.waitForFunction(name=>selectedProtocol===name,name);};
    await tab(page,'Cross-task');
    assert.deepEqual(await inspect(),{totals:Array(8).fill(2),saved:null,pair:null});
    await tab(page,'Data Selection');await task('FREE_FEED');await task('FR1');
@@ -1724,6 +1724,8 @@ try{
    assert.equal(await page.locator('[data-tab="Analysis"]').textContent(),'Task comparison');
    await fr.click();await page.waitForFunction(()=>selectedProtocol==='FREE_FEED');
    await free.click();assert.equal(await page.evaluate(()=>selectedTasks().length),1);
+   await page.locator('#protocolAll').check();await page.waitForFunction(()=>selectedTasks().length===2);
+   await page.locator('#protocolAll').uncheck();await page.waitForFunction(()=>selectedTasks().length===1);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
