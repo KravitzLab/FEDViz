@@ -675,3 +675,12 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 @keyframes fedDropMarch{to{stroke-dashoffset:-10}}
 @media(prefers-reduced-motion:reduce){#fedDropZone .fed-drop-outline rect{animation:none}}
 @media(forced-colors:active){#fedDropZone .fed-drop-outline{display:none}#fedDropZone{border-color:CanvasText}#fedDropZone:hover,#fedDropZone.drag-active{border-color:Highlight}}
+
+/* On touchscreens, the task buttons are the multi-select control. */
+.protocol-touch-hint{display:none;font-size:10px;color:var(--mute);text-align:center;margin-top:4px}
+@media(max-width:700px),(pointer:coarse){
+ #protocolSelect{display:none!important}
+ #protocolTicks{grid-template-columns:repeat(auto-fit,minmax(72px,1fr))!important;gap:4px}
+ #protocolTicks .protocol-tick{min-height:40px}
+ .protocol-touch-hint{display:block}
+}

@@ -26,6 +26,7 @@ const scientificChecks=new Set([
  'Independent Python oracle: behavioral metrics across adversarial trial windows',
  'Extended independent numerical references',
  'Stylesheets load and theme switches preserve responsive layout',
+ 'Mobile task picker toggles multiple datasets',
  'Between filter reuses hour handles and persists exact offsets',
  'Probable FED restarts split Bandit sequences without inventing reversals',
  'BEAM dated source files match a single undated key row',
@@ -1682,6 +1683,25 @@ try{
    await imported(csv('renamed.csv','20',2));
    assert.equal(await warning.isVisible(),false);
    assert.deepEqual(await counts(),[['same-name.csv',1],['other.csv',3],['renamed.csv',2]]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
+ await check('Mobile task picker toggles multiple datasets',async()=>{
+  const {page,context,errors}=await fresh(390,844);
+  try{
+   await page.evaluate(()=>{
+    const make=(name,type)=>parse(name,'DateTime,Event,Session_Type,Left_Poke_Count,Pellet_Count\n2025-01-01 18:00:00,Left,'+type+',1,0\n2025-01-01 18:01:00,Pellet,'+type+',1,1');
+    files=[make('fr.csv','FR1'),make('free.csv','FREE_FEED')];selectedProtocol='FR1';page=0;render();
+   });
+   const fr=page.locator('#protocolTicks button').filter({hasText:'FR1'}),free=page.locator('#protocolTicks button').filter({hasText:'FREE_FEED'});
+   assert.ok(await page.locator('#protocolSelect').isHidden());
+   assert.equal(await fr.getAttribute('aria-pressed'),'true');
+   await free.click();
+   await page.waitForFunction(()=>selectedTasks().length===2);
+   assert.equal(await fr.getAttribute('aria-pressed'),'true');assert.equal(await free.getAttribute('aria-pressed'),'true');
+   assert.equal(await page.locator('[data-tab="Analysis"]').textContent(),'Task comparison');
+   await fr.click();await page.waitForFunction(()=>selectedProtocol==='FREE_FEED');
+   await free.click();assert.equal(await page.evaluate(()=>selectedTasks().length),1);
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });

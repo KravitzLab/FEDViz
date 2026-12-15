@@ -20,6 +20,7 @@ function protocolCounts(){const counts=new Map();for(const f of files){const p=r
 function selectedTasks(value=selectedProtocol){if(!value)return [];if(value.startsWith('Tasks:')){try{return JSON.parse(value.slice(6))}catch{return []}}return [value]}
 function multiTask(){return selectedTasks().length>1}
 function selectedFiles(){const tasks=new Set(selectedTasks());return files.filter(f=>tasks.has(recordingProtocol(f)))}
+function mobileTaskPicker(){return matchMedia('(max-width:700px), (pointer:coarse)').matches}
 function taskSelection(options,current,index,shift,toggle){const p=options[index];if(!p)return current;const old=selectedTasks(current);let next=shift?options.slice(Math.min(index,Math.max(0,options.indexOf(old[0]))),Math.max(index,Math.max(0,options.indexOf(old[0])))+1):toggle?(old.includes(p)?old.filter(x=>x!==p):[...old,p]):[p];if(!next.length)next=[p];next=options.filter(x=>next.includes(x));if(next.length>1&&next.some(x=>x==='BEAM'||x==='Unknown'||x.startsWith('Bandit mixed')))return current;return next.length>1?'Tasks:'+JSON.stringify(next):next[0]||''}
 function protocolMode(){if(multiTask())return 'Multi-task';return /^Bandit/i.test(selectedProtocol)?'Bandit':selectedProtocol==='PRExp'?'PR1':selectedProtocol||'Bandit'}
 function analysisProtocolLabel(mode,recordings){
@@ -50,8 +51,8 @@ function reconcileProtocols(){
  $('protocolSlider').style.width='100%';
  $('protocolSlider').style.setProperty('--protocol-count',Math.max(2,options.length));
  $('protocolTicks').style.gridTemplateColumns='repeat('+Math.max(2,options.length)+',minmax(0,1fr))';
- $('protocolTicks').innerHTML=options.map((p,i)=>'<button type="button" class="protocol-tick'+(selectedTasks().includes(p)?' selected':'')+'" data-protocol-index="'+i+'" aria-pressed="'+(p===selectedProtocol)+'">'+(esc(p)+' <small>('+(p==='BEAM'?beamSourceGroups(files.filter(isBeam)).length:counts.get(p))+ (p==='BEAM'?' mice':'') +')</small>')+'</button>').join('');
- $('protocolTicks').querySelectorAll('button').forEach(b=>b.onclick=e=>{if(e.shiftKey||e.ctrlKey||e.metaKey){const next=taskSelection(options,selectedProtocol,Number(b.dataset.protocolIndex),e.shiftKey,e.ctrlKey||e.metaKey);if(transitionProtocol(next)){render();savePreferences();rememberMetadata()}return}select.value=b.dataset.protocolIndex;select.dispatchEvent(new Event('change'))});
+ $('protocolTicks').innerHTML=options.map((p,i)=>'<button type="button" class="protocol-tick'+(selectedTasks().includes(p)?' selected':'')+'" data-protocol-index="'+i+'" aria-pressed="'+selectedTasks().includes(p)+'">'+(esc(p)+' <small>('+(p==='BEAM'?beamSourceGroups(files.filter(isBeam)).length:counts.get(p))+ (p==='BEAM'?' mice':'') +')</small>')+'</button>').join('');
+ $('protocolTicks').querySelectorAll('button').forEach(b=>b.onclick=e=>{const touch=mobileTaskPicker()||e.pointerType==='touch',index=Number(b.dataset.protocolIndex);if(touch||e.shiftKey||e.ctrlKey||e.metaKey){let next=taskSelection(options,selectedProtocol,index,e.shiftKey,e.ctrlKey||e.metaKey||touch);if(touch&&next===selectedProtocol&&!selectedTasks().includes(options[index]))next=options[index];if(transitionProtocol(next)){render();savePreferences();rememberMetadata()}return}select.value=b.dataset.protocolIndex;select.dispatchEvent(new Event('change'))});
  const message=$('protocolMessage');message.classList.toggle('protocol-warning',selectedProtocol.startsWith('Bandit mixed')||selectedProtocol==='Unknown');
  const mixedNotice=counts.size>1?'Select dataset ':'';
  message.textContent=(selectedProtocol==='Unknown'?'Warning: session type is unknown. Assign Session_type in the metadata key before interpreting behavioral results. ':'')+mixedNotice.trimEnd();
