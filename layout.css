@@ -684,3 +684,6 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
  #protocolTicks .protocol-tick{min-height:40px}
  .protocol-touch-hint{display:block}
 }
+
+/* Exact numeric entry for QC thresholds. */
+.qc-editable-value{cursor:pointer;border-bottom:1px dotted currentColor; border-radius:2px;padding:0 2px;font-variant-numeric:tabular-nums}.qc-editable-value:hover{background:rgba(128,150,174,.15)}.qc-editable-value:focus-visible{outline:2px solid #819ffc;outline-offset:2px}.qc-editable-value .exact-qc-input{width:65px;max-width:100%;padding:1px 3px;font:inherit;box-sizing:border-box;display:inline-block}

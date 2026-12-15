@@ -66,6 +66,31 @@ function bindExclusions(){
 function rangeControl(id,label,min,max,value,step=1){
  return '<label class="range-control" for="'+id+'"><span>'+esc(label)+' <output id="'+id+'Value">'+value+'</output></span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" value="'+value+'" step="'+step+'"></label>';
 }
+// Use the range input as the single source of truth, including its existing QC handler.
+function bindExactQCValue(id,label){
+ const slider=$(id),output=$(id+'Value');
+ output.tabIndex=0;output.setAttribute('role','button');output.setAttribute('aria-label','Edit '+label);output.title='Click to enter an exact value';output.classList.add('qc-editable-value');
+ function edit(e){
+  e?.preventDefault();e?.stopPropagation();
+  if(slider.disabled||output.querySelector('input'))return;
+  const before=slider.value,field=document.createElement('input');
+  field.type='number';field.min=slider.min;field.max=slider.max;field.step=slider.step;field.value=before;field.className='exact-qc-input';field.setAttribute('aria-label','Enter '+label);
+  output.replaceChildren(field);
+  let finished=false;
+  function finish(commit,focus=false){
+   if(finished)return;finished=true;
+   const value=field.valueAsNumber,valid=field.value!==''&&Number.isFinite(value)&&field.validity.valid&&!slider.disabled;
+   output.textContent=before;
+   if(commit&&valid){slider.value=String(value);slider.dispatchEvent(new Event('input',{bubbles:true}));slider.dispatchEvent(new Event('change',{bubbles:true}));}
+   if(focus&&output.isConnected)output.focus({preventScroll:true});
+  }
+  field.addEventListener('click',e=>e.stopPropagation());
+  field.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.stopPropagation();finish(e.key==='Enter',true)}});
+  field.addEventListener('blur',()=>finish(true));field.focus();field.select();
+ }
+ output.onclick=e=>{if(e.target===output)edit(e)};
+ output.onkeydown=e=>{if(e.target===output&&(e.key==='Enter'||e.key===' '))edit(e)};
+}
 function maximum(values,min){return values.reduce((a,b)=>finite(b)?Math.max(a,b):a,min)}
 const qcColors={'Ambiguous key match':['var(--qc-purple-border,#d8c8eb)','var(--qc-purple-bg,#f7f2fc)','var(--qc-purple-ink,#69508d)'],'Possible RTC issue':['var(--qc-red-border,#efb5b5)','var(--qc-red-bg,#fff0f0)','var(--qc-red-ink,#a12f2f)'],'Too little time':['var(--qc-teal-border,#afd7cb)','var(--qc-teal-bg,#eefaf6)','var(--qc-teal-ink,#397864)'],'Key':['var(--qc-purple-border,#d8c8eb)','var(--qc-purple-bg,#f7f2fc)','var(--qc-purple-ink,#69508d)'],'Too few runs':['var(--qc-amber-border,#e8cd9d)','var(--qc-amber-bg,#fff8eb)','var(--qc-amber-ink,#8a642c)'],'Too few switches':['var(--qc-amber-border,#e8cd9d)','var(--qc-amber-bg,#fff8eb)','var(--qc-amber-ink,#8a642c)'],'Too few pellets':['var(--qc-blue-border,#b4d9e9)','var(--qc-blue-bg,#eff8fc)','var(--qc-blue-ink,#356780)'],'Manually excluded':['var(--qc-pink-border,#e7b9c5)','var(--qc-pink-bg,#fdf1f4)','var(--qc-pink-ink,#91536a)']};
 function qcStyle(reason){const [border,bg,ink]=qcColors[reason]||({'Recording gaps':['var(--qc-amber-border,#e8cd9d)','var(--qc-amber-bg,#fff8eb)','var(--qc-amber-ink,#8a642c)'],'Invalid timestamps':['var(--qc-purple-border,#d8c8eb)','var(--qc-purple-bg,#f7f2fc)','var(--qc-purple-ink,#69508d)'],'Counter resets':['var(--qc-blue-border,#b4d9e9)','var(--qc-blue-bg,#eff8fc)','var(--qc-blue-ink,#356780)'],'Potential pellet jam':['var(--qc-red-border,#efb5b5)','var(--qc-red-bg,#fff0f0)','var(--qc-red-ink,#a12f2f)']})[reason.split(' · ')[0]]||['var(--qc-neutral-border,#cbd5e1)','var(--qc-neutral-bg,#f8fafc)','var(--qc-neutral-ink,#64748b)'];return '--qc-border:'+border+';--qc-bg:'+bg+';--qc-ink:'+ink}
@@ -262,6 +287,7 @@ function inspect(){
  for(const [id,k] of [['qTrials','pellets'],['qSwitch','switches'],['qHours','hours']])$(id).oninput=e=>{qc[k]=+e.target.value;if(k==='switches'){if(pr1Only())prRunMin=qc.switches;else if(scoped.some(supportsSwitchMinimum))banditSwitchMin=qc.switches;else{qc.switches=0;e.target.value=0}}savePreferences();$(id+'Value').textContent=qc[k];update()};
 
  if(!pr1Only()&&nonSwitchingOnly())$('qSwitch').disabled=true;
+ for(const [id,label] of [['qTrials','minimum pellets'],['qSwitch',pr1Only()?'minimum runs':'minimum switches'],['qHours','minimum recording duration (hours)']])if(!$(id).disabled)bindExactQCValue(id,label);
  const drawQC=f=>{const i=cardIndex(f);perfCounts.qcPlots++;
  if(isPR1(f)){prQCPlot(f,'trace'+i,sharedHours);return}
  if(isBeam(f)){beamQCFullPlot(f,'trace'+i);return}

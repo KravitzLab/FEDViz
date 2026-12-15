@@ -390,7 +390,15 @@ try{
     el.dispatchEvent(new Event('input',{bubbles:true}));
    },v);
    await setRange('qSwitch',0);
-   await setRange('qTrials',3);
+   await page.locator('#qTrialsValue').click();
+   await page.locator('#qTrialsValue input').fill('3');
+   await page.locator('#qTrialsValue input').press('Enter');
+   assert.equal(await page.locator('#qTrials').inputValue(),'3');
+   assert.equal(await page.evaluate(()=>qc.pellets),3);
+   await page.locator('#qTrialsValue').click();
+   await page.locator('#qTrialsValue input').fill('1');
+   await page.locator('#qTrialsValue input').press('Escape');
+   assert.equal(await page.locator('#qTrials').inputValue(),'3');
    await tab(page,'Key');
    await page.locator('#keyDownloadStatus').filter({hasText:'Key modified'}).waitFor();
    assert.equal(await page.locator('#keyTable tbody tr').count(),2);
