@@ -665,13 +665,13 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 
 #investigationList .qc-investigation-row{cursor:pointer}#investigationList .qc-investigation-row:hover{background:var(--qc-bg,rgba(127,127,127,.08))}#investigationList .key-filename-cell{display:flex;align-items:center;gap:4px;white-space:nowrap}#investigationList .key-path-expand{display:inline-block;flex:none;margin:0}#investigationList .key-path-expand summary{cursor:pointer;list-style:none;font-size:12px;color:var(--mute);padding:2px 6px;border:1px solid var(--line);border-radius:4px}#investigationList .key-path-expand summary::-webkit-details-marker{display:none}#investigationList .key-path-expand[open]{display:block;width:100%}#investigationList .key-filename-cell:has(.key-path-expand[open]){flex-wrap:wrap;max-width:420px}#investigationList .key-full-path{display:block;white-space:normal;overflow-wrap:anywhere;max-width:420px;font-size:12px;padding:5px 0;user-select:text}
 
-/* Subtle ember/flame effect, confined to the rim of the recording drop zone. */
-#fedDropZone{position:relative;isolation:isolate}
-#fedDropZone::before,#fedDropZone::after{content:"";position:absolute;inset:-3px;border-radius:11px;pointer-events:none;z-index:-1}
-#fedDropZone::before{border:1px solid rgba(231,143,53,.38);box-shadow:0 0 5px rgba(236,124,39,.17),inset 0 0 4px rgba(244,169,75,.10);animation:fedEmberGlow 2.8s ease-in-out infinite alternate}
-#fedDropZone::after{padding:4px;background:repeating-conic-gradient(from 12deg,transparent 0deg 8deg,rgba(224,105,36,.40) 12deg,rgba(255,185,72,.76) 15deg,transparent 23deg 35deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;opacity:.50;animation:fedEmberFlicker 2.1s ease-in-out infinite alternate}
-@keyframes fedEmberGlow{0%,45%{opacity:.48}25%,75%{opacity:.9}100%{opacity:.62}}
-@keyframes fedEmberFlicker{0%,100%{opacity:.28;transform:scale(1)}28%{opacity:.68;transform:scale(1.008,1.018)}62%{opacity:.42;transform:scale(1.002,1.008)}}
-#fedDropZone.drag-active::before,#fedDropZone.drag-active::after{opacity:0;animation:none}
-@media(prefers-reduced-motion:reduce){#fedDropZone::before,#fedDropZone::after{animation:none}}
-@media(forced-colors:active){#fedDropZone::before,#fedDropZone::after{display:none}}
+/* Slowly moving dashes follow the drop-zone perimeter without rotating its contents. */
+#fedDropZone{position:relative;border-color:transparent}
+#fedDropZone .fed-drop-outline{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;color:#8293a8}
+#fedDropZone .fed-drop-outline rect{fill:none;stroke:currentColor;stroke-width:2;stroke-dasharray:5 5;animation:fedDropMarch 4s linear infinite}
+#fedDropZone:hover,#fedDropZone.drag-active{border-color:transparent}
+#fedDropZone:hover .fed-drop-outline,#fedDropZone.drag-active .fed-drop-outline{color:#38ad86}
+#fedDropZone.drag-active .fed-drop-outline rect{animation-play-state:paused}
+@keyframes fedDropMarch{to{stroke-dashoffset:-10}}
+@media(prefers-reduced-motion:reduce){#fedDropZone .fed-drop-outline rect{animation:none}}
+@media(forced-colors:active){#fedDropZone .fed-drop-outline{display:none}#fedDropZone{border-color:CanvasText}#fedDropZone:hover,#fedDropZone.drag-active{border-color:Highlight}}
