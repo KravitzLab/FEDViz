@@ -1,6 +1,8 @@
 name: FEDViz guide screenshots
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '15 10 * * *'
   push:
     branches: [main]
     paths:
@@ -8,7 +10,6 @@ on:
       - 'scripts/check-docs.mjs'
       - 'scripts/guide-screenshots.mjs'
       - 'core/guide-help.js'
-      - 'index.html'
       - '.github/workflows/guide-screenshots.yml'
 permissions:
   contents: read

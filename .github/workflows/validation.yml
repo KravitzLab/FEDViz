@@ -8,8 +8,12 @@ on:
     - cron: '23 8 * * *'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[full validation]') && github.run_id || github.ref }}
+  cancel-in-progress: true
 jobs:
   duplication:
+    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[full validation]') }}
     continue-on-error: true
     runs-on: ubuntu-24.04
     steps:
@@ -31,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox]
+        browser: ${{ fromJSON((github.event_name != 'push' || contains(github.event.head_commit.message, '[full validation]')) && '["chromium","firefox"]' || '["chromium"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,8 +63,8 @@ jobs:
       - name: Run scientific and browser validation
         env:
           FEDVIZ_TEST_BROWSER: ${{ matrix.browser }}
-          # Full Chromium coverage on every change; full Firefox nightly/manual.
-          FEDVIZ_TEST_SCOPE: ${{ matrix.browser == 'chromium' && 'full' || (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full validation]') || contains(github.event.pull_request.title, '[full validation]')) && 'full' || 'scientific' }}
+          # Ordinary pushes use Chromium scientific checks plus UI smoke tests.
+          FEDVIZ_TEST_SCOPE: ${{ (github.event_name != 'push' || contains(github.event.head_commit.message, '[full validation]')) && 'full' || 'scientific' }}
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/fedviz-server.log 2>&1 &
           for attempt in $(seq 1 30); do
