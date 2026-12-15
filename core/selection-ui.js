@@ -138,7 +138,7 @@ function slicer(){
  if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=slice.requireFull?slice.trialN:0;
  if(slice.syncMode!=='DateTime'&&(modeTime()||modeTrials()))slice.requireFull=false;
  const firsts=all.map(p=>p.first).filter(finite),shortAlignment=shortAlignmentSummary(beam?candidates:selectedFiles());
- const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. '+(slice.syncMode==='DateTime'?'The saved date and time limit which data are included.':'Data before the selected time on the first recording day will be removed.');
+ const alignmentWarning=shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. '+(slice.syncMode==='DateTime'?'The saved date and time limit which data are included.':'Data before the first occurrence of the selected time after recording start will be removed.');
  const hoursOnly=freeFeedOnly()||beamOnly();
  let windowUnit=hoursOnly?'time':slice.trialEdge&&!slice.timeEdge?'trial':'time';
  let windowEdge=slice[windowUnit+'Edge']||slice.timeEdge||slice.trialEdge||'';
@@ -159,9 +159,9 @@ function slicer(){
    <fieldset class="selection-card">
     
     <div class="alignment-row">
-     <label class="selection-option"><input type="checkbox" id="sliceSync"> Align recordings by clock time</label>
-     <div class="selection-clock" id="selectionClock" hidden>
-      <label class="clock-alignment-label" for="syncMinute"><span id="syncDirection"></span> <output id="syncMinuteValue"></output></label>
+     <div class="clock-option-heading"><label class="selection-option"><input type="checkbox" id="sliceSync"> <span id="clockOptionLabel">Start analysis at this time:</span></label><span class="meal-warning-help" role="button" aria-haspopup="dialog" tabindex="0" title="Analysis starts at the first occurrence of the selected time at or after the recording begins. For example, if you select 18:00 (6 pm) and a recording starts at 16:00 (4 pm), the first 2 hours are excluded. If it starts at 20:00 (8 pm), the first 22 hours are excluded, until 18:00 the next day. Recordings ending before this time are excluded. Uncheck to analyze from each recording’s own start." aria-label="Analysis starts at the first occurrence of the selected time at or after the recording begins. For example, if you select 18:00 (6 pm) and a recording starts at 16:00 (4 pm), the first 2 hours are excluded. If it starts at 20:00 (8 pm), the first 22 hours are excluded, until 18:00 the next day. Recordings ending before this time are excluded. Uncheck to analyze from each recording’s own start.">?</span></div>
+     <div class="selection-clock" id="selectionClock">
+      <label class="clock-alignment-label" for="syncMinute"><output id="syncMinuteValue"></output></label>
       <div id="syncSliders">
        <div class="range-control"><input type="range" id="syncMinute" min="0" max="1380" step="60" value="${slice.syncMinute}"></div>
        <div class="sync-clock-ticks" aria-hidden="true">${[0,6,12,18,23].map(h=>`<span style="left:${100*h/23}%">${clockLabel(h*60)}</span>`).join('')}</div>
@@ -183,10 +183,10 @@ function slicer(){
 </aside>`;
  function refresh(){
   const aligned=syncActive();
-  $('selectionClock').hidden=!aligned;
+  $('selectionClock').classList.toggle('clock-disabled',!aligned||!firsts.length);
   $('sliceSync').checked=aligned;
   $('syncMinute').disabled=!aligned||!firsts.length;
-  $('syncMinuteValue').textContent=(slice.syncMode==='DateTime'?dateLabel(slice.syncDay)+' ':'')+clockLabel(slice.syncMinute);$('syncDirection').textContent=fs.length&&fs.every(legacyDateEnd)?'End time':'Start time';
+  $('syncMinuteValue').textContent=(slice.syncMode==='DateTime'?dateLabel(slice.syncDay)+' ':'')+clockLabel(slice.syncMinute);$('clockOptionLabel').textContent=fs.length&&fs.every(legacyDateEnd)?'End analysis at this time:':'Start analysis at this time:';
   $('trialsRange').hidden=!modeTrials();$('trialMin').disabled=$('trialN').disabled=!modeTrials();
   $('windowUnits').hidden=hoursOnly||!windowEdge||windowEdge==='Window';
   const middle=windowEdge==='Window';$('timeMinLabel').textContent=middle?'Start hour':'Required hours';$('timeNLabel').textContent=middle?'End hour':'Analyzed hours';$('timeMin').setAttribute('aria-label',middle?'Start hour':'Minimum hours');$('timeN').setAttribute('aria-label',middle?'End hour':'Maximum hours');$('timeMinValue').setAttribute('aria-label',middle?'Edit start hour':'Edit required hours');$('timeNValue').setAttribute('aria-label',middle?'Edit end hour':'Edit analyzed hours');$('middleWindowNote').hidden=!middle;$('middleWindowNote').textContent=middle?'Keep '+Number((slice.timeN-(slice.timeStart??0)).toFixed(4))+' h '+(aligned?'after clock alignment':'relative to recording start')+'; full window required.':'';
@@ -261,7 +261,7 @@ function slicer(){
  function applyWindow(){if(windowEdge==='Window'){windowUnit='time';slice.timeStart=Math.min(slice.timeStart??0,Math.max(0,(slice.timeN??36)-.01));}slice.timeEdge=windowEdge&&windowUnit==='time'?windowEdge:null;slice.trialEdge=windowEdge&&windowUnit==='trial'?windowEdge:null;slice.mode=!windowEdge?'All data':windowUnit==='time'?'Time':'Trials';if(windowUnit==='time'&&slice.timeN==null)slice.timeN=36;if(modeTime()){if(!finite(slice.timeMin))slice.timeMin=0;if(!modeTrials())slice.requireFull=false;}if(windowUnit==='trial'&&slice.trialN==null)slice.trialN=300;if(modeTrials()&&!finite(slice.trialMin))slice.trialMin=0;slice.requireFull=false;savePreferences();refresh()}
  document.querySelectorAll('[name=windowEdge]').forEach(el=>el.onchange=()=>{windowEdge=el.value;applyWindow()});
  document.querySelectorAll('[name=windowUnit]').forEach(el=>el.onchange=()=>{windowUnit=el.value;applyWindow()});
- $('sliceSync').onchange=e=>{if(e.target.checked&&shortAlignment.many&&!(beam&&slice.mode==='All data')&&!confirm(shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Data before the selected time on the first recording day will be removed.\n\nAlign anyway?')){e.target.checked=false;return}slice.syncManual=true;slice.syncMode=e.target.checked?'ClockTime':'None';if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge==='Window'?null:slice.timeEdge;savePreferences();refresh()};
+ $('sliceSync').onchange=e=>{if(e.target.checked&&shortAlignment.many&&!(beam&&slice.mode==='All data')&&!confirm(shortAlignment.short+' of '+shortAlignment.total+' recordings are shorter than 24 h. Data before the first occurrence of the selected time after recording start will be removed.\n\nAlign anyway?')){e.target.checked=false;return}slice.syncManual=true;slice.syncMode=e.target.checked?'ClockTime':'None';if(syncActive()&&slice.trialEdge&&slice.timeEdge)slice.trialEdge=slice.timeEdge==='Window'?null:slice.timeEdge;savePreferences();refresh()};
  $('syncMinute').oninput=e=>{slice.syncManual=true;slice.syncMinute=+e.target.value;$('syncMinuteValue').textContent=clockLabel(slice.syncMinute)};
  $('syncMinute').onchange=refresh;
  for(const k of ['omitInitialBlock','omitFinalBlock'])if($(k))$(k).onchange=()=>{slice[k]=$(k).checked;savePreferences();refresh()};

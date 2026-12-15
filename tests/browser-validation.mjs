@@ -1068,12 +1068,12 @@ try{
     const got=await snapshot();
     if(mode==='ClockTime'){
      const by=new Map(got.starts.map(([g,...x])=>[g,x]));
-     assert.equal(by.get('Early')[0],1);assert.equal(by.get('Late')[0],3);assert.equal(by.get('Late')[1],null);
+     assert.equal(by.get('Early')[0],1);assert.equal(by.get('Late')[0],3);assert.equal(by.get('Late')[1],0);
      await page.locator('#fr1Common').check();
-     await page.waitForFunction(()=>$('fr1Pellets')?.data?.some(t=>t.showlegend!==false&&t.x[0]===2));
-     const common=await snapshot();assert.ok(common.starts.every(row=>row[1]===3&&row[3]===2&&row[4]===2));
+     await page.waitForFunction(()=>$('fr1Pellets')?.data?.some(t=>t.showlegend!==false&&t.x.at(-1)===5));
+     const common=await snapshot();assert.deepEqual(common.starts.map(row=>[row[0],row[1],row[3],row[4]]),[['Early',1,0,2],['Late',3,0,1]]);
      const byCSV=await page.evaluate(()=>{const prior=save;try{let rows;save=(_,r)=>{rows=r};saveMetricsExport();return rows.map(r=>[r.filename,r.FR1_common_duration_hours,r.FR1_common_duration_pellets,r.Total_pellets])}finally{save=prior}});
-     assert.deepEqual(byCSV,[['Early.csv',27,2,3],['Late.csv',27,2,2]]);
+     assert.deepEqual(byCSV,[['Early.csv',5,2,3],['Late.csv',5,1,1]]);
     }else if(mode==='DateTime'){
      assert.ok(got.starts.every(row=>row[1]===3));
      assert.deepEqual(got.totals,[['Early.csv','2025-01-02T21:00'],['Late.csv','2025-01-02T21:00']]);

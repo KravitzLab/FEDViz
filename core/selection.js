@@ -1,6 +1,6 @@
 // FEDViz — core/selection.js
 const modeTrials=f=>!(f?(isFreeFeed(f)||isBeam(f)):(freeFeedOnly()||beamOnly()))&&['Trials','Both'].includes(slice.mode),modeTime=()=>['Time','Both'].includes(slice.mode);
-// Use the selected clock time on the first recording calendar day.
+// Use the first occurrence of the selected clock time at or after recording start.
 const SYNC_DAY=86400000,SYNC_MIN=60000;
 function shortAlignmentSummary(fs){
  const durations=fs.map(f=>profile(f).minutes).filter(v=>finite(v)&&v>=0);
@@ -26,14 +26,15 @@ function applyDefaultSynchronization(fs=selectedFiles(),beamRecordings=null){
 function syncActive(){return slice.syncMode!=='None'}
 function clockLabel(minute){return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0')}
 function dateLabel(day){return finite(day)?new Date(day*SYNC_DAY).toISOString().slice(0,10):'No timestamp data'}
-// Current clock alignment uses the first recording calendar day. Legacy fixed-date
+// Clock alignment advances to the next day when the chosen time precedes recording start. Legacy fixed-date
 // sessions retain their exact cutoff and the historical start/end direction.
 function legacyDateEnd(f){return slice.syncMode==='DateTime'&&((modeTime()&&slice.timeEdge==='Last')||(modeTrials(f)&&slice.trialEdge==='Last'))}
 function alignedBounds(f){
  const p=profile(f);let start=p.first,end=p.last;
  if(!syncActive())return {start,end};
  if(!finite(start)||!finite(end))return {start:NaN,end:NaN};
- const cutoff=(slice.syncMode==='DateTime'?(finite(slice.syncDay)?slice.syncDay:NaN):Math.floor(start/SYNC_DAY))*SYNC_DAY+slice.syncMinute*SYNC_MIN;
+ let cutoff=(slice.syncMode==='DateTime'?(finite(slice.syncDay)?slice.syncDay:NaN):Math.floor(start/SYNC_DAY))*SYNC_DAY+slice.syncMinute*SYNC_MIN;
+ if(slice.syncMode==='ClockTime'&&cutoff<start)cutoff+=SYNC_DAY;
  if(legacyDateEnd(f))return {start,end:cutoff};
  return {start:cutoff,end};
 }
