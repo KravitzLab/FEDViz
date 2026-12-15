@@ -115,6 +115,20 @@ try{
  });
  await check('Public GitHub dataset connector preserves paths, keys and existing data',()=>checkGitHubDataset({fresh}));
  await check('Discovery matches Mouse IDs across tasks only within the same Behavior line',()=>checkDiscoverySubjectScope({fresh,tab}));
+ await check('Task comparison Welch annotations cover all displayed bar pairs',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const result=await page.evaluate(()=>{
+    const records=[['A',[1,2,3]],['B',[10,11,12]],['C',[1,2,3]]].flatMap(([primary,ys])=>ys.map(y=>({primary,secondary:'All',y})));
+    const pairs=taskComparisonWelch(records,['A','B','C'],['All'],false);
+    const annotations=taskComparisonWelchAnnotations(pairs);
+    return {pairs,annotations,expected:welchTest([1,2,3],[10,11,12]).p};
+   });
+   assert.equal(result.pairs.length,3);assert.equal(result.pairs[0].p,result.expected);assert.equal(result.pairs[1].p,1);
+   assert.notEqual(result.annotations[0].font.color,result.annotations[1].font.color);
+   assert.equal(new Set(result.annotations.map(a=>a.yshift)).size,3);assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('Task comparison keeps meal-ineligible recordings exportable and task groups separate',async()=>{
   const {page,context,errors}=await fresh();
   try{
