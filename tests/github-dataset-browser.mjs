@@ -23,12 +23,12 @@ export async function checkGitHubDataset({fresh}){
   const cors={'access-control-allow-origin':'*','access-control-expose-headers':'x-ratelimit-remaining,x-ratelimit-reset'};
   const send=(route,body,status=200)=>route.fulfill({status,headers:cors,contentType:Buffer.isBuffer(body)?'application/zip':typeof body==='string'?'text/plain':'application/json',body:Buffer.isBuffer(body)||typeof body==='string'?body:JSON.stringify(body)});
   await p.route('https://api.github.com/**',async route=>{
-   const url=new URL(route.request().url()),parts=url.pathname.split('/').map(decodeURIComponent),other=parts[2]==='Other';requests.push(url.href);
+   const url=new URL(route.request().url()),parts=url.pathname.split('/').map(decodeURIComponent),other=parts[2]==='Other',sample=parts[3]==='Barrett2024';requests.push(url.href);
    assert.equal(route.request().method(),'GET');assert.ok(!route.request().headers().authorization);
-   if(parts.length===4)return send(route,{default_branch:'main',private:false,full_name:other?'Other/Data':'KravitzLab/FEDViz'});
+   if(parts.length===4)return send(route,{default_branch:'main',private:false,full_name:other?'Other/Data':sample?'KravitzLab/Barrett2024':'KravitzLab/FEDViz'});
    if(parts[4]==='commits')return parts[5]==='main'?send(route,{sha:other?otherSha:sha,commit:{tree:{sha:root}}}):send(route,{},404);
    if(parts[4]==='git'&&parts[5]==='trees'){
-    const id=parts[6];if(id===root&&!url.search)return send(route,{truncated:false,tree:[dir('examples',examples)]});
+    const id=parts[6];if(sample){if(id===root)return send(route,{truncated:false,tree:[dir('Data',examples)]});if(id===examples)return send(route,{truncated:false,tree:[dir('Fig4',leaf)]});if(id===leaf)return send(route,{truncated:false,tree:[dir('CurratedData_Renamed','f'.repeat(40))]});if(id==='f'.repeat(40))return send(route,{truncated:false,tree:entries})}if(id===root&&!url.search)return send(route,{truncated:false,tree:[dir('examples',examples)]});
     if(id===examples)return send(route,{truncated:false,tree:[dir('multiple-folders',leaf)]});
     if(id===leaf)return send(route,{truncated:false,tree:other?entries.filter(e=>e.path===original[0]):entries});
     if(id===root&&url.search)return send(route,{truncated:false,tree:entries.map(e=>({...e,path:folder+'/'+e.path}))});
@@ -49,10 +49,10 @@ export async function checkGitHubDataset({fresh}){
   assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(requests.length,0);
   await settings.click();await toggle.click();await settings.click();
-  assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024');assert.equal(requests.length,0);
+  assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');assert.equal(requests.length,0);
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'1');
   await p.reload();await p.waitForFunction(()=>typeof initGitHubDataset==='function');
-  assert.equal(await panel.isVisible(),true);assert.equal(requests.length,0);assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024');
+  assert.equal(await panel.isVisible(),true);assert.equal(requests.length,0);assert.equal(await p.locator('#githubDatasetURL').inputValue(),'https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed');
   await p.evaluate(()=>document.dispatchEvent(new Event('fedviz:restore-default-settings')));
   assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-pressed'),'false');
   assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-github-dataset-enabled')),'0');
@@ -60,7 +60,7 @@ export async function checkGitHubDataset({fresh}){
   assert.equal(await p.locator('#githubDatasetScan').count(),0);
   await panel.locator('summary').first().click();
   await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete'&&!$('githubDatasetImport').disabled);
-  assert.ok(requests.some(url=>url.includes('/repos/KravitzLab/Barrett2024')));assert.ok(requests.every(url=>!url.includes('raw.githubusercontent.com')));
+  assert.ok(requests.some(url=>url.includes('/repos/KravitzLab/Barrett2024')));assert.match(await p.locator('#githubDatasetURL').getAttribute('title'),/Barrett et al\. \(2025\), Current Biology/);assert.ok(requests.every(url=>!url.includes('raw.githubusercontent.com')));
   const scan=async url=>{
    if(!(await p.locator('#githubDatasetConnector').evaluate(e=>e.open)))await p.locator('#githubDatasetConnector summary').click();
    const input=p.locator('#githubDatasetURL');await input.fill(url);await input.dispatchEvent('input');
