@@ -209,12 +209,12 @@ function initGitHubDataset(){
  const input=$('githubDatasetURL'),scanButton=$('githubDatasetScan'),importButton=$('githubDatasetImport'),status=$('githubDatasetStatus'),list=$('githubDatasetFiles'),groupMode=$('githubDatasetGrouping');
  let plan=null,busy=false,controller=null,enabled=false;
  const storage='fedviz-github-dataset-enabled';
- const setStatus=text=>{status.textContent=text};
+ const setStatus=text=>{status.textContent=text;status.hidden=!text};
  const selected=()=>plan?Array.from(list.querySelectorAll('input[data-index]:checked'),el=>plan.entries[Number(el.dataset.index)]):[];
  const update=()=>{const preview=$('githubDatasetGroupingPreview');if(preview){const counts=new Map();if(plan&&groupMode.value!=='none')for(const e of selected()){if(githubDataset.kind(e.path)==='key')continue;const g=githubDataset.groupForPath(e.path,groupMode.value,plan.folder)||'(no folder)';counts.set(g,(counts.get(g)||0)+1)}const groups=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));preview.textContent=groups.length?groups.length+' potential groups · '+groups.slice(0,4).map(([g,n])=>g+' ('+n+')').join(' · ')+(groups.length>4?' · …':''):'';preview.title=groups.map(([g,n])=>g+' ('+n+')').join('\n');}const count=$('githubDatasetCount');count.textContent=plan?selected().length+' / '+plan.entries.length+' files selected':'';input.disabled=scanButton.disabled=!enabled||busy;importButton.disabled=!enabled||busy||!selected().length;groupMode.disabled=!enabled||busy||!plan;for(const el of list.querySelectorAll('input'))el.disabled=!enabled||busy};
- const reset=()=>{plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Auto (skip task folders)','auto'),new Option('Do not group','none'));update()};
+ const reset=()=>{plan=null;list.replaceChildren();list.hidden=true;groupMode.replaceChildren(new Option('Group by: Auto','auto'),new Option('Group by: None','none'));update()};
  const blocked=()=>datasetBusy||sessionLoadingActive||importInProgress();
- function clearConnector(){input.value='';reset();setStatus('Public repositories only. Uses the import mode above.')}
+ function clearConnector(){input.value='';reset();setStatus('')}
  function show(on){
   enabled=on;panel.hidden=!on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='GitHub connector'+(on?': On':'');
   try{localStorage.setItem(storage,on?'1':'0')}catch{}
@@ -240,7 +240,7 @@ function initGitHubDataset(){
    const maxDepth=Math.max(...plan.entries.map(e=>githubDataset.parent(e.path.slice(plan.folder?plan.folder.length+1:0)).split('/').filter(Boolean).length));
    for(let i=1;i<=maxDepth;i++){
     const names=[...new Set(plan.entries.filter(e=>githubDataset.kind(e.path)!=='key').map(e=>githubDataset.groupForPath(e.path,String(i),plan.folder)).filter(Boolean))].sort();
-    if(names.length)groupMode.add(new Option('Level '+i+': '+names.slice(0,3).join(', ')+(names.length>3?' … ('+names.length+')':''),String(i)));
+    if(names.length)groupMode.add(new Option('Group by: Level '+i+' · '+names.slice(0,3).join(', ')+(names.length>3?' … ('+names.length+')':''),String(i)));
    }
    // Build the actual hierarchy, so a single checkbox can select an entire
    // experiment/lab, including its nested task folders.
@@ -262,7 +262,7 @@ function initGitHubDataset(){
    }
    list.append(fragment);list.hidden=false;
    const detail=plan.entries.length+' candidates · '+chosen.size+' selected · '+plan.ref+' @ '+plan.sha.slice(0,12);
-   setStatus(detail+'. Expand folders to include duplicate copies or optional archives. Non-recording tables are skipped after header checks.');uploadProgress('GitHub scan complete',detail,1,1);
+   setStatus('');uploadProgress('GitHub scan complete',detail,1,1);
   }catch(e){reset();setStatus(e.name==='AbortError'?'Scan cancelled.':e.message);uploadProgress(e.name==='AbortError'?'Scan cancelled':'GitHub scan failed',e.name==='AbortError'?'Existing recordings retained.':e.message,0,1)}finally{finish()}
  });
  importButton.addEventListener('click',async()=>{

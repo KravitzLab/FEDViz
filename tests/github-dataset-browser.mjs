@@ -62,7 +62,7 @@ export async function checkGitHubDataset({fresh}){
    await p.locator('#githubDatasetURL').fill(url);await p.locator('#githubDatasetScan').click();
    await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete');
    assert.equal(await p.locator('#githubDatasetURL').evaluate(el=>getComputedStyle(el).gridColumn),'1 / -1');
-   const levels=await p.locator('#githubDatasetGrouping option').allTextContents();assert.ok(levels.some(label=>label.startsWith('Level 1:')));
+   const levels=await p.locator('#githubDatasetGrouping option').allTextContents();assert.ok(levels.some(label=>label.startsWith('Group by: Level 1')));assert.ok(levels.every(label=>label.startsWith('Group by: ')));assert.equal(await p.locator('#githubDatasetStatus').isHidden(),true);
    await p.locator('#githubDatasetGrouping').selectOption('none');
   };
   const choose=async names=>p.locator('#githubDatasetFiles input[data-index]').evaluateAll((inputs,names)=>{
