@@ -172,7 +172,7 @@ test('GitHub connector is off by default, remembers opt-in, resets, and tolerate
  const storage=new Map();
  function init({denied=false}={}){
   const listeners=new Map(),elements=new Map();let requests=0,scheduled=0;
-  const element=()=>({hidden:false,open:false,value:'',disabled:false,textContent:'',attrs:{},listeners:new Map(),setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.listeners.set(k,v)},replaceChildren(){},querySelectorAll(){return []}});
+  const element=()=>({hidden:false,open:false,value:'',disabled:false,textContent:'',attrs:{},listeners:new Map(),setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.listeners.set(k,v)},replaceChildren(){},after(node){this.nextSibling=node},append(node){this.lastChild=node},dataset:{},querySelectorAll(){return []}});
   const $=id=>{if(!elements.has(id)){const el=element();if(id==='githubDatasetURL')el.value=el.defaultValue='https://github.com/KravitzLab/Barrett2024/tree/main/Data/Fig4/CurratedData_Renamed';elements.set(id,el)}return elements.get(id)};
   const document={addEventListener:(k,v)=>listeners.set(k,v)};
   const localStorage={getItem:k=>{if(denied)throw Error('blocked');return storage.get(k)??null},setItem:(k,v)=>{if(denied)throw Error('blocked');storage.set(k,v)}};
