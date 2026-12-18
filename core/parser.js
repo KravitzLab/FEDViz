@@ -11,7 +11,7 @@ function probabilitySide(pl,pr){
  if(finite(pr)&&!finite(pl)&&pr>=0&&pr<=100&&pr!==50)return pr>50?'Right':'Left';
  if(finite(pl)&&!finite(pr)&&pl>=0&&pl<=100&&pl!==50)return pl>50?'Left':'Right';return '';
 }
-function isPRSession(label){return /^(PRexp|PR1|PR|ProgRev)$/i.test(String(label??'').trim())}
+function isPRSession(label){return /PR/i.test(String(label??'').trim())}
 // Attribute choices and rewards only within an observed device run.
 function explicitRecordingBoundary(previous,row){
  return !!previous&&(row.concat!==previous.concat||row.e==='Startup'||(finite(row.t)&&finite(previous.t)&&row.t<previous.t));

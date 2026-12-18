@@ -101,7 +101,7 @@ const secondaryLearningSpecs=[
 const learningAccuracySpec={metric:'Accuracy',id:'learnAccuracy',key:'Learning_index_pp_per_100_trials',label:'Accuracy',units:'Percentage points / 100 trials',scale:100,chance:.5};
 const prBreakpointLearningSpec={metric:'MedianBreakPoint',id:'learnBreakpoint',key:'Learning_breakpoint_change_per_10_runs',label:'Median breakpoint',units:'Pellets / 10 completed runs',scale:1,run:true};
 const prExpBreakpointLearningSpec={metric:'PRExp_median_breakpoint_FR',id:'learnBreakpoint',key:'Learning_PRExp_breakpoint_FR_change_per_10_runs',label:'Median breakpoint (pokes)',units:'Pokes / 10 eligible runs',scale:1,run:true,priced:true};
-function learningMetricSpecs(mode){return [learningAccuracySpec,...secondaryLearningSpecs.filter(s=>mode==='Bandit'||!['PeakAccuracy','Win-stay','Lose-shift'].includes(s.metric)),...(mode==='PR1'?[selectedProtocol==='PRExp'?prExpBreakpointLearningSpec:prBreakpointLearningSpec]:[])]}
+function learningMetricSpecs(mode){return [learningAccuracySpec,...secondaryLearningSpecs.filter(s=>mode==='Bandit'||!['PeakAccuracy','Win-stay','Lose-shift'].includes(s.metric)),...(mode==='PR1'?[prBreakpointLearningSpec]:[])]}
 const breakpointLearningCache=new WeakMap();
 function breakpointLearningBins(rows,priced,bin){
  const old=breakpointLearningCache.get(rows);if(old&&old.priced===priced&&old.bin===bin)return old.values;
@@ -113,7 +113,7 @@ function prRunAlignment(){return protocolMode()==='PR1'&&learningPRAlignment==='
 function activeLearningSpecs(mode=protocolMode()){
  const specs=learningMetricSpecs(mode).filter(spec=>picked.includes(spec.metric));
  if(mode!=='PR1'||learningPRAlignment!=='runs')return specs;
- return specs.map(spec=>spec.run?spec:{...spec,run:true,priced:selectedProtocol==='PRExp',key:spec.key.replace(/_per_100_trials$/,'_per_10_runs'),units:spec.units.replace('100 trials','10 completed runs'),label:spec.metric==='Total_pellets'?'Pellets per run bin':spec.label});
+ return specs.map(spec=>spec.run?spec:{...spec,run:true,priced:false,key:spec.key.replace(/_per_100_trials$/,'_per_10_runs'),units:spec.units.replace('100 trials','10 completed runs'),label:spec.metric==='Total_pellets'?'Pellets per run bin':spec.label});
 }
 function prAlignedRuns(rows,priced){
  const runs=completedPRRuns(rows);
