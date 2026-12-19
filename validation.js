@@ -352,7 +352,8 @@ function runScientificValidation(){
   test('Incomplete block controls can both be disabled',true,()=>trimIncompleteBlocks(rec(prRows),prRows,false,false)===prRows);
   test('PR analysis label follows session type',['PRExp','PR1','PR'],()=>{const make=s=>({...rec(prRows),meta:{Session_type:s},sessionType:s});return [analysisProtocolLabel('PR1',[make('PRexp')]),analysisProtocolLabel('PR1',[make('PR1')]),analysisProtocolLabel('PR1',[make('PRexp'),make('PR1')])]});
   test('PRExp uses a separate dataset without changing PR switch rules',true,()=>['PRexp','PR1','PR','ProgRev',' preXP '].every(s=>{const f={...rec(prRows),meta:{Session_type:s},sessionType:s};return isPR1(f)&&recordingProtocol(f)===(isPRExp(f)?'PRExp':'PR1')&&minimumSwitches(f)===0}));
-  test('PR session aliases do not match unrelated tasks',false,()=>['FR1','Bandit100','PR2'].some(isPRSession));
+  test('PR session aliases do not match unrelated tasks',false,()=>['FR1','Bandit100','FREE_FEED','BEAM','Unknown'].some(isPRSession));
+  test('PR2 is recognized as progressive ratio',true,()=>isPRSession('PR2'));
   test('PR1 excludes unfinished final run',2,()=>prMetrics(prRows).MaxBreakPoint);
   test('PR1 completed breakpoint median',2,()=>prMetrics(prRows).MedianBreakPoint);
   test('PR1 completed run count',1,()=>prMetrics(prRows).Numberofblocks);
