@@ -520,13 +520,24 @@ try{
     const chart=$('prDemand'),f=files[0],snapshot=JSON.parse(JSON.stringify(sessionSnapshot())),restored=decodeVizSession(snapshot)[0];
     snapshot.recordings[0].rows.forEach(r=>delete r.fr);
     const old=decodeVizSession(snapshot)[0];
-    return {prices:chart.data[0].x,reach:chart.data[0].y,maxPrice:restored.m.PRExp_max_breakpoint_FR,maxPellets:restored.m.PRExp_max_run_pellets,oldPellets:old.m.PRExp_max_run_pellets,oldPriceMissing:Number.isNaN(old.m.PRExp_max_breakpoint_FR),legacyDataset:restoredProtocol('PR1')};
+    const keys=['MaxBreakPoint','MedianBreakPoint','Numberofblocks','Demand_alpha_FR','Demand_beta_FR'];
+    const pick=m=>keys.map(k=>m[k]);
+    const expected=prMetrics(f.rows);
+    const curve=chart.data.find(t=>t.showlegend!==false&&t.mode==='lines');
+    return {metrics:pick(f.m),restored:pick(restored.m),old:pick(old.m),expected:pick(expected),legacyDataset:restoredProtocol('PR1'),curveMatches:!!curve&&curve.x.length===120&&curve.x.every((x,i)=>Math.abs(curve.y[i]-100/(1+(x/expected.Demand_alpha_FR)**expected.Demand_beta_FR))<1e-8),oldFitAbsent:restored.m.PRExp_alpha_FR===undefined};
    });
-   assert.deepEqual(actual,{prices:[1,2,3,4],reach:[100,500/6,50,100/6],maxPrice:4,maxPellets:6,oldPellets:6,oldPriceMissing:true,legacyDataset:'PRExp'});
+   assert.deepEqual(actual.metrics.slice(0,3),[6,4.5,6]);
+   assert.ok(actual.metrics.slice(3).every(Number.isFinite));
+   assert.deepEqual(actual.metrics,actual.expected);
+   assert.deepEqual(actual.restored,actual.expected);
+   assert.deepEqual(actual.old,actual.expected);
+   assert.equal(actual.legacyDataset,'PRExp');
+   assert.ok(actual.curveMatches&&actual.oldFitAbsent);
    await page.locator('#analysisDownloads > summary').click();
    await page.locator('#metricsCSV').waitFor({state:'visible'});
    const [downloaded]=await Promise.all([page.waitForEvent('download'),page.locator('#metricsCSV').click()]);const download=Promise.resolve(downloaded);
    const file=await download;await file.saveAs('test-results/prexp-metrics.csv');
+   const csv=await readFile('test-results/prexp-metrics.csv','utf8');assert.ok(csv.includes('Demand_alpha_FR')||csv.includes('Demand alpha')||csv.includes('Alpha'));
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });

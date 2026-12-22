@@ -60,7 +60,7 @@ export async function checkGitHubDataset({fresh}){
   await settings.click();await toggle.click();await settings.click();
   assert.equal(await p.locator('#githubDatasetScan').count(),0);
   assert.equal(await panel.evaluate(el=>el.tagName),'DIV');
-  assert.equal(await p.locator('#githubDatasetImport').textContent(),'Import from GitHub');
+  assert.equal(await p.locator('#githubDatasetImport').textContent(),'Import Data');
   await p.waitForFunction(()=>!importInProgress()&&$('fedUploadStatus').textContent==='GitHub scan complete'&&!$('githubDatasetImport').disabled);
   assert.ok(requests.some(url=>url.includes('/repos/KravitzLab/Barrett2024')));assert.match(await p.locator('#githubDatasetURL').getAttribute('title'),/Barrett et al\. \(2025\), Current Biology/);assert.ok(requests.every(url=>!url.includes('raw.githubusercontent.com')));
   const scan=async url=>{
