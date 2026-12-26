@@ -1,6 +1,25 @@
 let primaryGroupDisplay='Bars',secondaryGroupDisplay='Color';
 // FEDViz — storage.js
 let protocolSettings={};
+let demoPreferenceBaseline=null;
+// Sample recordings use a temporary preference registry. Keep the complete
+// real-data snapshot so demo edits, exports and resets cannot contaminate it.
+function beginDemoPreferences(){
+ if(demoPreferenceBaseline)return;
+ demoPreferenceBaseline=structuredClone(preferenceSnapshot());
+ protocolSettings={};
+ applyProtocolSettings(null);
+ Object.assign(qc,qcDefaults);
+}
+function endDemoPreferences(){
+ if(!demoPreferenceBaseline)return;
+ const baseline=demoPreferenceBaseline;demoPreferenceBaseline=null;
+ metricPrefs={};for(const k of Object.keys(colors))delete colors[k];
+ restorePreferences(baseline);
+ // Preserve the exact in-memory window, including legacy/null limits.
+ Object.assign(slice,baseline.slice);
+}
+
 function restoredProtocol(name){
  // Older PRExp-only sessions were saved under the PR1 dataset key.
  const counts=protocolCounts();
@@ -31,7 +50,7 @@ function restoreTemporaryProtocolState(s){
 }
 
 function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {multivariate:multivariatePreferenceSnapshot(),discovery:discoveryPreferenceSnapshot(),protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},pellets:qc.pellets,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,prRunMin,gx,gh,autoGroup,autoSex,primaryGroupDisplay,secondaryGroupDisplay,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,learningBinRuns,learningCoveragePct,learningPRAlignment,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
-function savePreferences(){try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}scheduleProjectAutosave()}
+function savePreferences(){if(demoMode)return;try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}scheduleProjectAutosave()}
 function restorePreferences(snapshot){
  try{
   const p=snapshot??JSON.parse(localStorage.getItem(PREF_KEY)||'null');if(!p||typeof p!=='object')return;
@@ -58,9 +77,11 @@ async function resetPreferences(){
  if(!await appConfirm('Restore default settings? Loaded recordings and exclusions will be retained.'))return;
  restoreMultivariatePreferences(null);restoreDiscoveryPreferences(null);excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;prRunMin=0;primaryGroupDisplay='Bars';secondaryGroupDisplay='Color';gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};protocolSettings={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
  learningBinTrials=50;learningBinReversals=1;learningBinRuns=1;learningCoveragePct=100;learningPRAlignment='runs';dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
- try{localStorage.removeItem(PREF_KEY)}catch(e){}
- document.dispatchEvent(new Event('fedviz:restore-default-settings'));
- if(document.documentElement.dataset.theme==='light')$('themeToggle').click();
+ if(!demoMode){
+  try{localStorage.removeItem(PREF_KEY)}catch(e){}
+  document.dispatchEvent(new Event('fedviz:restore-default-settings'));
+  if(document.documentElement.dataset.theme==='light')$('themeToggle').click();
+ }
  render();
 }
 
@@ -210,6 +231,7 @@ async function loadLastDataset(){
   const restored=[];let lastPaint=0;
   for(const r of data.recordings){if(performance.now()-lastPaint>80){await sessionLoadingStage('Restoring recordings ('+restored.length+'/'+data.recordings.length+')…');lastPaint=performance.now()}const m=byName.get(r.name);const f={...r,meta:{...(m?.meta||r.baseMeta)},status:m?.status||'No key',generatedMouseID:restoredGeneratedMouseID(r,m)};if(!isBeam(f))markCounterRestarts(f.rows);calc(f);restored.push(f)}
   // Pooling confirmation applies only to the currently loaded dataset.
+  endDemoPreferences();
   const rememberedDiscovery=state.discovery??discoveryPreferenceSnapshot();
   approvedMixed.clear();resetCrossTaskDatasetState();restoreDiscoveryPreferences(rememberedDiscovery);
   files=restored;restoreMixedApprovals(state.mixedApprovals);key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
@@ -264,10 +286,10 @@ function restoredSessionView(v){
  return Array.from(document.querySelectorAll('.top-nav [data-panel="plots"][data-tab]')).some(b=>b.dataset.tab===v)?v:'Data Selection';
 }
 function captureSessionRollback(){
- return {files,key,keyMsg,loadedSources,logs,uploadWarnings,demoMode,focusTask,idx,currentDatasetId,selectedProtocol,protocolSignature,view,page,picked:[...picked],preferences:structuredClone(preferenceSnapshot()),protocol:captureTemporaryProtocolState(),approvals:[...approvedMixed],overrides:[...overrides],duplicates:[...duplicateReviewExclusions],quickSelection:[...quickGroupSelection],quickGroupAnchor,groupFilter:$('groupFilter').value,groupName:$('groupName').value,theme:document.documentElement.dataset.theme,lastDatasetSessionName,lastDatasetSessionBytes,lastDatasetSessionOrigin,pendingNamedAppend,datasetAvailable,projectAutosaveBaseline,projectAutosaveConflict};
+ return {files,key,keyMsg,loadedSources,logs,uploadWarnings,demoMode,demoPreferenceBaseline:structuredClone(demoPreferenceBaseline),focusTask,idx,currentDatasetId,selectedProtocol,protocolSignature,view,page,picked:[...picked],preferences:structuredClone(preferenceSnapshot()),protocol:captureTemporaryProtocolState(),approvals:[...approvedMixed],overrides:[...overrides],duplicates:[...duplicateReviewExclusions],quickSelection:[...quickGroupSelection],quickGroupAnchor,groupFilter:$('groupFilter').value,groupName:$('groupName').value,theme:document.documentElement.dataset.theme,lastDatasetSessionName,lastDatasetSessionBytes,lastDatasetSessionOrigin,pendingNamedAppend,datasetAvailable,projectAutosaveBaseline,projectAutosaveConflict};
 }
 function rollbackSessionLoad(old){
- ({files,key,keyMsg,loadedSources,logs,uploadWarnings,demoMode,focusTask,idx,currentDatasetId,selectedProtocol,protocolSignature,view,page,picked,quickGroupAnchor,lastDatasetSessionName,lastDatasetSessionBytes,lastDatasetSessionOrigin,pendingNamedAppend,datasetAvailable,projectAutosaveBaseline,projectAutosaveConflict}=old);
+ ({files,key,keyMsg,loadedSources,logs,uploadWarnings,demoMode,demoPreferenceBaseline,focusTask,idx,currentDatasetId,selectedProtocol,protocolSignature,view,page,picked,quickGroupAnchor,lastDatasetSessionName,lastDatasetSessionBytes,lastDatasetSessionOrigin,pendingNamedAppend,datasetAvailable,projectAutosaveBaseline,projectAutosaveConflict}=old);
  approvedMixed.clear();for(const p of old.approvals)approvedMixed.add(p);
  overrides.clear();for(const [k,v] of old.overrides)overrides.set(k,v);
  duplicateReviewExclusions.clear();for(const n of old.duplicates)duplicateReviewExclusions.add(n);
@@ -339,6 +361,7 @@ async function loadVizSession(file,row=null,sessionName=file?.name||'',origin=nu
   await sessionLoadingStage('Restoring recordings…');
   const restored=await decodeVizSessionWithProgress(d);
   const state=d.state;old=captureSessionRollback();
+  if(d.demoMode===true)beginDemoPreferences();else endDemoPreferences();
   // Pooling confirmation applies only to the currently loaded dataset.
   approvedMixed.clear();resetCrossTaskDatasetState();
   files=restored;restoreMixedApprovals(state.mixedApprovals);key=Array.isArray(state.key)?state.key:[];keyMsg=typeof state.keyMsg==='string'?state.keyMsg:'';loadedSources=Array.isArray(state.sources)?state.sources.filter(x=>typeof x==='string'):[];logs=Array.isArray(d.logs)?d.logs.filter(x=>typeof x==='string'):[];uploadWarnings=Array.isArray(d.uploadWarnings)?d.uploadWarnings.filter(x=>typeof x==='string'):[];demoMode=d.demoMode===true;focusTask='';idx=0;currentDatasetId=null;

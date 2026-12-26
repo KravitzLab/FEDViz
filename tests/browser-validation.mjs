@@ -1,3 +1,4 @@
+import {checkDemoPreferences} from './demo-preferences.mjs';
 import {checkDiscoverySubjectScope} from './discovery-subject-scope.mjs';
 import {checkScopedAndSupplementalKeys} from './scoped-key-import.mjs';
 import {checkGitHubDataset} from './github-dataset-browser.mjs';
@@ -22,6 +23,7 @@ const scope=process.env.FEDVIZ_TEST_SCOPE||'full';
 assert.ok(['full','scientific'].includes(scope),'Unknown validation scope: '+scope);
 const scientificChecks=new Set([
  'Shared in-app scientific validation suite',
+ 'Synthetic data uses isolated default filters and QC',
  'Discovery matches Mouse IDs across tasks only within the same Behavior line',
  'Independent Python oracle: behavioral metrics across adversarial trial windows',
  'Extended independent numerical references',
@@ -444,6 +446,10 @@ try{
  await check('Probable FED restarts split Bandit sequences without inventing reversals',async()=>{
   const {page,context,errors}=await fresh();
   try{await checkBanditRestarts(page);assert.deepEqual(errors,[])}finally{await context.close()}
+ });
+ await check('Synthetic data uses isolated default filters and QC',async()=>{
+  const {page,context,errors}=await fresh();
+  try{await checkDemoPreferences(page,tab);assert.deepEqual(errors,[])}finally{await context.close()}
  });
  await check('Bandit demo: visible tabs and learning consistency',async()=>{
   const {page,context,errors}=await fresh();
