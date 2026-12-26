@@ -1,6 +1,6 @@
 // FEDViz — core/demo.js
 function demo(){
- if(files.length)return;demoMode=true;
+ if(files.length)return;beginDemoPreferences();demoMode=true;
  const start=Date.UTC(2025,0,1,18);
  // Balanced, reproducible duration variation across both experimental groups.
  const demoHours=[24,27,30,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,48];
