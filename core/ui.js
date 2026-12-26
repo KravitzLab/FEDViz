@@ -237,7 +237,7 @@ function sameUploadPreviewPlot(old,next){
 }
 function uploadPelletPreview(scopedFiles=null,staged=false){
  const all=Array.isArray(scopedFiles)?scopedFiles:selectedFiles(),el=$('uploadPelletPreview'),elapsed=!$('uploadAbsoluteTime').checked;
- $('uploadPreviewAxisLabel').textContent=elapsed?'Elapsed hours':'Date / time';
+ $('uploadPreviewAxisLabel').textContent='Elapsed hours';
  const duplicateSets=staged?[]:uploadPreviewWarnings(all);if(staged)$('uploadPreviewWarnings').hidden=true;
  const focus=staged?null:uploadPreviewFocus;
  const scoped=all;$('uploadPreviewCard').hidden=!scoped.length;el.hidden=!scoped.length;$('uploadPreviewControls').hidden=!scoped.length;
@@ -264,7 +264,7 @@ function uploadPelletPreview(scopedFiles=null,staged=false){
  });
  if(!traces.length){uploadPreviewPlots.delete(el);if(el._fullLayout)Plotly.purge(el);el.innerHTML='<p>No valid timestamps available for the recording preview.</p>';return}
  uploadPreviewPlots.set(el,next);
- const rendered=Plotly.react(el,traces,{height:290,margin:{l:60,r:16,t:12,b:32},font:{family:'Inter, Arial',size:11,color:'#21364c'},showlegend:false,hovermode:'closest',xaxis:{type:elapsed?'linear':'date',title:'',showgrid:false,automargin:true,autorange:true},yaxis:{title:beam?'Hourly mean activity (%)':'Cumulative pellet count',rangemode:'tozero',autorange:true,showgrid:false,automargin:true}},{responsive:true,displaylogo:false,displayModeBar:false});
+ const rendered=Plotly.react(el,traces,{height:290,margin:{l:72,r:20,t:12,b:58,autoexpand:false},font:{family:'Inter, Arial',size:11,color:'#21364c'},showlegend:false,hovermode:'closest',xaxis:{type:elapsed?'linear':'date',title:'',showgrid:false,automargin:false,autorange:true},yaxis:{title:beam?'Hourly mean activity (%)':'Cumulative pellet count',rangemode:'tozero',autorange:true,showgrid:false,automargin:false}},{responsive:true,displaylogo:false,displayModeBar:false});
  Promise.resolve(rendered).then(()=>{if(uploadPreviewPlots.get(el)===next){next.width=el.clientWidth;next.height=el.clientHeight;next.ready=true}},()=>{if(uploadPreviewPlots.get(el)===next)uploadPreviewPlots.delete(el)});
  return rendered;
 }
