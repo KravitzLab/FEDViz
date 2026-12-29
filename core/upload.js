@@ -56,6 +56,15 @@ function shortcutKeyMatches(rows,recordings){
  const index=buildKeyMatchIndex(rows,recordings);
  return recordings.some(f=>keyMatches(f,rows,recordings,index)?.length===1);
 }
+// Independently matched SSPsyGene workbooks can be combined only across
+// distinct line scopes. Competing workbooks within a line stay unresolved.
+function combineSSPKeys(matchingKeys,warnings){
+ const byScope=new Map();
+ for(const k of matchingKeys){const scope=sspKeyScope(k.name);if(!byScope.has(scope))byScope.set(scope,[]);byScope.get(scope).push(k)}
+ const unique=[];
+ for(const [scope,keys] of byScope){if(keys.length===1)unique.push(keys[0]);else warnings.push(scope+' — multiple matching metadata Keys; choose one on Upload Key.')}
+ return unique.length?{name:unique.map(k=>k.name).join(' + '),rows:unique.flatMap(k=>k.rows)}:null;
+}
 async function load(list,continuingDrop=false,preferredGroup='',githubPlan=null){
  if(datasetBusy||importingFED||scanningFED&&!continuingDrop)return;const append=$('appendFEDData').checked;if(demoMode&&append){appAlert('Clear the synthetic sample before appending recordings.');return}
  if(!continuingDrop)importCancelled=false;importingFED=true;lockImportControls(true);setImportCancellable(true);
@@ -130,6 +139,8 @@ async function load(list,continuingDrop=false,preferredGroup='',githubPlan=null)
   let autoKey=null;
   if(matchingKeys.length===1){
    autoKey=matchingKeys[0];
+  }else if(matchingKeys.length>1&&sspImport&&matchingKeys.every(k=>sspKeyScope(k.name))){
+   autoKey=combineSSPKeys(matchingKeys,uploadWarnings);
   }else if(matchingKeys.length>1){uploadWarnings.push('Multiple matching metadata keys found — choose one on Upload Key.')}
   for(const k of keyCandidates.filter(k=>!matchingKeys.includes(k)))uploadWarnings.push(k.name+' — metadata key did not uniquely match a recording.');
   // A real (or ambiguous) Key always takes precedence over folder inference.

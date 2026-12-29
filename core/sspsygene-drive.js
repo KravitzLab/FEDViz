@@ -21,24 +21,86 @@ async function sspDrivePlan(line,rootName){
  if(keys.length!==1)issues.push(keys.length?'Multiple Excel Keys found; import a Key manually.':'Excel Key not found; import a Key manually.');
  return {archives,keys:keys.length===1?keys:[],issues};
 }
+// ZIP count is available without opening potentially cloud-backed archives.
+function sspImportEstimate(count){
+ if(!count)return '';
+ const fmt=seconds=>seconds<60?seconds+'s':Math.ceil(seconds/60)+'m';
+ return '~'+fmt(count*10)+'–'+fmt(count*60);
+}
 function initSSPDrive(){
- const el=id=>document.getElementById(id),toggle=el('sspDriveToggle'),picker=el('sspDriveFolder'),gene=el('sspDriveGene'),status=el('sspDriveStatus'),button=el('sspDriveImport'),warning=el('sspDriveWarning'),storage='fedviz-ssp-drive-enabled',quick=el('sspDriveQuick'),meter=el('sspDriveMeter'),quickStatus=el('sspDriveQuickStatus'),controls=el('sspDriveControls');
- let root=null,genes=new Map(),plan=null,generation=0,busy=false,enabled=false,selectedGene='',choosingFolder=false;
- const changeFolderValue='__change_behavior_folder__';
- const supported=typeof window.showDirectoryPicker==='function';
+ const el=id=>document.getElementById(id),toggle=el('sspDriveToggle'),picker=el('sspDriveFolder'),gene=el('sspDriveGene'),status=el('sspDriveStatus'),button=el('sspDriveImport'),warning=el('sspDriveWarning'),storage='fedviz-ssp-drive-enabled',quick=el('sspDriveQuick'),meter=el('sspDriveMeter'),quickStatus=el('sspDriveQuickStatus'),controls=el('sspDriveControls'),menu=el('sspDriveMenu'),list=el('sspDriveGeneList'),estimate=el('sspDriveEstimate');
+ let root=null,genes=new Map(),plan=null,generation=0,busy=false,enabled=false,choosingFolder=false,selected=new Set(),ordered=[],drag=null;
+ const supported=typeof window.showDirectoryPicker==='function',label=value=>value.replace(/^\d+_/,'');
  const progressObserver=new MutationObserver(()=>{if(!busy)return;const p=el('fedUploadMeter');quickStatus.textContent=el('fedUploadStatus').textContent||'Importing…';meter.max=p.max;if(p.hasAttribute('value'))meter.value=p.value;else meter.removeAttribute('value')});progressObserver.observe(el('fedUploadProgress'),{subtree:true,childList:true,characterData:true,attributes:true});
  warning.hidden=supported;
- function options(values){const placeholder=new Option('Select gene','');placeholder.hidden=true;placeholder.disabled=true;gene.replaceChildren(new Option('Change folder…',changeFolderValue),placeholder);gene.value='';selectedGene='';const label=value=>value.replace(/^\d+_/,'');for(const value of [...values].sort((a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true,sensitivity:'base'})||a.localeCompare(b,undefined,{numeric:true})))gene.add(new Option(label(value),value));gene.disabled=busy||!genes.size}
+ function openMenu(open){menu.hidden=!open;gene.setAttribute('aria-expanded',String(open))}
+ function renderSelection(){
+  const names=ordered.filter(value=>selected.has(value));
+  gene.textContent=(names.length===1?label(names[0]):names.length?names.length+' genes':'Select genes')+' ▾';
+  gene.title=names.map(label).join(', ')||'Select genes';
+  for(const row of list.children){
+   const checked=selected.has(row.dataset.gene);row.setAttribute('aria-checked',String(checked));row.firstChild.textContent=checked?'✓':'';
+  }
+ }
+ function options(values){
+  selected=new Set();drag=null;ordered=[...values].sort((a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true,sensitivity:'base'})||a.localeCompare(b,undefined,{numeric:true}));
+  list.replaceChildren();
+  for(const value of ordered){
+   const row=document.createElement('button');row.type='button';row.className='ssp-gene-row';row.dataset.gene=value;row.setAttribute('role','checkbox');
+   const check=document.createElement('span');check.className='ssp-gene-check';check.setAttribute('aria-hidden','true');row.append(check,document.createTextNode(label(value)));list.append(row);
+  }
+  gene.disabled=busy||!genes.size;renderSelection();openMenu(false);
+ }
+ function invalidatePlan(){generation++;plan=null;button.disabled=true;estimate.textContent=''}
+ function setDragRange(index){
+  const start=Math.min(drag.anchor,index),end=Math.max(drag.anchor,index);
+  selected=new Set(drag.base);for(let i=start;i<=end;i++)drag.add?selected.add(ordered[i]):selected.delete(ordered[i]);renderSelection();
+ }
+ gene.onclick=()=>{if(!busy)openMenu(menu.hidden)};
+ el('sspDriveDone').onclick=()=>{openMenu(false);gene.focus()};
+ el('sspDriveChangeFolder').onclick=()=>{openMenu(false);picker.onclick()};
+ document.addEventListener('pointerdown',e=>{if(!el('sspDrivePicker').contains(e.target))openMenu(false)});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){openMenu(false);gene.focus()}});
+ list.addEventListener('pointerdown',e=>{
+  const row=e.target.closest('[data-gene]');if(busy||!row||e.pointerType!=='mouse'||e.button!==0)return;
+  e.preventDefault();row.focus();invalidatePlan();drag={anchor:ordered.indexOf(row.dataset.gene),base:new Set(selected),add:!selected.has(row.dataset.gene),pointer:e.pointerId};setDragRange(drag.anchor);
+ });
+ list.addEventListener('pointermove',e=>{
+  if(!drag||drag.pointer!==e.pointerId||!(e.buttons&1))return;
+  const row=e.target.closest('[data-gene]');if(row)setDragRange(ordered.indexOf(row.dataset.gene));
+ });
+ function finishDrag(e){if(drag&&drag.pointer===e.pointerId){drag=null;chooseGenes()}}
+ document.addEventListener('pointerup',finishDrag);document.addEventListener('pointercancel',finishDrag);window.addEventListener('blur',()=>{if(drag){drag=null;chooseGenes()}});
+ list.addEventListener('click',e=>{
+  const row=e.target.closest('[data-gene]');if(!row||busy||e.detail!==0&&(!e.pointerType||e.pointerType==='mouse'))return;
+  const value=row.dataset.gene;selected.has(value)?selected.delete(value):selected.add(value);renderSelection();chooseGenes();
+ });
  function placeControls(){const connected=!!root&&genes.size>0;quick.hidden=!enabled;quick.dataset.connected=String(connected);const bolt=el('sspDriveBolt'),connection=connected?'Behavior folder connected':'Folder not connected';bolt.setAttribute('aria-label',connection);bolt.title=connection;controls.hidden=!connected;picker.hidden=connected;if(picker.parentNode!==quick)controls.after(picker);const brand=quick.querySelector('.ssp-brand'),label=picker.querySelector('.ssp-connect-label');if(connected){if(brand.parentNode!==quick)controls.before(brand)}else if(brand.parentNode!==picker)picker.append(brand);label.textContent='Connect to';picker.setAttribute('aria-label','Connect to SSPsyGene');picker.title='Select the "Behavior" folder';if(!supported)picker.title='Folder browsing requires Chrome or Edge. In Firefox, import L1 ZIPs and the Excel Key using the normal uploader.'}
- function clear(){generation++;root=null;genes=new Map();plan=null;options([]);button.disabled=true;status.textContent='';placeControls()}
- function show(on){enabled=on;toggle.setAttribute('aria-pressed',String(on));toggle.textContent='SSPsyGene connector'+(on?': On':'');try{localStorage.setItem(storage,on?'1':'0')}catch{}placeControls()}
- function update(){button.disabled=busy||!plan?.archives.length;if(plan){button.title=plan.archives.length+' L1 ZIP archives · '+(plan.keys[0]?.name||'No automatic Key');status.textContent=plan.issues.join('; ')}}
- async function chooseGene(){selectedGene=gene.value;const id=++generation;plan=null;button.disabled=true;if(!genes.has(gene.value)){status.textContent='Select a gene.';return}status.textContent='Finding five tasks and Excel Key…';try{const found=await sspDrivePlan(genes.get(gene.value),root.name);if(id!==generation)return;plan=found;update()}catch(e){if(id===generation)status.textContent='Cannot list gene folder: '+e.message}}
+ function clear(){generation++;root=null;genes=new Map();plan=null;options([]);button.disabled=true;estimate.textContent='';status.textContent='';placeControls()}
+ function show(on){enabled=on;if(!on)openMenu(false);toggle.setAttribute('aria-pressed',String(on));toggle.textContent='SSPsyGene connector'+(on?': On':'');try{localStorage.setItem(storage,on?'1':'0')}catch{}placeControls()}
+ function update(){
+  button.disabled=busy||!plan?.archives.length;
+  if(plan){
+   button.title=plan.archives.length+' L1 ZIP archives · '+(plan.keys.length?plan.keys.length+' Excel Key'+(plan.keys.length===1?'':'s'):'No automatic Key');
+   status.textContent=plan.issues.join('; ');estimate.textContent=plan.archives.length?'Est. '+sspImportEstimate(plan.archives.length):'';
+  }else{button.title='Select genes to import recordings';estimate.textContent=''}
+ }
+ async function chooseGenes(){
+  invalidatePlan();const id=generation,names=ordered.filter(value=>selected.has(value));if(!names.length){status.textContent='';return}
+  status.textContent='Finding tasks and Excel Keys…';estimate.textContent='Estimating…';
+  const found={archives:[],keys:[],issues:[]};
+  for(const name of names){
+   try{
+    const result=await sspDrivePlan(genes.get(name),root.name);if(id!==generation)return;
+    found.archives.push(...result.archives);found.keys.push(...result.keys);found.issues.push(...result.issues.map(issue=>names.length>1?label(name)+': '+issue:issue));
+   }catch(e){if(id!==generation)return;found.issues.push(label(name)+': cannot list folder ('+e.message+')')}
+  }
+  if(id!==generation)return;plan=found;update();
+ }
  try{enabled=localStorage.getItem(storage)==='1'}catch{}clear();show(enabled);picker.disabled=!supported;
  document.addEventListener('fedviz:restore-default-settings',()=>{show(false);clear()});
  toggle.onclick=()=>{if(!busy)show(!enabled)};
- picker.onclick=async()=>{if(!supported||busy||choosingFolder)return;choosingFolder=true;const requestGeneration=generation;try{const handle=await window.showDirectoryPicker({mode:'read',id:'sspsygene-behavior'});if(!enabled||requestGeneration!==generation)return;if(handle.name!=='Behavior'){status.textContent='Error: Choose a folder named "Behavior"';return}clear();const id=generation;root=handle;status.textContent='Finding gene folders…';const found=new Map();for await(const [name,entry] of handle.entries())if(entry.kind==='directory'&&/^\d+_[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name))found.set(name,entry);if(id!==generation)return;genes=found;options(genes.keys());placeControls();status.textContent=genes.size?'':'No numbered gene folders found. Choose the Behavior folder.';if(genes.size===1){gene.value=genes.keys().next().value;await chooseGene()}}catch(e){if(e.name!=='AbortError')status.textContent='Cannot open folder: '+e.message}finally{choosingFolder=false}};
- gene.onchange=()=>{if(gene.value===changeFolderValue){gene.value=selectedGene;return picker.onclick()}return chooseGene()};
- button.onclick=async()=>{if(busy||datasetBusy||importInProgress()||sessionLoadingActive||!plan?.archives.length)return;busy=true;meter.hidden=false;meter.removeAttribute('value');quickStatus.textContent='Opening ZIP files…';picker.disabled=gene.disabled=button.disabled=true;try{const selected=[];for(const a of [...plan.archives,...plan.keys]){status.textContent='';quickStatus.textContent='Opening '+a.name+'…';const f=await a.handle.getFile();selected.push({name:f.name,webkitRelativePath:a.path,originalFile:f,text:()=>f.text(),arrayBuffer:()=>f.arrayBuffer()})}if(datasetBusy||importInProgress()||sessionLoadingActive){appAlert('Another import is active. Try again after it completes.');return}importCancelled=false;quickStatus.textContent='Importing recordings…';await load(selected,true,'Genotype')}catch(e){appAlert('SSPsyGene import failed: '+e.message)}finally{busy=false;meter.hidden=true;quickStatus.textContent='';picker.disabled=!supported;gene.disabled=!genes.size;update()}};
+ picker.onclick=async()=>{if(!supported||busy||choosingFolder)return;choosingFolder=true;const requestGeneration=generation;try{const handle=await window.showDirectoryPicker({mode:'read',id:'sspsygene-behavior'});if(!enabled||requestGeneration!==generation)return;if(handle.name!=='Behavior'){status.textContent='Error: Choose a folder named "Behavior"';return}clear();const id=generation;root=handle;status.textContent='Finding gene folders…';const found=new Map();for await(const [name,entry] of handle.entries())if(entry.kind==='directory'&&/^\d+_[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name))found.set(name,entry);if(id!==generation)return;genes=found;options(genes.keys());placeControls();status.textContent=genes.size?'':'No numbered gene folders found. Choose the Behavior folder.';if(genes.size===1){selected.add(ordered[0]);renderSelection();await chooseGenes()}}catch(e){if(e.name!=='AbortError')status.textContent='Cannot open folder: '+e.message}finally{choosingFolder=false}};
+ button.onclick=async()=>{if(busy||datasetBusy||importInProgress()||sessionLoadingActive||!plan?.archives.length)return;busy=true;openMenu(false);meter.hidden=false;meter.removeAttribute('value');quickStatus.textContent='Opening ZIP files…';picker.disabled=gene.disabled=button.disabled=true;try{const batch=[];for(const a of [...plan.archives,...plan.keys]){status.textContent='';quickStatus.textContent='Opening '+a.name+'…';const f=await a.handle.getFile();batch.push({name:f.name,webkitRelativePath:a.path,originalFile:f,text:()=>f.text(),arrayBuffer:()=>f.arrayBuffer()})}if(datasetBusy||importInProgress()||sessionLoadingActive){appAlert('Another import is active. Try again after it completes.');return}importCancelled=false;quickStatus.textContent='Importing recordings…';await load(batch,true,'Genotype')}catch(e){appAlert('SSPsyGene import failed: '+e.message)}finally{busy=false;meter.hidden=true;quickStatus.textContent='';picker.disabled=!supported;gene.disabled=!genes.size;update()}};
 }
 if(typeof document!=='undefined')initSSPDrive();

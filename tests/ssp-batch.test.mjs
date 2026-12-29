@@ -1,0 +1,36 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+
+// Load only pure helpers; no browser or file reads during folder planning.
+const context={};
+runInNewContext(readFileSync(new URL('../core/sspsygene-drive.js',import.meta.url),'utf8'),context);
+const metadata=readFileSync(new URL('../core/metadata.js',import.meta.url),'utf8');
+const upload=readFileSync(new URL('../core/upload.js',import.meta.url),'utf8');
+runInNewContext(metadata.slice(0,metadata.indexOf('// Batch-local structural lookup.'))+upload.slice(upload.indexOf('function combineSSPKeys'),upload.indexOf('async function load(list,'))+'\nthis.combine=combineSSPKeys;',context);
+test('estimate increases with archive count; no estimate for an empty selection',()=>{
+ assert.equal(context.sspImportEstimate(0),'');
+ assert.equal(context.sspImportEstimate(1),'~10s–1m');
+ assert.equal(context.sspImportEstimate(10),'~2m–10m');
+});
+test('planning reads only task and L1 directory entries, never opens files',async()=>{
+ const file=name=>({name,kind:'file',getFile(){throw Error('unexpected file read')}});
+ const directory=(name,entries)=>({name,kind:'directory',async *entries(){for(const child of entries)yield [child.name,child]},async getDirectoryHandle(name){const child=entries.find(e=>e.name===name);if(!child)throw Error('missing');return child}});
+ const a=directory('001_A',[directory('2_FR1',[directory('L1',[file('a.zip'),file('movie.mp4')])]),file('A Key.xlsx')]);
+ const b=directory('002_B',[directory('2_FR1',[directory('L1',[file('a.zip')])]),file('B Key.xlsx')]);
+ const plans=await Promise.all([context.sspDrivePlan(a,'Behavior'),context.sspDrivePlan(b,'Behavior')]);
+ assert.deepEqual(Array.from(plans.flatMap(p=>p.archives),a=>a.path),['Behavior/001_A/2_FR1/L1/a.zip','Behavior/002_B/2_FR1/L1/a.zip']);
+ assert.equal(plans.flatMap(p=>p.keys).length,2);
+});
+test('independent gene keys combine; same-scope conflicts stay excluded',()=>{
+ const a={name:'Behavior/001_A/A Key.xlsx',rows:[{Mouse_ID:'M1',Genotype:'Het',_fedvizSSPKeyScope:'behavior/001_a'}]};
+ const b={name:'Behavior/002_B/B Key.xlsx',rows:[{Mouse_ID:'M1',Genotype:'WT',_fedvizSSPKeyScope:'behavior/002_b'}]};
+ const warnings=[];
+ assert.deepEqual(Array.from(context.combine([a,b],warnings).rows),[...a.rows,...b.rows]);
+ assert.equal(warnings.length,0);
+ const competing={...a,name:'Behavior/001_A/second Key.xlsx'};
+ assert.deepEqual(Array.from(context.combine([a,b,competing],warnings).rows),b.rows);
+ assert.match(warnings[0],/multiple matching metadata Keys/);
+ assert.equal(context.combine([a,competing],[]),null);
+});
