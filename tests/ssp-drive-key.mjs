@@ -75,10 +75,11 @@ export async function checkSSPDriveKey({fresh,tab}){
     await p.locator('[data-task-only="BEAM"]').click();
     await p.waitForFunction(()=>$('sspDriveImport').title.includes('1 L1 ZIP archives')&&!$('sspDriveImport').disabled);
     assert.match(await p.locator('#sspDriveTasks').textContent(),/BEAM/);
-    assert.match(await p.locator('#sspDriveEstimate').textContent(),/~10s–1m/);
+    assert.match(await p.locator('#sspDriveEstimate').textContent(),/~3s–5s/);
     await p.locator('#sspDriveImport').click();
     await p.waitForFunction(()=>files.length===1&&!importInProgress()&&$('fedUploadStatus').textContent==='Import complete');
     assert.deepEqual(await p.evaluate(()=>({tasks:files.map(recordingProtocol),status:files[0].status,reads:window.__archiveReads()})),{tasks:['BEAM'],status:'Matched',reads:['BEAM']});
+    await p.waitForFunction(()=>JSON.parse(localStorage.getItem('fedviz-ssp-drive-preferences-v1')).timings.BEAM?.length===1);
     await p.locator('#sspDriveTasks').click();
     await p.locator('[data-task="FR1"]').click();
     await p.waitForFunction(()=>$('sspDriveImport').title.includes('2 L1 ZIP archives')&&!$('sspDriveImport').disabled);
@@ -139,6 +140,7 @@ export async function checkSSPDriveKey({fresh,tab}){
     assert.ok(await p.locator('#sspDriveQuick').isHidden());
     assert.equal(await p.locator('#sspDriveQuick').getAttribute('data-connected'),'false');
     assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-ssp-drive-enabled')),'0');
+    assert.equal(await p.evaluate(()=>localStorage.getItem('fedviz-ssp-drive-preferences-v1')),null);
     assert.equal(await p.evaluate(()=>files.length),5);
     await p.reload();assert.equal(await p.locator('#sspDriveToggle').getAttribute('aria-pressed'),'false');
    }
