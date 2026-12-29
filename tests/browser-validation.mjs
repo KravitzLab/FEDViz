@@ -1316,6 +1316,27 @@ try{
    assert.equal(await page.evaluate(()=>secondaryGroupColors.size),0);assert.deepEqual(errors,[]);
   }finally{await context.close()}
  });
+ await check('Scoped group join pools BEAM observations and prevents crowded phase labels',async()=>{
+  const {page,context,errors}=await fresh(1440,1000);
+  try{
+   const inputs=Array.from({length:8},(_,i)=>({name:'BEAM'+i+'.csv',mimeType:'text/csv',buffer:Buffer.from(['Datetime,Activity_Percent,Mouse_ID',...Array.from({length:49},(_,h)=>new Date(Date.UTC(2025,0,1,18)+h*3600000).toISOString().slice(0,19)+','+(.1+i*.05)+',M'+i)].join('\n'))}));
+   await page.locator('#fileInput').setInputFiles(inputs);await page.waitForFunction(()=>files.length===8&&!importInProgress());
+   await page.evaluate(()=>{files.forEach((f,i)=>{f.meta.Gene=i<4?'CDKL5':'Other';f.meta.Genotype=['Wt','Het','Hom','Hemi'][i%4]});gx='Gene';gh='Genotype';autoGroup=autoSex=false;primaryGroupDisplay=secondaryGroupDisplay='Bars';render()});
+   await tab(page,'Analysis');
+   await page.getByRole('checkbox',{name:'Include Other in analyses',exact:true}).uncheck();
+   await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===8);
+   const labels=await page.evaluate(()=>{const gd=$('beamActivityPhase');return {names:gd.layout.annotations.map(a=>a.text),angle:gd.layout.xaxis.tickangle,ticks:gd.layout.xaxis.ticktext,width:parseInt(gd.style.minWidth)}});
+   assert.deepEqual(labels.names,['CDKL5','Wt','Hemi','Het','Hom']);assert.equal(labels.angle,-60);assert.ok(labels.ticks.every(t=>/^[DN] · n=/.test(t)));assert.ok(labels.width>=376);
+   await page.locator('#joinGroups').click();assert.equal(await page.locator('#joinScope option:checked').textContent(),'Gene = CDKL5');
+   await page.locator('#joinValues label').filter({hasText:'Hemi'}).locator('input').check();await page.locator('#joinValues label').filter({hasText:'Hom'}).locator('input').check();await page.locator('#joinLabel').fill('Hom + Hemi');await page.locator('#applyJoin').click();
+   await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===6);
+   const joined=await page.evaluate(()=>{const r=selectedAnalysisUnits();const saved=preferenceSnapshot().groupJoins;const bars=$('beamActivityPhase').data.filter(t=>t.type==='bar'&&t.hovertemplate.includes('Hom + Hemi'));return {raw:r.map(f=>f.meta.Genotype),geneA:r.filter(f=>f.meta.Gene==='CDKL5').map(f=>group(f,'Genotype','metadata')),other:r.filter(f=>f.meta.Gene==='Other').map(f=>group(f,'Genotype','metadata')),means:bars.map(t=>t.y[0]),saved,metadata:metadataSnapshot(null).groupJoins}});
+   assert.deepEqual(joined.raw,['Wt','Het','Hom','Hemi','Wt','Het','Hom','Hemi']);assert.deepEqual(joined.geneA,['Wt','Het','Hom + Hemi','Hom + Hemi']);assert.deepEqual(joined.other,['Wt','Het','Hom','Hemi']);assert.ok(joined.means.every(v=>Math.abs(v-22.5)<1e-8));assert.deepEqual(joined.saved,joined.metadata);
+   await tab(page,'Stats');assert.ok(await page.evaluate(()=>statsDatasets(analyzed()).some(d=>d.pts.filter(p=>p.f[1]==='Hom + Hemi').length===2)));
+   await page.getByRole('button',{name:'Undo join Hom + Hemi',exact:true}).click();
+   await tab(page,'Analysis');await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===8);assert.equal(await page.evaluate(()=>groupJoins.length),0);assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('BEAM actigram renders activity cells and aligns coverage with hourly values',async()=>{
   const {page,context,errors}=await fresh();
   try{

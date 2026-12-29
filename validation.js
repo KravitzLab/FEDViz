@@ -73,6 +73,16 @@ function runScientificValidation(){
    const [a,b]=statsContrast('Wt','Het','Wt'),x=stratifiedWelchComparisons(pts,a,b,true)[0].result,y=stratifiedWelchComparisons(pts,b,a,true)[0].result;
    return [a==='Het'&&b==='Wt',x.Mean_difference>0&&x.Hedges_g>0&&x.t>0,x.p===y.p,x.CI95_low===-y.CI95_high&&x.CI95_high===-y.CI95_low,statsContrast('Het','Wt','Wt').join(',')==='Het,Wt'];
   });
+  test('Scoped genotype joins retain raw metadata, apply across grouping roles and undo',[true,true,true,true,true,true],()=>{
+   const old=structuredClone(groupJoins);try{
+    const a={meta:{Gene:'CDKL5',Genotype:'Hom'}},b={meta:{Gene:'CDKL5',Genotype:'Hemi'}},c={meta:{Gene:'Other',Genotype:'Hom'}};
+    const rule={field:'Genotype',scopeField:'Gene',scopeValue:'CDKL5',values:['Hom','Hemi'],label:'Hom + Hemi'};
+    restoreGroupJoins([rule]);const first=joinedGroupValue(a,'Genotype')==='Hom + Hemi'&&joinedGroupValue(b,'Genotype')==='Hom + Hemi';
+    const scope=joinedGroupValue(c,'Genotype')==='Hom',raw=a.meta.Genotype==='Hom'&&b.meta.Genotype==='Hemi',composite=joinedGroupValue(a,'Gene ⊕ Genotype')==='CDKL5 | Hom + Hemi';
+    const exported=analysisGroupExportFields(a).Analysis_group_Genotype==='Hom + Hemi',collision=overlappingJoin(rule,{...rule,scopeField:'',scopeValue:'',label:'Other merged'});restoreGroupJoins([]);
+    return [first,scope,raw,composite,exported,collision&&joinedGroupValue(a,'Genotype')==='Hom'];
+   }finally{restoreGroupJoins(old)}
+  });
   test('Group visibility is metadata scoped, reversible and independent of QC',[true,true,true,true],()=>{
    const before=[...hiddenGroupFilters].map(([k,v])=>[k,[...v]]);try{
     hiddenGroupFilters.clear();const a={meta:{Gene:'CDKL5',Genotype:'Het'}},b={meta:{Gene:'CDKL5',Genotype:'Wt'}},c={meta:{Gene:'Other',Genotype:'Het'}};

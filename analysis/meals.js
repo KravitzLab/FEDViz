@@ -183,5 +183,5 @@ function mealInitiationView(fs){
  }
  $('initCoverage').textContent=records.filter(o=>o.bins.some(b=>finite(b.probability))).length+' of '+good.length+' recordings contribute to the curve · '+records.reduce((n,o)=>n+o.intervals.length,0)+' post-meal intervals · RMST: '+records.filter(o=>finite(o.v.Meal_init_rmst_90_min)).length+'/'+good.length+' recordings';
  $('initCSV').disabled=!records.length;$('initCSV').onclick=()=>save('FEDViz_meal_initiation',exported);
- $('initMetricsCSV').disabled=!records.length;$('initMetricsCSV').onclick=()=>save('FEDViz_meal_initiation_metrics',records.map(o=>({filename:o.f.name,...o.f.meta,...o.v,Meal_gap_min:1,Minimum_meal_pellets:2})));
+ $('initMetricsCSV').disabled=!records.length;$('initMetricsCSV').onclick=()=>save('FEDViz_meal_initiation_metrics',records.map(o=>({filename:o.f.name,...o.f.meta,...analysisGroupExportFields(o.f),...o.v,Meal_gap_min:1,Minimum_meal_pellets:2})));
 }

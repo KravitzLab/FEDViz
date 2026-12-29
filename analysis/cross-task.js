@@ -16,7 +16,7 @@ function crossMerge(tasks){
  for(const {task,records,total} of tasks){const by=new Map();let missing=0,duplicates=0,inferred=0;
   for(const r of records){if(!r.id){missing++;continue}const identity=JSON.stringify([r.scope||'',r.id]);if(!by.has(identity))by.set(identity,[]);by.get(identity).push(r)}
   let retained=0;
-  for(const [identity,a] of by){if(a.length!==1){duplicates++;continue}const r=a[0];if(!mice.has(identity))mice.set(identity,{id:r.id,scope:r.scope||'',groups:new Set(),metadata:{},labelsByTask:new Map(),tasks:new Set(),inferredTasks:new Set(),v:{},sources:{}});const m=mice.get(identity);m.labelsByTask.set(task,{...r.meta,Group:r.group??r.meta?.Group});if(r.inferred){inferred++;m.inferredTasks.add(task)}if(r.group)m.groups.add(r.group);for(const [k,v] of Object.entries(r.meta||{})){if(!String(v??'').trim())continue;if(!Object.hasOwn(m.metadata,k))Object.defineProperty(m.metadata,k,{value:new Set(),enumerable:true});m.metadata[k].add(String(v).trim())}m.tasks.add(task);m.sources[task]=r.filename;for(const [k,v] of Object.entries(r.v))if(finite(v))m.v[task+' · '+k]=v;retained++}
+  for(const [identity,a] of by){if(a.length!==1){duplicates++;continue}const r=a[0];if(!mice.has(identity))mice.set(identity,{id:r.id,scope:r.scope||'',groups:new Set(),metadata:{},labelsByTask:new Map(),tasks:new Set(),inferredTasks:new Set(),v:{},sources:{}});const m=mice.get(identity);m.labelsByTask.set(task,{...(r.analysisMeta||r.meta),Group:r.group??r.meta?.Group});if(r.inferred){inferred++;m.inferredTasks.add(task)}if(r.group)m.groups.add(r.group);for(const [k,v] of Object.entries(r.meta||{})){if(!String(v??'').trim())continue;if(!Object.hasOwn(m.metadata,k))Object.defineProperty(m.metadata,k,{value:new Set(),enumerable:true});m.metadata[k].add(String(v).trim())}m.tasks.add(task);m.sources[task]=r.filename;for(const [k,v] of Object.entries(r.v))if(finite(v))m.v[task+' · '+k]=v;retained++}
   coverage.push({Task:task,Loaded:total,'After QC/filters':records.length,'Unique mice':retained,'Missing usable ID':missing,'Inferred IDs used':inferred,'Duplicate IDs omitted':duplicates});
  }
  const rows=[...mice.values()].map(m=>({...m,group:m.groups.size===1?[...m.groups][0]:m.groups.size>1?'Conflicting groups':'Unassigned'})).sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true})||a.scope.localeCompare(b.scope,undefined,{numeric:true}));
@@ -39,18 +39,18 @@ function crossTaskCollect(){
   const keys=new Set(crossTaskMetricNames());
   tasks.push({task,total,records:values.map(({f,v})=>{
    const {id,provenance}=resolveMouseIdentity(f,{allowInferred:crossAllowInferred});
-   return {id,scope:discoveryLineScope(f.beamSources?.[0]??f.name),inferred:!!id&&provenance==='inferred',group:String(f.meta.Group||'').trim(),filename:f.name,meta:f.meta,v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))};
+   return {id,scope:discoveryLineScope(f.beamSources?.[0]??f.name),inferred:!!id&&provenance==='inferred',group:String(f.meta.Group?joinedGroupValue(f,'Group'):'').trim(),filename:f.name,meta:f.meta,analysisMeta:analysisGroupingMetadata(f),v:Object.fromEntries(Object.entries(v).filter(([k,x])=>finite(x)&&(keys.has(k)||k.startsWith('BEAM_')||k.startsWith('PRExp_'))&&!/peak_ZT|lights_off/.test(k)))};
   })});
  }}finally{restoreTemporaryProtocolState(original)}
  return discoveryAddKeyOutcomes(crossMerge(tasks),uniq([...key.flatMap(k=>Object.keys(k)),...files.flatMap(f=>Object.keys(f.meta||{}))]));
 }
 function crossLabel(m){const i=m.indexOf(' · ');return m.slice(0,i)+' · '+axisLabel(m.slice(i+3))}
-function crossTaskExport(d){const scoped=d.rows.some(r=>r.scope);save('FEDViz_cross_task_mice',d.rows.map(r=>({Mouse_ID:r.id,...(scoped?{Behavior_line:r.scope||''}:{}),Group:r.group,Task_count:r.tasks.size,...Object.fromEntries(Object.entries(r.sources).map(([k,v])=>[k+' · filename',v])),...r.v})))}
+function crossTaskExport(d){const scoped=d.rows.some(r=>r.scope);save('FEDViz_cross_task_mice',d.rows.map(r=>({Mouse_ID:r.id,...(scoped?{Behavior_line:r.scope||''}:{}),Group:r.group,...Object.fromEntries(uniq(groupJoins.map(j=>j.field)).map(c=>['Analysis_group_'+c,discoveryGroupValue(r,c)])),Task_count:r.tasks.size,...Object.fromEntries(Object.entries(r.sources).map(([k,v])=>[k+' · filename',v])),...r.v})))}
 function resetCrossTaskDatasetState(){crossAnchorTask=null;crossAnchorMetric=null;crossDiscoveryScope='all';crossGroupField='Group';crossAdjustField='';crossAllowInferred=false;crossDiscoveryCache.clear();discoveryDismissals.clear();crossDiscoveryAbort?.abort();crossDiscoveryAbort=null}
 function crossBehaviorMetric(m){return isBehavioralMetric(m.split(' · ')[1]||'')}
 function discoveryGroupValue(r,field='Group'){
  if(field==='Group')return (r.groups instanceof Set?r.groups.size===1:!!r.group&&!['Unassigned','Conflicting groups'].includes(r.group))?r.group:'';
- const values=Object.hasOwn(r.metadata||{},field)?r.metadata[field]:null;
+ const values=groupJoins.some(j=>j.field===field)&&r.labelsByTask?new Set([...r.labelsByTask.values()].map(m=>m[field]).filter(v=>v!==undefined&&v!=='')):Object.hasOwn(r.metadata||{},field)?r.metadata[field]:null;
  return values instanceof Set&&values.size===1?[...values][0]:'';
 }
 function discoveryAdjustmentFields(rows){

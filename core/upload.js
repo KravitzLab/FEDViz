@@ -152,7 +152,7 @@ async function load(list,continuingDrop=false,preferredGroup='',githubPlan=null)
   }
   checkImportCancelled();setImportCancellable(false);
   sources=[...acceptedSources].map(file=>file.webkitRelativePath||file.name);
-  if(!append){endDemoPreferences();hiddenGroupFilters.clear();currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
+  if(!append){endDemoPreferences();hiddenGroupFilters.clear();groupJoins.length=0;currentDatasetId=null;selectedProtocol='';protocolSignature='';quickGroupSelection.clear();quickGroupAnchor=null;$('groupFilter').value='';$('groupName').value='';files=[];approvedMixed.clear();resetCrossTaskDatasetState();loadedSources=[];key=[];logs=logs.slice(logStart);overrides.clear();duplicateReviewExclusions.clear();demoMode=false;keyMsg='';focusTask='';idx=0;}
   const previousFiles=append&&!autoKey&&key.length&&pending.length?[...files]:[];
   let mergedKey=mergeExistingKey&&(autoKey||githubPlan&&pending.length)?mergeAppendedKeys(key,autoKey?.rows||[],files,pending,scopedImport,supplementOnly):null;
   if(supplementOnly&&mergedKey&&!mergedKey.newHits.size){
