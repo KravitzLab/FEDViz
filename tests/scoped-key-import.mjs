@@ -81,7 +81,11 @@ export async function checkScopedAndSupplementalKeys({fresh,tab}){
  await p.locator('label[for="replaceFEDData"]').click();
  assert.ok(await p.locator('#replaceFEDData').isChecked());
  await p.locator('#sspDriveGene').click();
- await p.locator('[data-gene="002_B"]').click(); // clear previous selection
+ await p.locator('#sspDriveSelectAll').click();
+ assert.equal(await p.locator('#sspDriveGeneList [aria-checked="true"]').count(),2);
+ await p.waitForFunction(()=>$('sspDriveImport').title.includes('2 L1 ZIP archives')&&!$('sspDriveImport').disabled);
+ await p.locator('#sspDriveDeselectAll').click();
+ assert.equal(await p.locator('#sspDriveGeneList [aria-checked="true"]').count(),0);
  await p.waitForFunction(()=>$('sspDriveImport').disabled);
  assert.equal(await p.locator('#sspDriveEstimate').textContent(),'');
  const a=await p.locator('[data-gene="001_A"]').boundingBox(),b=await p.locator('[data-gene="002_B"]').boundingBox();

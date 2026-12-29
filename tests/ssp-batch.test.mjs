@@ -23,6 +23,19 @@ test('planning reads only task and L1 directory entries, never opens files',asyn
  assert.deepEqual(Array.from(plans.flatMap(p=>p.archives),a=>a.path),['Behavior/001_A/2_FR1/L1/a.zip','Behavior/002_B/2_FR1/L1/a.zip']);
  assert.equal(plans.flatMap(p=>p.keys).length,2);
 });
+test('planning selected tasks never opens excluded assay directories and retains the gene Key',async()=>{
+ const opened=[];
+ const assay=(task,zip)=>({name:task,kind:'directory',async getDirectoryHandle(name){opened.push(task);assert.equal(name,'L1');return {async *entries(){yield [zip,{kind:'file'}]}}}});
+ const line={name:'001_A',async *entries(){for(const entry of [assay('1_Bandit100_0','bandit.zip'),assay('3_BEAM','beam.zip'),assay('5_PR','pr.zip'),{name:'Key.xlsx',kind:'file'}])yield [entry.name,entry]}};
+ const plan=await context.sspDrivePlan(line,'Behavior',['BEAM','PR']);
+ assert.deepEqual(opened,['3_BEAM','5_PR']);
+ assert.deepEqual(Array.from(plan.archives,a=>a.name),['beam.zip','pr.zip']);
+ assert.equal(plan.keys.length,1);
+ assert.equal(plan.issues.length,0);
+ const empty=await context.sspDrivePlan(line,'Behavior',[]);
+ assert.equal(empty.archives.length,0);
+ assert.deepEqual(opened,['3_BEAM','5_PR']);
+});
 test('independent gene keys combine; same-scope conflicts stay excluded',()=>{
  const a={name:'Behavior/001_A/A Key.xlsx',rows:[{Mouse_ID:'M1',Genotype:'Het',_fedvizSSPKeyScope:'behavior/001_a'}]};
  const b={name:'Behavior/002_B/B Key.xlsx',rows:[{Mouse_ID:'M1',Genotype:'WT',_fedvizSSPKeyScope:'behavior/002_b'}]};
