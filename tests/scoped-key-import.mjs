@@ -94,11 +94,52 @@ export async function checkScopedAndSupplementalKeys({fresh,tab}){
  assert.equal(await p.locator('#sspDriveGeneList [aria-checked="true"]').count(),2);
  await p.locator('#sspDriveDone').click();
  await p.waitForFunction(()=>$('sspDriveImport').title.includes('2 L1 ZIP archives')&&!$('sspDriveImport').disabled);
- assert.match(await p.locator('#sspDriveEstimate').textContent(),/~20s–2m/);
+ assert.match(await p.locator('#sspDriveEstimate').textContent(),/~.*–/);
  await p.locator('#sspDriveImport').click();await ready(4);
  const batch=await read();
  assert.deepEqual(batch.records.map(r=>r.slice(1,4)),[['Matched','M1','Het'],['Unmatched','A-M3',null],['Unmatched','B-M1',null],['Matched','M2','WT']]);
  assert.equal(batch.coverage,'Key: 2/4 matched · 0 ambiguous · 2 unmatched');
+ // Remember the last selected subset across a complete page reload.
+ await p.locator('#sspDriveGene').click();
+ await p.locator('[data-gene="002_B"]').click();
+ await p.locator('#sspDriveDone').click();
+ await p.locator('#sspDriveTasks').click();
+ await p.locator('[data-task-only="FR1"]').click();
+ await p.waitForFunction(()=>$('sspDriveImport').title.includes('1 L1 ZIP archives')&&!$('sspDriveImport').disabled);
+ const prefs=await p.evaluate(()=>JSON.parse(localStorage.getItem('fedviz-ssp-drive-preferences-v1')));
+ assert.deepEqual(prefs.genes,['001_A']);assert.deepEqual(prefs.tasks,['FR1']);assert.ok(prefs.timings.FR1.length>0);
+ // A real OPFS handle, when supported, exercises IndexedDB persistence and
+ // permission-preserving reconnect. Mocked pickers still test name restoration.
+ const realHandle=await p.evaluate(async()=>{
+  try{
+   const opfs=await navigator.storage.getDirectory(),handle=await opfs.getDirectoryHandle('Behavior',{create:true});
+   if(typeof handle.queryPermission!=='function'||typeof handle.requestPermission!=='function'||await handle.queryPermission({mode:'read'})!=='granted')return false;
+   for(const name of ['001_A','002_B']){
+    const gene=await handle.getDirectoryHandle(name,{create:true}),fr=await gene.getDirectoryHandle('2_FR1',{create:true}),l1=await fr.getDirectoryHandle('L1',{create:true});
+    await l1.getFileHandle('fixture.zip',{create:true});
+   }
+   window.showDirectoryPicker=async()=>handle;return true;
+  }catch{return false}
+ });
+ if(realHandle){
+  await p.locator('#sspDriveGene').click();await p.locator('#sspDriveChangeFolder').click();
+  await p.waitForFunction(()=>$('sspDriveImport').title.includes('1 L1 ZIP archives')&&$('sspDriveImport').title.includes('No automatic Key')&&!$('sspDriveImport').disabled);
+  assert.equal(await p.evaluate(()=>datasetTransaction('readonly',(store,done)=>{const r=store.get('ssp-behavior-folder');r.onsuccess=()=>done(r.result?.name)})),'Behavior');
+ }
+ await p.reload();
+ if(!realHandle)await p.locator('#sspDriveFolder').click();
+ await p.waitForFunction(()=>$('sspDriveImport').title.includes('1 L1 ZIP archives')&&!$('sspDriveImport').disabled);
+ assert.match(await p.locator('#sspDriveGene').textContent(),/^A /);
+ assert.match(await p.locator('#sspDriveTasks').textContent(),/^FR1 /);
+ assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('fedviz-ssp-drive-preferences-v1')).timings),prefs.timings);
+ assert.equal(await p.evaluate(()=>files.length),0); // restore choices, not recordings
+ // Explicitly deselecting every gene should also survive a reload.
+ await p.locator('#sspDriveGene').click();await p.locator('#sspDriveDeselectAll').click();await p.locator('#sspDriveDone').click();
+ await p.reload();
+ if(!realHandle)await p.locator('#sspDriveFolder').click();
+ await p.waitForFunction(()=>$('sspDriveQuick').dataset.connected==='true');
+ assert.match(await p.locator('#sspDriveGene').textContent(),/Select genes/);
+ assert.ok(await p.locator('#sspDriveImport').isDisabled());
  assert.deepEqual(errors,[]);
  }finally{await context.close()}
 }

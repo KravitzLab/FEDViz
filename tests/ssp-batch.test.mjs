@@ -9,10 +9,33 @@ runInNewContext(readFileSync(new URL('../core/sspsygene-drive.js',import.meta.ur
 const metadata=readFileSync(new URL('../core/metadata.js',import.meta.url),'utf8');
 const upload=readFileSync(new URL('../core/upload.js',import.meta.url),'utf8');
 runInNewContext(metadata.slice(0,metadata.indexOf('// Batch-local structural lookup.'))+upload.slice(upload.indexOf('function combineSSPKeys'),upload.indexOf('async function load(list,'))+'\nthis.combine=combineSSPKeys;',context);
-test('estimate increases with archive count; no estimate for an empty selection',()=>{
- assert.equal(context.sspImportEstimate(0),'');
- assert.equal(context.sspImportEstimate(1),'~10s–1m');
- assert.equal(context.sspImportEstimate(10),'~2m–10m');
+test('estimates use faster task-specific defaults and learn from successful imports',()=>{
+ const beam=Array.from({length:26},()=>({task:'BEAM'})),fed=Array.from({length:26},()=>({task:'FR1'}));
+ assert.equal(context.sspImportEstimate([]),'');
+ assert.equal(context.sspImportEstimate([{task:'BEAM'}]),'~3s–5s');
+ assert.equal(context.sspImportEstimate(beam),'~25s–55s');
+ assert.equal(context.sspImportEstimate(fed),'~25s–1m 25s');
+ const preferences=context.sspReadPreferences(null);
+ assert.equal(context.sspRecordTiming(preferences,beam,13),true);
+ assert.equal(context.sspImportEstimate(beam,preferences.timings),'~9s–20s');
+ assert.equal(context.sspImportEstimate(fed,preferences.timings),'~25s–1m 25s');
+ assert.equal(context.sspRecordTiming(preferences,beam,-5),false);
+ assert.equal(context.sspRecordTiming(preferences,[],1),false);
+ for(let i=0;i<8;i++)context.sspRecordTiming(preferences,beam,26);
+ assert.equal(preferences.timings.BEAM.length,5);
+});
+test('saved selections preserve deliberately empty choices and validate stale or malformed values',()=>{
+ const initial=context.sspReadPreferences(null);
+ assert.equal(initial.genes,null);
+ assert.equal(initial.tasks.length,5);
+ const saved=context.sspReadPreferences(JSON.stringify({genes:['001_A','001_A','bad'],tasks:[],timings:{BEAM:[1,-2,2,'3'],unknown:[4]}}));
+ assert.deepEqual(Array.from(saved.genes),['001_A']);
+ assert.deepEqual(Array.from(saved.tasks),[]);
+ assert.deepEqual(Array.from(saved.timings.BEAM),[1,2]);
+ assert.equal(saved.timings.unknown,undefined);
+ const empty=context.sspReadPreferences('{"genes":[],"tasks":["FR1","missing"]}');
+ assert.deepEqual(Array.from(empty.genes),[]);
+ assert.deepEqual(Array.from(empty.tasks),['FR1']);
 });
 test('planning reads only task and L1 directory entries, never opens files',async()=>{
  const file=name=>({name,kind:'file',getFile(){throw Error('unexpected file read')}});
