@@ -27,12 +27,19 @@ export async function checkScopedAndSupplementalKeys({fresh,tab}){
   coverage:$('loadedKeyCoverageSummary').textContent,
   keyMsg,key:key.map(k=>[k.filename??null,k.Mouse_ID??null,k.Genotype??null])
  }));
- await p.locator('#sspDriveGene').selectOption('001_A');
+ await p.locator('#sspDriveGene').click();
+ await p.locator('[data-gene="001_A"]').click();
+ await p.locator('#sspDriveDone').click();
+ await p.waitForFunction(()=>$('sspDriveImport').title.includes('1 L1 ZIP archives'));
  await p.locator('#sspDriveImport').click();await ready(2);
  const first=await read();
  assert.deepEqual(first.records.map(r=>r.slice(1,4)),[['Matched','M1','Het'],['Unmatched','A-M3',null]]);
  await p.locator('#appendFEDData').check();
- await p.locator('#sspDriveGene').selectOption('002_B');
+ await p.locator('#sspDriveGene').click();
+ await p.locator('[data-gene="001_A"]').click();
+ await p.locator('[data-gene="002_B"]').click();
+ await p.locator('#sspDriveDone').click();
+ await p.waitForFunction(()=>$('sspDriveImport').title.includes('1 L1 ZIP archives'));
  await p.locator('#sspDriveImport').click();await ready(4);
  const second=await read();
  assert.deepEqual(second.records.slice(2).map(r=>r.slice(1,4)),[['Unmatched','B-M1',null],['Matched','M2','WT']]);
@@ -69,6 +76,24 @@ export async function checkScopedAndSupplementalKeys({fresh,tab}){
  });
  await ready(5);
  assert.deepEqual((await read()).records[4].slice(1,4),['Matched','M1','Het']);
+ // A single drag selects both gene lines for a single replace import. Both Keys
+ // must be applied independently even though the lines share Mouse_ID M1.
+ await p.locator('#replaceFEDData').check();
+ await p.locator('#sspDriveGene').click();
+ await p.locator('[data-gene="002_B"]').click(); // clear previous selection
+ await p.waitForFunction(()=>$('sspDriveImport').disabled);
+ assert.equal(await p.locator('#sspDriveEstimate').textContent(),'');
+ const a=await p.locator('[data-gene="001_A"]').boundingBox(),b=await p.locator('[data-gene="002_B"]').boundingBox();
+ await p.mouse.move(a.x+a.width/2,a.y+a.height/2);
+ await p.mouse.down();await p.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:5});await p.mouse.up();
+ assert.equal(await p.locator('#sspDriveGeneList [aria-checked="true"]').count(),2);
+ await p.locator('#sspDriveDone').click();
+ await p.waitForFunction(()=>$('sspDriveImport').title.includes('2 L1 ZIP archives')&&!$('sspDriveImport').disabled);
+ assert.match(await p.locator('#sspDriveEstimate').textContent(),/~20s–2m/);
+ await p.locator('#sspDriveImport').click();await ready(4);
+ const batch=await read();
+ assert.deepEqual(batch.records.map(r=>r.slice(1,4)),[['Matched','M1','Het'],['Unmatched','A-M3',null],['Unmatched','B-M1',null],['Matched','M2','WT']]);
+ assert.equal(batch.coverage,'Key: 2/4 matched · 0 ambiguous · 2 unmatched');
  assert.deepEqual(errors,[]);
  }finally{await context.close()}
 }

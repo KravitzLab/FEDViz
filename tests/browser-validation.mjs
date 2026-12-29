@@ -35,6 +35,8 @@ const scientificChecks=new Set([
  'RL worker preserves optimizer outputs and cancellation',
  'BEAM QC survives excluding a mouse source',
  'QC rule exclusions agree across Key and analysis',
+ 'SSPsyGene imports report per-task Key coverage and default to Genotype',
+ 'SSPsyGene Key aliases stay scoped and supplemental Keys apply without replacing edits',
  'QC warnings follow Key session-type changes'
 ]);
 function advisory(name,fn){

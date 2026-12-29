@@ -56,14 +56,17 @@ export async function checkSSPDriveKey({fresh,tab}){
    await p.locator('#sspDriveFolder').click();
    await p.waitForFunction(()=>document.getElementById('sspDriveImport').title.includes('5 L1 ZIP archives'));
    assert.ok(await p.locator('#sspDriveFolder').isHidden());
-   assert.equal(await p.locator('#sspDriveGene option').first().textContent(),'Change folder…');
+   assert.match(await p.locator('#sspDriveGene').textContent(),/FIXTURE/);
+   assert.match(await p.locator('#sspDriveEstimate').textContent(),/~.*–/);
    await p.evaluate(()=>{window.showDirectoryPicker=async()=>{throw new DOMException('Cancelled','AbortError')}});
-   await p.locator('#sspDriveGene').selectOption('__change_behavior_folder__');
-   assert.equal(await p.locator('#sspDriveGene').inputValue(),'001_FIXTURE');
+   await p.locator('#sspDriveGene').click();
+   await p.locator('#sspDriveChangeFolder').click();
+   assert.match(await p.locator('#sspDriveGene').textContent(),/FIXTURE/);
    assert.ok(await p.locator('#sspDriveImport').isEnabled());
    await p.evaluate(()=>{window.showDirectoryPicker=window.__validSSPPicker});
-   await p.locator('#sspDriveGene').selectOption('__change_behavior_folder__');
-   await p.waitForFunction(()=>$('sspDriveGene').value==='001_FIXTURE'&&!$('sspDriveImport').disabled);
+   await p.locator('#sspDriveGene').click();
+   await p.locator('#sspDriveChangeFolder').click();
+   await p.waitForFunction(()=>$('sspDriveGene').textContent.includes('FIXTURE')&&!$('sspDriveImport').disabled);
    const alignment=await p.evaluate(()=>{const gene=$('sspDriveGene'),status=$('sspDriveStatus'),before=gene.getBoundingClientRect();const text=status.textContent;status.textContent='Finding five tasks and Excel Key…';const after=gene.getBoundingClientRect();status.textContent=text;return Math.abs(before.top-after.top)<1});assert.equal(alignment,true);
    // A new connector import must not inherit manual grouping from a prior dataset.
    await p.evaluate(()=>{for(const task of ['Bandit 100/0','Bandit 80/20','FR1','PR1','BEAM'])protocolSettings[task]={...captureProtocolSettings(),gx:'Group',autoGroup:false};gx='Group';autoGroup=false});
