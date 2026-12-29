@@ -1288,6 +1288,34 @@ try{
    assert.ok(Math.abs(x.mean-.375)<1e-9);assert.equal(x.phase8,NaN);assert.equal(x.phase9,10);assert.equal(x.short,null);assert.equal(x.long,true);
   }finally{await context.close()}
  });
+ await check('BEAM display switches split day/night pairs and secondary colors persist independently',async()=>{
+  const {page,context,errors}=await fresh();
+  try{
+   const inputs=Array.from({length:4},(_,i)=>({name:'BEAM'+i+'.csv',mimeType:'text/csv',buffer:Buffer.from(['Datetime,Activity_Percent,Mouse_ID',...Array.from({length:49},(_,h)=>new Date(Date.UTC(2025,0,1,18)+h*3600000).toISOString().slice(0,19)+','+(.1+i*.1)+',M'+i)].join('\n'))}));
+   await page.locator('#fileInput').setInputFiles(inputs);
+   await page.waitForFunction(()=>files.length===4&&!importInProgress());
+   await page.evaluate(()=>{files.forEach((f,i)=>{f.meta.Gene=i<2?'A':'B';f.meta.Genotype=i%2?'Het':'Wt';});gx='Gene';gh='Genotype';autoGroup=autoSex=false;primaryGroupDisplay='Bars';secondaryGroupDisplay='Color';render()});
+   await tab(page,'Analysis');
+   const barCount=()=>page.evaluate(()=>$('beamActivityPhase').data.filter(t=>t.type==='bar').length);
+   assert.equal(await barCount(),4);
+   await page.locator('#secondaryGroupDisplay [data-mode="Bars"]').click();
+   await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===8);
+   await page.locator('#primaryGroupDisplay [data-mode="Color"]').click();
+   await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===4);
+   await page.locator('#secondaryGroupDisplay [data-mode="Color"]').click();
+   await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===2);
+   await page.locator('#primaryGroupDisplay [data-mode="Bars"]').click();
+   await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===4);
+   await page.getByRole('button',{name:'Change secondary color for Wt',exact:true}).click();
+   await page.locator('.fed-color-picker [data-swatch="#d87878"]').click();
+   await page.waitForFunction(()=>$('beamActivityZT')?.data?.some(t=>t.name?.includes(' | Wt')&&t.line?.color==='#d87878'));
+   const state=await page.evaluate(()=>({wt:$('beamActivityZT').data.filter(t=>t.name?.includes(' | Wt')).map(t=>t.line.color),het:$('beamActivityZT').data.filter(t=>t.name?.includes(' | Het')).map(t=>t.line.color),points:$('beamActivityPhase').data.filter(t=>t.type==='scatter'&&t.name.endsWith(' · Wt')).map(t=>t.marker.color),saved:preferenceSnapshot().secondaryGroupColors}));
+   assert.deepEqual(state.wt,['#d87878','#d87878']);assert.ok(state.het.every(c=>c!=='#d87878'));assert.deepEqual(state.points,['#d87878','#d87878']);assert.equal(state.saved.length,1);
+   await page.getByRole('button',{name:'Change secondary color for Wt',exact:true}).click();
+   await page.getByRole('button',{name:'Use primary colors',exact:true}).click();
+   assert.equal(await page.evaluate(()=>secondaryGroupColors.size),0);assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ });
  await check('BEAM actigram renders activity cells and aligns coverage with hourly values',async()=>{
   const {page,context,errors}=await fresh();
   try{

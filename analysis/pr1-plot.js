@@ -5,7 +5,7 @@ function prDemandChart(fs){
   const legendKey=JSON.stringify([g,h]),dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh,'secondary').indexOf(h)%6]:'solid';
   const fits=a.map(({f})=>f.m).filter(m=>finite(m.Demand_alpha_FR)&&finite(m.Demand_beta_FR));
   if(!fits.length)continue;
-  const c=color(g),rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.22)';
+  const c=seriesGroupColor(g,h),rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.22)';
   const stats=x.map(p=>{const v=fits.map(m=>100/(1+(p/m.Demand_alpha_FR)**m.Demand_beta_FR)),m=mean(v),n=v.length,sem=n>1?Math.sqrt(v.reduce((s,q)=>s+(q-m)**2,0)/(n-1)/n):NaN;return {m,sem}});
   const alpha=mean(fits.map(m=>m.Demand_alpha_FR)),beta=mean(fits.map(m=>m.Demand_beta_FR));
   // The plotted curve is the mean of individual fits, so evaluate that curve at the mean alpha.
@@ -36,7 +36,7 @@ function prExpReachChart(fs){
    while(indices[i]<endsFR.length&&endsFR[indices[i]]<p)indices[i]++;
    return 100*(endsFR.length-indices[i])/endsFR.length;
   })));
-  data.push({x,y,mode:'lines',name:name+' (n='+records.length+')',line:{color:color(g),width:2.8,shape:'vh',dash},hovertemplate:'FR %{x}<br>Runs reaching price: %{y:.1f}%<extra>%{fullData.name}</extra>'});
+  data.push({x,y,mode:'lines',name:name+' (n='+records.length+')',line:{color:seriesGroupColor(g,h),width:2.8,shape:'vh',dash},hovertemplate:'FR %{x}<br>Runs reaching price: %{y:.1f}%<extra>%{fullData.name}</extra>'});
  }
  const priceLabel='Logged food price (pokes)',reachLabel='Completed runs reaching price (%)';
  plot('prDemand',data,priceLabel,reachLabel,{legend:{orientation:'h',y:1.1},margin:{l:75,r:30,t:45,b:65},xaxis:{title:priceLabel,type:'log'},yaxis:{title:reachLabel,range:[0,105],showgrid:false}});
