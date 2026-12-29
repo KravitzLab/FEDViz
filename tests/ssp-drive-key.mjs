@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 
 async function mockSSPFolder(p,scenario){
  await p.addInitScript(scenario=>{
-  let videoReads=0;
+  let videoReads=0;const archiveReads=[];
   const dir=(name,entries)=>({name,kind:'directory',async *entries(){yield* Object.entries(entries)},async getDirectoryHandle(name){if(!entries[name])throw Error('missing');return entries[name]}});
   const file=(name,getFile)=>({name,kind:'file',getFile});
   const tasks=['Bandit100_0','FR1','BEAM','Bandit80_20','PR'];
   const sessions=['Bandit100','FR1','BEAM','Bandit80','PR1'];
   const paths=['raw/bandit100.csv','raw/shared.csv','raw/beam.csv','raw/shared.csv','raw/pr.csv'];
   const filePath=(i)=>'Behavior/001_FIXTURE/'+(i+1)+'_'+tasks[i]+'/L1/'+tasks[i]+'.zip/'+paths[i];
-  window.__videoReads=()=>videoReads;
+  window.__videoReads=()=>videoReads;window.__archiveReads=()=>archiveReads;
   window.showDirectoryPicker=async()=>{
     const folders={};
     tasks.forEach((task,i)=>{
      const name=task+'.zip';
      const fh=file(name,async()=>{
+      archiveReads.push(task);
       const csv=i===2?
        'DateTime,Mouse_ID,Activity_Percent,Inactivity_Percent\n2025-01-01 18:00:00,Mouse3,0.40,0.60\n2025-01-01 19:00:00,Mouse3,0.20,0.80':
        ['DateTime,Session_Type,Event,Left_Poke_Count,Right_Poke_Count,Pellet_Count,Block_Pellet_Count,Prob_Left,Prob_Right',
@@ -68,6 +69,28 @@ export async function checkSSPDriveKey({fresh,tab}){
    await p.locator('#sspDriveChangeFolder').click();
    await p.waitForFunction(()=>$('sspDriveGene').textContent.includes('FIXTURE')&&!$('sspDriveImport').disabled);
    const alignment=await p.evaluate(()=>{const gene=$('sspDriveGene'),status=$('sspDriveStatus'),before=gene.getBoundingClientRect();const text=status.textContent;status.textContent='Finding five tasks and Excel Key…';const after=gene.getBoundingClientRect();status.textContent=text;return Math.abs(before.top-after.top)<1});assert.equal(alignment,true);
+   if(scenario==='full'){
+    // Filtering must prevent unrequested ZIPs from being read, while keeping the Key.
+    await p.locator('#sspDriveTasks').click();
+    await p.locator('[data-task-only="BEAM"]').click();
+    await p.waitForFunction(()=>$('sspDriveImport').title.includes('1 L1 ZIP archives')&&!$('sspDriveImport').disabled);
+    assert.match(await p.locator('#sspDriveTasks').textContent(),/BEAM/);
+    assert.match(await p.locator('#sspDriveEstimate').textContent(),/~10s–1m/);
+    await p.locator('#sspDriveImport').click();
+    await p.waitForFunction(()=>files.length===1&&!importInProgress()&&$('fedUploadStatus').textContent==='Import complete');
+    assert.deepEqual(await p.evaluate(()=>({tasks:files.map(recordingProtocol),status:files[0].status,reads:window.__archiveReads()})),{tasks:['BEAM'],status:'Matched',reads:['BEAM']});
+    await p.locator('#sspDriveTasks').click();
+    await p.locator('[data-task="FR1"]').click();
+    await p.waitForFunction(()=>$('sspDriveImport').title.includes('2 L1 ZIP archives')&&!$('sspDriveImport').disabled);
+    assert.match(await p.locator('#sspDriveTasks').textContent(),/2 tasks/);
+    await p.locator('#sspDriveNoTasks').click();
+    assert.ok(await p.locator('#sspDriveImport').isDisabled());
+    assert.equal(await p.locator('#sspDriveEstimate').textContent(),'');
+    await p.locator('#sspDriveAllTasks').click();
+    await p.locator('#sspDriveTaskDone').click();
+    await p.waitForFunction(()=>$('sspDriveImport').title.includes('5 L1 ZIP archives')&&!$('sspDriveImport').disabled);
+    assert.match(await p.locator('#sspDriveTasks').textContent(),/All tasks/);
+   }
    // A new connector import must not inherit manual grouping from a prior dataset.
    await p.evaluate(()=>{for(const task of ['Bandit 100/0','Bandit 80/20','FR1','PR1','BEAM'])protocolSettings[task]={...captureProtocolSettings(),gx:'Group',autoGroup:false};gx='Group';autoGroup=false});
    await p.locator('#sspDriveImport').click();
