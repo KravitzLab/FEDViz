@@ -464,6 +464,26 @@ try{
     await tab(page,name);
     assert.deepEqual(errors,[],name);
    }
+   // Stats selection is independent of the chart settings and controls test computation.
+   await tab(page,'Stats');
+   const originalMetrics=await page.evaluate(()=>JSON.stringify(metricPrefs));
+   const available=await page.locator('#analysisFilters [data-met]').count();assert.ok(available>1);
+   await page.locator('#analysisFilters [data-metric-category="All metrics"]').click();
+   assert.equal(await page.evaluate(()=>statRows.length),0);
+   const metric=page.locator('#analysisFilters [data-met]').first();await metric.check();
+   assert.ok(await page.evaluate(()=>statRows.length>0&&new Set(statRows.map(r=>r.Metric)).size===1));
+   assert.equal(await page.evaluate(()=>JSON.stringify(metricPrefs)),originalMetrics);
+   await page.locator('#metricDefaults').click();
+   assert.ok(await page.evaluate(()=>new Set(statRows.map(r=>r.Metric)).size>1));
+   const before=await page.evaluate(()=>analyzed().length);
+   await page.locator('#analysisFilters [data-group-visible]').first().uncheck();
+   assert.ok(await page.evaluate(n=>analyzed().length>0&&analyzed().length<n,before));
+   assert.equal(await page.evaluate(()=>analyzed(true).length),before);
+   assert.ok(await page.evaluate(()=>analysisExportManifest().excluded.some(f=>f.reasons.includes('Hidden by group selection'))));
+   await tab(page,'Circadian');
+   assert.equal(await page.locator('#analysisFilters [data-group-visible]').first().isChecked(),false);
+   await page.locator('#groupSelectNone').click();assert.equal(await page.evaluate(()=>analyzed().length),0);
+   await page.locator('#groupSelectAll').click();assert.equal(await page.evaluate(()=>analyzed().length),before);
    await tab(page,'Learning');
    const agreement=await page.evaluate(()=>{
     const fs=analyzed(),cohort=taskLearningRecords(fs),other=correlationMetricRows(fs);

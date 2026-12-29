@@ -68,6 +68,17 @@ function runScientificValidation(){
   test('BEAM derived metric registry uses explicit units',[true,true,true],()=>{const m=correlationMetricNames([]);return [m.includes('BEAM_activity_Light'),m.includes('BEAM_cosinor_R2'),axisLabel('BEAM_activity_Light').includes('%')]});
   test('BEAM correlation metrics share Stats provider',true,()=>{const f={name:'beam-regression',meta:{Session_type:'BEAM'},sessionType:'BEAM',rows:Array.from({length:49},(_,i)=>({t:T+i*H/2,activity:.4+.1*Math.cos(i*Math.PI/24),inactivity:.6-.1*Math.cos(i*Math.PI/24)})),secondsOK:false};calc(f);const a=beamStatsValues(f),b=correlationMetricRows([f])[0].v;return Object.keys(beamDerivedMetricLabels).every(k=>Object.is(a[k],b[k]))&&finite(b.BEAM_activity_Light)});
   test('Secondary grouping stratifies pairwise contrasts',[2,3,3],()=>{const pts=['M','F'].flatMap((s,i)=>['A','B'].flatMap((g,j)=>[0,1,2].map(k=>({f:[g,s],y:i*10+j+k}))));const a=stratifiedWelchComparisons(pts,'A','B',true);return [a.length,a[0].nA,a[1].nB]});
+  test('Stats contrasts are tested minus reference, regardless of group order',[true,true,true,true,true],()=>{
+   const pts=['Wt','Het'].flatMap((g,i)=>[0,1,2].map(k=>({f:[g,'CDKL5'],y:10*i+k})));
+   const [a,b]=statsContrast('Wt','Het','Wt'),x=stratifiedWelchComparisons(pts,a,b,true)[0].result,y=stratifiedWelchComparisons(pts,b,a,true)[0].result;
+   return [a==='Het'&&b==='Wt',x.Mean_difference>0&&x.Hedges_g>0&&x.t>0,x.p===y.p,x.CI95_low===-y.CI95_high&&x.CI95_high===-y.CI95_low,statsContrast('Het','Wt','Wt').join(',')==='Het,Wt'];
+  });
+  test('Group visibility is metadata scoped, reversible and independent of QC',[true,true,true,true],()=>{
+   const before=[...hiddenGroupFilters].map(([k,v])=>[k,[...v]]);try{
+    hiddenGroupFilters.clear();const a={meta:{Gene:'CDKL5',Genotype:'Het'}},b={meta:{Gene:'CDKL5',Genotype:'Wt'}},c={meta:{Gene:'Other',Genotype:'Het'}};
+    setGroupVisible('Gene','CDKL5',false);const both=hiddenByGroup(a)&&hiddenByGroup(b)&&!hiddenByGroup(c);setGroupVisible('Genotype','Het',false);const intersection=hiddenByGroup(c);setGroupVisible('Gene','CDKL5',true);const reversible=hiddenByGroup(a)&&!hiddenByGroup(b);restoreGroupFilters([]);return [both,intersection,reversible,!hiddenByGroup(a)&&!hiddenByGroup(c)];
+   }finally{restoreGroupFilters(before)}
+  });
   test('Observation duration and rate use the same denominator',[4,2,12],()=>{const f=rec([row(1,'Pellet'),row(3,'Pellet')]);f.observedStart=T;f.alignedEnd=T+4*H;calc(f);return [f.m.Recording_hours,f.m.Event_span_hours,f.m.Daily_Pellets]});
   test('Reversal windows never cross startup',[0,0,0],()=>{const a=[...Array.from({length:11},(_,i)=>row(i/3600)),row(11/3600,'Startup'),...Array.from({length:11},(_,i)=>row((12+i)/3600,'Right',{rich:'Right'}))];return [rev(a,11).length,extendedReversals(a).length,reversalMetrics(a).Bandit_reversals]});
   test('Conflicting probability trials remain in raw counts but not accuracy',[2,1,1],()=>{const f=rec([row(0),row(1,'Right',{probConflict:true})]);calc(f);return [f.m.Total_pokes,f.m.Accuracy,f.m.Probability_conflict_trials]});

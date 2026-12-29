@@ -12,6 +12,7 @@ function analysisExportManifest(retained=analyzed(),sources=selectedFiles()){
  for(const f of units.recordings){
   if(included.has(f.name))continue;
   const eligible=meetsWindow(f),rs=reasons(f);
+  if(hiddenByGroup(f))rs.push('Hidden by group selection');
   if(!eligible)rs.push('Outside required time or trial window');
   else if(!excludedFile(f)&&!hasRetainedRecording(sliceFile(f,false)))rs.push(blockTrimEnabled(f)&&rawSliceRows(f).length?'No retained data after incomplete-block trimming':'No retained data');
   if(!rs.length)rs.push('Not included in analysis cohort');
