@@ -48,13 +48,13 @@ function mealAnalysis(fs,live=false,embedded=false){
  const vs=good.filter(f=>group(f,gx)===g&&group(f,gh,'secondary')===h).map(f=>cachedMealData(f).ipi.filter(dt=>dt>0)).filter(a=>a.length);if(!vs.length)continue;
  const hist=vs.map(a=>{let b=Array(n).fill(0);for(const dt of a){let m=dt/60;if(m<low||m>upper)continue;let i=Math.min(n-1,Math.max(0,Math.floor((Math.log10(m)-logLow)/(logHigh-logLow)*n)));b[i]++}return b.map(v=>100*v/a.length)});
  const name=(gh?g+' | '+h:g)+' (n='+vs.length+')',groupIndex=gh?uniqueGroups(good,gh,'secondary').indexOf(h)%4:0;
- traces.push({type:'bar',x,width,y:x.map((_,i)=>mean(hist.map(b=>b[i]))),name,legendgroup:name,marker:{color:color(g),pattern:{shape:['','/','x','.'][groupIndex]}},opacity:.45});
+ traces.push({type:'bar',x,width,y:x.map((_,i)=>mean(hist.map(b=>b[i]))),name,legendgroup:name,marker:{color:seriesGroupColor(g,h),pattern:{shape:['','/','x','.'][groupIndex]}},opacity:.45});
  // Gaussian KDE in log10(minutes), equally weighted by recording, scaled to percent per histogram bin.
  const weights=new Map(),bw=.12,binWidth=(logHigh-logLow)/n;
  for(const a of vs){const w=1/(vs.length*a.length);for(const dt of a)weights.set(dt,(weights.get(dt)||0)+w);}
  const kdeLog=Array.from({length:241},(_,i)=>logLow+(logHigh-logLow)*i/240),kdeY=Array(kdeLog.length).fill(0),scale=100*binWidth/(bw*Math.sqrt(2*Math.PI));
  for(const [dt,w] of weights){const z=Math.log10(dt/60);for(let i=0;i<kdeLog.length;i++){const u=(kdeLog[i]-z)/bw;if(Math.abs(u)<=5)kdeY[i]+=w*Math.exp(-.5*u*u)*scale;}}
- traces.push({type:'scatter',mode:'lines',x:kdeLog.map(z=>10**z),y:kdeY,name:name+' KDE',legendgroup:name,showlegend:false,line:{color:color(g),width:2.5,dash:['solid','dash','dot','dashdot'][groupIndex]},hovertemplate:'%{x:.3g} min<br>KDE: %{y:.2f}%<extra>'+esc(name)+'</extra>'});}
+ traces.push({type:'scatter',mode:'lines',x:kdeLog.map(z=>10**z),y:kdeY,name:name+' KDE',legendgroup:name,showlegend:false,line:{color:seriesGroupColor(g,h),width:2.5,dash:['solid','dash','dot','dashdot'][groupIndex]},hovertemplate:'%{x:.3g} min<br>KDE: %{y:.2f}%<extra>'+esc(name)+'</extra>'});}
  $('mealIPI').dataset.helpMetric='Meal_IPI_distribution';$('mealIPI').dataset.helpXMetric='Meal_IPI_distribution';
  plot('mealIPI',traces,'Interpellet interval (minutes)','Intervals (%)',{height:embedded?Math.min(610,330+Math.max(0,traces.length/2-3)*18):250,margin:{l:55,r:18,t:embedded?Math.min(220,55+Math.max(0,traces.length/2-2)*16):52,b:48},legend:{orientation:'h',x:.5,xanchor:'center',y:1.05,yanchor:'bottom',font:{size:embedded?9:11}},barmode:'overlay',bargap:0,xaxis:{type:'log',range:[logLow,logHigh],title:'Interpellet interval (minutes)',showgrid:false,showline:true,dtick:1},yaxis:{title:'Intervals (%)',showgrid:false,showline:true,rangemode:'tozero'},annotations:[{xref:'x',yref:'paper',x:Math.log10(mealGap/60),y:0.98,xanchor:'right',yanchor:'top',xshift:-10,text:'Meals',showarrow:false,font:{size:12,color:'#233448'}},{xref:'x',yref:'paper',x:Math.log10(mealGap/60),y:0.98,xanchor:'left',yanchor:'top',xshift:10,text:'Grazing',showarrow:false,font:{size:12,color:'#233448'}}],shapes:[{type:'line',xref:'x',yref:'paper',x0:mealGap/60,x1:mealGap/60,y0:0,y1:1,line:{color:'#d62728',dash:'dash',width:2}}]});
  }else if($('mealIPI')?._fullLayout){Plotly.relayout($('mealIPI'),{'shapes[0].x0':mealGap/60,'shapes[0].x1':mealGap/60,'annotations[0].x':Math.log10(mealGap/60),'annotations[1].x':Math.log10(mealGap/60)})}
@@ -161,7 +161,7 @@ function mealInitiationView(fs){
  for(const g of dynamicsGroups(records)){
   const supported=x.map((_,i)=>g.a.filter(o=>finite(o.bins[i].probability))),samples=supported.map((a,i)=>a.map(o=>o.bins[i].probability)),n=samples.map(a=>a.length);
   if(!n.some(Boolean))continue;
-  const c=color(g.g),dash=['solid','dash','dot','dashdot'][gh?uniqueGroups(records.map(o=>o.f),gh,'secondary').indexOf(g.h)%4:0],y=samples.map(a=>a.length?mean(a):null),ci=samples.map(a=>a.length>1?jStat.studentt.inv(.975,a.length-1)*dynamicsSD(a)/Math.sqrt(a.length):null),rgb=c.match(/^#([0-9a-f]{6})$/i),fill=rgb?'rgba('+[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16)).join(',')+',0.18)':'rgba(128,128,128,0.18)';
+  const c=seriesGroupColor(g.g,g.h),dash=['solid','dash','dot','dashdot'][gh?uniqueGroups(records.map(o=>o.f),gh,'secondary').indexOf(g.h)%4:0],y=samples.map(a=>a.length?mean(a):null),ci=samples.map(a=>a.length>1?jStat.studentt.inv(.975,a.length-1)*dynamicsSD(a)/Math.sqrt(a.length):null),rgb=c.match(/^#([0-9a-f]{6})$/i),fill=rgb?'rgba('+[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16)).join(',')+',0.18)':'rgba(128,128,128,0.18)';
   for(const sign of [-1,1])traces.push({type:'scatter',mode:'lines',x,y:y.map((v,i)=>ci[i]===null?null:Math.max(0,Math.min(100,v+sign*ci[i]))),line:{width:0},showlegend:false,hoverinfo:'skip',connectgaps:false,...(sign===1?{fill:'tonexty',fillcolor:fill}:{})});
   traces.push({type:'scatter',mode:'lines+markers',x,y,customdata:supported.map((a,i)=>[a.length,g.a.length,a.reduce((s,o)=>s+o.bins[i].risk,0),edges[i],edges[i+1]]),name:g.name,line:{color:c,dash},marker:{size:5},connectgaps:false,hovertemplate:'%{customdata[3]}–%{customdata[4]} min<br>%{y:.2f}%<br>Recordings: %{customdata[0]}/%{customdata[1]}<br>Meals at risk: %{customdata[2]}<extra>%{fullData.name}</extra>'});
  }
@@ -176,7 +176,7 @@ function mealInitiationView(fs){
    const r=mealInitiationGroupSlope(g.a,lo,hi);
    if(!finite(r.value))continue;
    const ci=finite(r.se)?jStat.studentt.inv(.975,r.n-1)*r.se:null;
-   data.push({type:'scatter',mode:'markers',x:[i],y:[r.value],marker:{color:color(g.g),size:10},error_y:{type:'data',array:[ci],visible:ci!==null},text:[g.name+' (n='+r.n+')'],hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>',showlegend:false});
+   data.push({type:'scatter',mode:'markers',x:[i],y:[r.value],marker:{color:seriesGroupColor(g.g,g.h),size:10},error_y:{type:'data',array:[ci],visible:ci!==null},text:[g.name+' (n='+r.n+')'],hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>',showlegend:false});
   }
   if(data.length)plot(id,data,'','Slope (pp / 10 min)',{height:280,xaxis:{tickmode:'array',tickvals:gs.map((_,i)=>i),ticktext:gs.map(g=>esc(g.name))},shapes:[{type:'line',xref:'paper',x0:0,x1:1,y0:0,y1:0,line:{color:'#999',dash:'dash'}}]});
   else $(id).textContent='Insufficient pooled follow-up for '+lo+'–'+hi+' min slope';

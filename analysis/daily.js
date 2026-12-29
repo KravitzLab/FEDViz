@@ -59,11 +59,11 @@ function dailyMetricNames(records){const available=new Set();for(const r of reco
 function dailyBuckets(records,metrics,primary,secondary){
  const buckets=new Map(),wanted=new Set(metrics);
  for(const r of records){
-  const g=group(r,primary),h=group(r,secondary),values=dailyValues(r);
+  const g=group(r,primary),h=group(r,secondary,'secondary'),values=dailyValues(r);
   if(!buckets.has(g))buckets.set(g,new Map());
   const byDay=buckets.get(g);if(!byDay.has(r.dailyDay))byDay.set(r.dailyDay,[]);
   const v={};for(const m of wanted)if(finite(values[m]))v[m]=values[m];
-  byDay.get(r.dailyDay).push({filename:r.name,h,v,hours:r.dailyHours});
+  byDay.get(r.dailyDay).push({filename:r.name,g,h,v,hours:r.dailyHours});
  }
  return buckets;
 }
@@ -82,7 +82,7 @@ function dailyAnalysis(fs){
   $('body').innerHTML='<p class="daily-insufficient" role="status">Daily Analysis requires at least 2 daily windows (6 pm–6 pm). Only '+days.length+' daily '+(days.length===1?'window is':'windows are')+' available in the current selection.</p>' +shortNotice+gapNotice;
   return;
  }
- const available=new Set(dailyMetricNames(records)),metrics=['Recording_hours',...picked.filter(m=>available.has(m))],groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh,'secondary'),buckets=dailyBuckets(records,metrics,gx,gh),groupColors=new Map(groups.map(g=>[g,color(g)]));
+ const available=new Set(dailyMetricNames(records)),metrics=['Recording_hours',...picked.filter(m=>available.has(m))],groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh,'secondary'),buckets=dailyBuckets(records,metrics,gx,gh),cells=groupDisplayCells(records,r=>r);
  $('summary').textContent=records.length+' recording-days'+(new Set(records.map(r=>r.name)).size===fs.length?'':' · '+new Set(records.map(r=>r.name)).size+' of '+fs.length+' recordings');
  $('metricsCSV').disabled=!records.length;
  $('pngZip').disabled=$('pdf').disabled=!records.length||!metrics.length;
@@ -91,23 +91,23 @@ function dailyAnalysis(fs){
  const tickStep=Math.max(1,Math.ceil(days.length/12)),ticks=days.filter((_,i)=>i%tickStep===0||i===days.length-1);
  for(const [i,m] of metrics.entries()){
   const data=[],rows=[],annotations=[];
-  for(const [gi,g] of groups.entries()){
-   const byDay=days.map(d=>(buckets.get(g)?.get(d)||[]).filter(r=>finite(r.v[m]))),c=groupColors.get(g);
-   const offset=(gi-(groups.length-1)/2)*.8/groups.length;
+  for(const [gi,cell] of cells.entries()){
+   const g=cell.name,c=cell.c,byDay=days.map(d=>(cell.g===null?groups:[cell.g]).flatMap(key=>buckets.get(key)?.get(d)||[]).filter(r=>(cell.h===null||r.h===cell.h)&&finite(r.v[m])));
+   const offset=(gi-(cells.length-1)/2)*.8/cells.length;
    byDay.forEach((a,di)=>{if(!a.length)return;annotations.push({xref:'x',yref:'paper',x:days[di]+offset,y:0,yshift:-5,yanchor:'top',showarrow:false,text:'n='+a.length,font:{size:10}})});
    const means=byDay.map(a=>a.length?mean(a.map(r=>r.v[m])):null);
-   data.push({type:'bar',x:days.map(d=>d+offset),y:means,customdata:byDay.map(a=>[a.length,a.length?mean(a.map(r=>r.hours)):null,a.length?Math.min(...a.map(r=>r.hours)):null,a.length?Math.max(...a.map(r=>r.hours)):null]),width:.75/groups.length,name:g,marker:{color:m==='Recording_hours'?means.map(v=>finite(v)&&v<23.99?'#8a8f98':c):c},opacity:.75,error_y:{type:'data',array:byDay.map(a=>dailySEM(a.map(r=>r.v[m]))),visible:true,color:c,thickness:1.4,width:2},hovertemplate:'%{fullData.name}<br>Mean: %{y:.3g}<br>n=%{customdata[0]}<br>Mean observed hours: %{customdata[1]:.2f}<br>Range: %{customdata[2]:.2f}–%{customdata[3]:.2f} h<extra></extra>'});
+   data.push({type:'bar',x:days.map(d=>d+offset),y:means,customdata:byDay.map(a=>[a.length,a.length?mean(a.map(r=>r.hours)):null,a.length?Math.min(...a.map(r=>r.hours)):null,a.length?Math.max(...a.map(r=>r.hours)):null]),width:.75/cells.length,name:g,marker:{color:m==='Recording_hours'?means.map(v=>finite(v)&&v<23.99?'#8a8f98':c):c},opacity:.75,error_y:{type:'data',array:byDay.map(a=>dailySEM(a.map(r=>r.v[m]))),visible:true,color:c,thickness:1.4,width:2},hovertemplate:'%{fullData.name}<br>Mean: %{y:.3g}<br>n=%{customdata[0]}<br>Mean observed hours: %{customdata[1]:.2f}<br>Range: %{customdata[2]:.2f}–%{customdata[3]:.2f} h<extra></extra>'});
    for(const [hi,h] of hues.entries()){
-    const x=[],y=[],text=[],customdata=[];
+    const x=[],y=[],text=[],customdata=[],primaryColors=[];
     for(const [di,a] of byDay.entries())for(const [j,r] of a.entries())if(r.h===h){
-     const v=r.v[m];if(dailyShowRaw){x.push(days[di]+offset+((j*.61803399)%1-.5)*.45/groups.length);y.push(v);customdata.push({fedRecording:r.filename});text.push(esc(r.filename)+' · Day '+days[di]+' · '+r.hours.toFixed(2)+' h')}
-     rows.push({filename:r.filename,group:g,day:days[di],hours:r.hours,value:v,...(gh?{secondary_group:h}:{})});
+     const v=r.v[m];if(dailyShowRaw){x.push(days[di]+offset+((j*.61803399)%1-.5)*.45/cells.length);y.push(v);primaryColors.push(color(r.g));customdata.push({fedRecording:r.filename});text.push(esc(r.filename)+' · Day '+days[di]+' · '+r.hours.toFixed(2)+' h')}
+     rows.push({filename:r.filename,group:r.g,day:days[di],hours:r.hours,value:v,...(gh?{secondary_group:h}:{})});
     }
-    if(dailyShowRaw&&x.length)data.push({type:'scatter',mode:'markers',x,y,text,customdata,showlegend:false,marker:secondaryCircleMarker(c,hi,{size:6,opacity:.85}),hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
+    if(dailyShowRaw&&x.length)data.push({type:'scatter',mode:'markers',x,y,text,customdata,showlegend:false,marker:groupMarker(primaryColors,h,hi,{size:6,opacity:.85}),hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
    }
   }
   $('dailyMetric'+i).dataset.metric=m;$('dailyMetric'+i).dataset.helpMetric=m;$('dailyMetric'+i).dataset.helpContext='daily';
-  plot('dailyMetric'+i,data,'Day',axisLabel(m),{height:330,barmode:'overlay',margin:{l:60,r:12,t:45,b:70},annotations,legend:{orientation:'h',y:1.04,yanchor:'bottom'},xaxis:{title:'Day',tickmode:'array',tickvals:ticks,ticktext:ticks.map(d=>String(d)),tickangle:0,ticklabelposition:'outside',ticklen:20,tickcolor:'rgba(0,0,0,0)',ticks:'outside',showgrid:false},yaxis:{title:axisLabel(m),showgrid:false,rangemode:'tozero',...(m==='Recording_hours'?{range:[0,25],tickmode:'array',tickvals:[0,12,24]}:m.includes('Accuracy')?{range:[0,1]}:{})},shapes:m==='Recording_hours'?[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:24,y1:24,line:{color:'#4ea3ff',width:2,dash:'dash'}}]:m.includes('Accuracy')?[chanceLine]:[]},{daily:true,showRaw:dailyShowRaw,groups,colors:groups.map(color),label:axisLabel(m),rows,secondary:gh?'secondary_group':null});
+  plot('dailyMetric'+i,data,'Day',axisLabel(m),{height:330,barmode:'overlay',margin:{l:60,r:12,t:45,b:70},annotations,legend:{orientation:'h',y:1.04,yanchor:'bottom'},xaxis:{title:'Day',tickmode:'array',tickvals:ticks,ticktext:ticks.map(d=>String(d)),tickangle:0,ticklabelposition:'outside',ticklen:20,tickcolor:'rgba(0,0,0,0)',ticks:'outside',showgrid:false},yaxis:{title:axisLabel(m),showgrid:false,rangemode:'tozero',...(m==='Recording_hours'?{range:[0,25],tickmode:'array',tickvals:[0,12,24]}:m.includes('Accuracy')?{range:[0,1]}:{})},shapes:m==='Recording_hours'?[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:24,y1:24,line:{color:'#4ea3ff',width:2,dash:'dash'}}]:m.includes('Accuracy')?[chanceLine]:[]},{traceFaithful:true,daily:true,showRaw:dailyShowRaw,groups,colors:groups.map(color),label:axisLabel(m),rows,secondary:gh?'secondary_group':null});
  }
 }
 function dailyExport(){const records=dailyDataset(analyzed());save('FEDViz_daily_metrics_'+plotDownloadStamp(),records.map(r=>({...summary(r),...dailyValues(r),filename:r.name,Day:r.dailyDay,Observed_hours:r.dailyHours,Suspected_missing_hours:r.dailyMissingHours,Rate_status:dailyRateAvailable(r)?'Available':'Not calculated: less than 1 hour of coverage',Day_start:new Date(r.dailyStart).toISOString().slice(0,19),Day_end:new Date(r.dailyEnd).toISOString().slice(0,19)})))}

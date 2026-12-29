@@ -34,10 +34,10 @@ function dynamicsGroups(records){
 }
 function dynamicsScalar(id,records,key,label,extra={}){
  $(id).dataset.helpMetric=key;
- const gs=dynamicsGroups(records),data=[],ticks=[],names=[];
+ const gs=groupDisplayCells(records),data=[],ticks=[],names=[],hues=uniqueGroups(records.map(r=>r.f),gh,'secondary');
  for(const [i,o] of gs.entries()){const a=o.a.filter(r=>finite(r.v[key]));if(!a.length)continue;ticks.push(i);names.push(esc(o.name)+'<br>n='+a.length);
-  data.push({type:'bar',x:[i],y:[mean(a.map(r=>r.v[key]))],marker:{color:color(o.g)},opacity:.4,showlegend:false});
-  data.push({type:'scatter',mode:'markers',x:a.map((_,j)=>i+((j*.61803399)%1-.5)*.25),y:a.map(r=>r.v[key]),text:a.map(r=>esc(r.f.name)),customdata:a.map(r=>({fedRecording:r.f.name})),marker:{color:color(o.g),size:8,opacity:.75},showlegend:false,hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});
+  data.push({type:'bar',x:[i],y:[mean(a.map(r=>r.v[key]))],marker:{color:o.c},opacity:.4,showlegend:false});
+  for(const [hi,h] of hues.entries()){const sub=a.filter(r=>group(r.f,gh,'secondary')===h);if(!sub.length)continue;data.push({type:'scatter',mode:'markers',x:sub.map((_,j)=>i+((j*.61803399)%1-.5)*.25),y:sub.map(r=>r.v[key]),text:sub.map(r=>esc(r.f.name)),customdata:sub.map(r=>({fedRecording:r.f.name})),marker:groupMarker(sub.map(r=>color(group(r.f,gx))),h,hi,{size:8,opacity:.75}),showlegend:false,hovertemplate:'%{text}<br>%{y:.3g}<extra></extra>'});}
  }
  const test=recordingGroupTest(records.map(r=>({y:r.v[key],f:[group(r.f,gx),group(r.f,gh,'secondary')]})));plot(id,data,'',label,{height:300,margin:{l:65,r:15,t:test?48:20,b:65},xaxis:{tickmode:'array',tickvals:ticks,ticktext:names,showgrid:false,automargin:true},...extra,annotations:barTestAnnotations(test,false)});
 }
@@ -47,8 +47,8 @@ function dynamicsCurve(id,records,x,get,labelX,labelY,extra={}){
   const legendgroup=JSON.stringify([o.g,o.h]);
   const samples=x.map((v,j)=>o.a.map(r=>get(r,v,j)).filter(finite)),n=samples.map(a=>a.length);
   if(!n.some(Boolean))continue;
-  if(shadedCI){const ci=samples.map(a=>a.length>1?jStat.studentt.inv(.975,a.length-1)*dynamicsSD(a)/Math.sqrt(a.length):NaN),rgb=color(o.g).match(/^#([0-9a-f]{6})$/i),fill=rgb?'rgba('+[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16)).join(',')+',0.18)':'rgba(128,128,128,.18)';for(const sign of [-1,1])traces.push({type:'scatter',mode:'lines',x,y:samples.map((a,i)=>finite(ci[i])?mean(a)+sign*ci[i]:null),line:{width:0},legendgroup,showlegend:false,hoverinfo:'skip',connectgaps:false,...(sign===1?{fill:'tonexty',fillcolor:fill}:{})})}
-  traces.push({type:'scatter',mode:'lines+markers',x,y:samples.map(a=>a.length?mean(a):null),customdata:n,legendgroup,name:o.name+' (n='+sampleSizeLabel(n.filter(v=>v>0))+')',line:{color:color(o.g),dash:observedDash||['solid','dash','dot','dashdot'][gh?uniqueGroups(records.map(r=>r.f),gh,'secondary').indexOf(o.h)%4:0],...(observedDash?{width:2}: {})},marker:gh?secondaryCircleMarker(color(o.g),uniqueGroups(records.map(r=>r.f),gh,'secondary').indexOf(o.h),{size:5}):{size:4},connectgaps:false,error_y:{type:'data',array:samples.map(a=>a.length>1?dynamicsSD(a)/Math.sqrt(a.length):null),visible:!shadedCI},hovertemplate:'%{x}<br>%{y:.3g}<br>n=%{customdata}<extra>%{fullData.name}</extra>'});
+  if(shadedCI){const ci=samples.map(a=>a.length>1?jStat.studentt.inv(.975,a.length-1)*dynamicsSD(a)/Math.sqrt(a.length):NaN),rgb=seriesGroupColor(o.g,o.h).match(/^#([0-9a-f]{6})$/i),fill=rgb?'rgba('+[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16)).join(',')+',0.18)':'rgba(128,128,128,.18)';for(const sign of [-1,1])traces.push({type:'scatter',mode:'lines',x,y:samples.map((a,i)=>finite(ci[i])?mean(a)+sign*ci[i]:null),line:{width:0},legendgroup,showlegend:false,hoverinfo:'skip',connectgaps:false,...(sign===1?{fill:'tonexty',fillcolor:fill}:{})})}
+  traces.push({type:'scatter',mode:'lines+markers',x,y:samples.map(a=>a.length?mean(a):null),customdata:n,legendgroup,name:o.name+' (n='+sampleSizeLabel(n.filter(v=>v>0))+')',line:{color:seriesGroupColor(o.g,o.h),dash:observedDash||['solid','dash','dot','dashdot'][gh?uniqueGroups(records.map(r=>r.f),gh,'secondary').indexOf(o.h)%4:0],...(observedDash?{width:2}: {})},marker:gh?groupMarker(color(o.g),o.h,uniqueGroups(records.map(r=>r.f),gh,'secondary').indexOf(o.h),{size:5}):{size:4},connectgaps:false,error_y:{type:'data',array:samples.map(a=>a.length>1?dynamicsSD(a)/Math.sqrt(a.length):null),visible:!shadedCI},hovertemplate:'%{x}<br>%{y:.3g}<br>n=%{customdata}<extra>%{fullData.name}</extra>'});
  }
  traces.push(...fitTraces);
  plot(id,traces,labelX,labelY,{height:330,margin:{l:65,r:20,t:40,b:65},legend:{orientation:'h',x:.5,xanchor:'center',y:1.04,yanchor:'bottom',groupclick:'togglegroup'},...layout});

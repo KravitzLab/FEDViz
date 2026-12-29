@@ -33,7 +33,7 @@ function revChart(fs){
   const legendKey=JSON.stringify([g,h]),dash=gh?['solid','dash','dot','dashdot','longdash','longdashdot'][uniqueGroups(fs,gh,'secondary').indexOf(h)%6]:'solid';
   const sessions=a.map(({f})=>reversalProfile(f.rows)).filter(s=>s.count.some(n=>n>0));
   if(!sessions.length)continue;
-  const interval=cachedReversalBand(sessions),n=indices.map(j=>sessions.filter(r=>r.count[j]>0).length),y=indices.map((j,i)=>n[i]?mean(sessions.filter(r=>r.count[j]>0).map(r=>r.sum[j]/r.count[j])):null),c=color(g),rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.18)';
+  const interval=cachedReversalBand(sessions),n=indices.map(j=>sessions.filter(r=>r.count[j]>0).length),y=indices.map((j,i)=>n[i]?mean(sessions.filter(r=>r.count[j]>0).map(r=>r.sum[j]/r.count[j])):null),c=seriesGroupColor(g,h),rgba='rgba('+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(',')+',0.18)';
   if(interval)bands.push({x,y:indices.map(j=>interval[j][0]),mode:'lines',line:{width:0},showlegend:false,hoverinfo:'skip',legendgroup:legendKey},{x,y:indices.map(j=>interval[j][1]),mode:'lines',line:{width:0},fill:'tonexty',fillcolor:rgba,showlegend:false,hoverinfo:'skip',legendgroup:legendKey});
   curves.push({x,y,customdata:n,mode:'lines',name:name+' (n='+sessions.length+')',legendgroup:legendKey,line:{color:c,dash},hovertemplate:'Trial %{x}<br>Accuracy %{y:.3f}<br>Recordings %{customdata}<extra>%{fullData.name}</extra>'});
  }

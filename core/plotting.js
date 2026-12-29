@@ -5,6 +5,17 @@ function secondaryCircleMarker(primary,index=0,options={}){
  const fill=variant===0?primary:variant===1?(Array.isArray(primary)?primary.map(tint):tint(primary)):white;
  return {...options,color:fill,symbol:variant===3?'circle-dot':'circle',line:{color:primary,width:variant===0?1:1.8}};
 }
+// Optional secondary-category overrides are scoped by metadata field.
+const secondaryGroupColors=new Map();
+function secondaryColorKey(h,column=gh){return JSON.stringify([column,h])}
+function secondaryColor(h){return gh?secondaryGroupColors.get(secondaryColorKey(h)):undefined}
+function restoreSecondaryColors(entries){secondaryGroupColors.clear();for(const item of Array.isArray(entries)?entries:[])if(Array.isArray(item)&&typeof item[0]==='string'&&/^#[0-9a-f]{6}$/i.test(item[1]))secondaryGroupColors.set(item[0],item[1])}
+function seriesGroupColor(g,h){return secondaryColor(h)||color(g)}
+function groupMarker(primary,h,index=0,options={}){const marker=secondaryCircleMarker(primary,index,options),over=secondaryColor(h);return over?{...marker,color:over,line:{...marker.line,color:primary}}:marker}
+function groupDisplayCells(records,getFile=r=>r.f){
+ const fs=records.map(getFile),primary=multiTask()||primaryGroupDisplay==='Bars',secondary=!!gh&&secondaryGroupDisplay==='Bars',groups=uniqueGroups(fs,gx),hues=uniqueGroups(fs,gh,'secondary');
+ return (primary?groups:[null]).flatMap(g=>(secondary?hues:[null]).map(h=>{const a=records.filter(r=>(g===null||group(getFile(r),gx)===g)&&(h===null||group(getFile(r),gh,'secondary')===h));return {g,h,a,name:[g,h].filter(v=>v!==null).join(' | ')||'All',c:h!==null?(secondaryColor(h)||(g!==null?color(g):palette[hues.indexOf(h)%palette.length])):g!==null?color(g):'#8795a5'}})).filter(cell=>cell.a.length)
+}
 // Shared scatter traces preserve recording/mouse provenance for QC previews.
 function scatterMarkerTrace({x,y,ids,idKey,name,marker,...options}){
  return {type:'scatter',mode:'markers',x,y,text:ids.map(id=>esc(id)),customdata:ids.map(id=>({[idKey]:id})),name,marker,...options};
