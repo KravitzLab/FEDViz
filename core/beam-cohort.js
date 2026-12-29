@@ -77,4 +77,4 @@ function beamAnalysisNote(){const a=beamSelectedCohort();return a.sourceCount+' 
 // determine their own eligibility; they must not remove the recording's totals.
 function hasRetainedRecording(f,p=profile(f)){return f.rows.length>0&&(finite(p.first)||p.trials>0)}
 function banditWithoutChoices(f,p=profile(f)){return isBandit(f)&&p.trials===0}
-function analyzed(){return active().filter(f=>meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>hasRetainedRecording(f))}
+function analyzed(includeHidden=false){return active(includeHidden).filter(f=>meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>hasRetainedRecording(f))}

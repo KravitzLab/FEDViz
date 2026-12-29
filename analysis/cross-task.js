@@ -34,7 +34,7 @@ function crossTaskCollect(){
   const beam=task==='BEAM'?discoveryBeamCohort(fs):null;
   // Use task-tab alignment defaults with Discovery's already-scoped BEAM units.
   applyDefaultSynchronization(fs,beam?.recordings);view='Stats';
-  const total=beam?.total??fs.length,retained=beam?beam.recordings.filter(f=>!excludedFile(f)&&meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>hasRetainedRecording(f)):analyzed();
+  const total=beam?.total??fs.length,retained=beam?beam.recordings.filter(f=>!excludedFile(f)&&!hiddenByGroup(f)&&meetsWindow(f)).map(f=>sliceFile(f)).filter(f=>hasRetainedRecording(f)):analyzed();
   const values=correlationMetricRows(retained);
   const keys=new Set(crossTaskMetricNames());
   tasks.push({task,total,records:values.map(({f,v})=>{

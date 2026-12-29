@@ -110,8 +110,8 @@ function breakpointLearningBins(rows,priced,bin){
  breakpointLearningCache.set(rows,{priced,bin,values:bins});return bins;
 }
 function prRunAlignment(){return protocolMode()==='PR1'&&learningPRAlignment==='runs'}
-function activeLearningSpecs(mode=protocolMode()){
- const specs=learningMetricSpecs(mode).filter(spec=>picked.includes(spec.metric));
+function activeLearningSpecs(mode=protocolMode(),metrics=picked){
+ const specs=learningMetricSpecs(mode).filter(spec=>metrics.includes(spec.metric));
  if(mode!=='PR1'||learningPRAlignment!=='runs')return specs;
  return specs.map(spec=>spec.run?spec:{...spec,run:true,priced:false,key:spec.key.replace(/_per_100_trials$/,'_per_10_runs'),units:spec.units.replace('100 trials','10 completed runs'),label:spec.metric==='Total_pellets'?'Pellets per run bin':spec.label});
 }

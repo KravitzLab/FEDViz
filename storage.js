@@ -7,7 +7,7 @@ let demoPreferenceBaseline=null;
 function beginDemoPreferences(){
  if(demoPreferenceBaseline)return;
  demoPreferenceBaseline=structuredClone(preferenceSnapshot());
- protocolSettings={};
+ protocolSettings={};hiddenGroupFilters.clear();
  applyProtocolSettings(null);
  Object.assign(qc,qcDefaults);
 }
@@ -49,11 +49,12 @@ function restoreTemporaryProtocolState(s){
  invalidateMetadataMetrics();resetColorLookup();
 }
 
-function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {multivariate:multivariatePreferenceSnapshot(),discovery:discoveryPreferenceSnapshot(),protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},pellets:qc.pellets,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,prRunMin,gx,gh,autoGroup,autoSex,primaryGroupDisplay,secondaryGroupDisplay,metricPrefs,colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,learningBinRuns,learningCoveragePct,learningPRAlignment,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
+function preferenceSnapshot(){if(selectedProtocol)protocolSettings[selectedProtocol]=captureProtocolSettings();return {multivariate:multivariatePreferenceSnapshot(),discovery:discoveryPreferenceSnapshot(),protocolSettings,excludeCircadianGaps,fr1CommonDuration,uploadAbsoluteTime:$('uploadAbsoluteTime').checked,slice:{...slice},pellets:qc.pellets,hours:qc.hours,excludeRTC:qc.excludeRTC,banditSwitchMin,prRunMin,gx,gh,autoGroup,autoSex,primaryGroupDisplay,secondaryGroupDisplay,metricPrefs,statsHiddenMetrics,hiddenGroupFilters:[...hiddenGroupFilters].map(([k,v])=>[k,[...v]]),colors,groupOrders:[...groupOrders],mealGap,mealMinimum,mealBin,mealMax,learningBinTrials,learningBinReversals,learningBinRuns,learningCoveragePct,learningPRAlignment,dynamicsWindow,dynamicsCriterion,dynamicsPeakWindow,circLightsOff,pairMode,ref,comparePairs:[...comparePairs]}}
 function savePreferences(){if(demoMode)return;try{localStorage.setItem(PREF_KEY,JSON.stringify(preferenceSnapshot()))}catch(e){}scheduleProjectAutosave()}
 function restorePreferences(snapshot){
  try{
   const p=snapshot??JSON.parse(localStorage.getItem(PREF_KEY)||'null');if(!p||typeof p!=='object')return;
+  restoreStatsMetricPrefs(p.statsHiddenMetrics);restoreGroupFilters(snapshot?p.hiddenGroupFilters:[]);
   restoreMultivariatePreferences(p.multivariate);restoreDiscoveryPreferences(p.discovery);protocolSettings=p.protocolSettings&&typeof p.protocolSettings==='object'?p.protocolSettings:{};excludeCircadianGaps=p.excludeCircadianGaps===true;fr1CommonDuration=p.fr1CommonDuration===true;$('uploadAbsoluteTime').checked=p.uploadAbsoluteTime===true;
   const v=p.slice||{},bounded=(x,min,max,def)=>Number.isFinite(x)?Math.min(max,Math.max(min,x)):def;
   slice.syncManual=v.syncManual===true;slice.syncMode=v.syncMode==='None'?'None':v.syncMode==='DateTime'&&finite(v.syncDay)?'DateTime':'ClockTime';slice.syncDay=finite(v.syncDay)?v.syncDay:null;slice.syncMinute=Math.round(bounded(v.syncMinute,0,1380,1080)/60)*60;
@@ -75,7 +76,7 @@ function restorePreferences(snapshot){
 }
 async function resetPreferences(){
  if(!await appConfirm('Restore default settings? Loaded recordings and exclusions will be retained.'))return;
- restoreMultivariatePreferences(null);restoreDiscoveryPreferences(null);excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;prRunMin=0;primaryGroupDisplay='Bars';secondaryGroupDisplay='Color';gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};protocolSettings={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
+ restoreMultivariatePreferences(null);restoreDiscoveryPreferences(null);excludeCircadianGaps=false;fr1CommonDuration=false;$('uploadAbsoluteTime').checked=false;Object.assign(slice,sliceDefaults);Object.assign(qc,qcDefaults);banditSwitchMin=1;prRunMin=0;primaryGroupDisplay='Bars';secondaryGroupDisplay='Color';gx='Group';gh='';autoGroup=true;autoSex=false;metricPrefs={};restoreStatsMetricPrefs(null);hiddenGroupFilters.clear();protocolSettings={};groupOrders.clear();for(const k of Object.keys(colors))delete colors[k];
  learningBinTrials=50;learningBinReversals=1;learningBinRuns=1;learningCoveragePct=100;learningPRAlignment='runs';dynamicsWindow=30;dynamicsCriterion=80;dynamicsPeakWindow=5;mealGap=60;mealMinimum=2;mealBin=10;mealMax=1000;circLightsOff=18;pairMode='Reference group';comparePairs.clear();ref='';applyProtocolPreferences();applyDefaultSynchronization();
  if(!demoMode){
   try{localStorage.removeItem(PREF_KEY)}catch(e){}
@@ -145,7 +146,7 @@ function restoreMixedApprovals(saved,recordings=files){
  }
 }
 function metadataSnapshot(id){
- return {id,mixedApprovals:mixedApprovalSnapshot(),discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,pendingNamedAppend,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
+ return {id,mixedApprovals:mixedApprovalSnapshot(),hiddenGroupFilters:[...hiddenGroupFilters].map(([k,v])=>[k,[...v]]),discovery:discoveryPreferenceSnapshot(),sessionName:lastDatasetSessionName,sessionBytes:lastDatasetSessionBytes,sessionOrigin:lastDatasetSessionOrigin,pendingNamedAppend,selectedProtocol,key:key.map(k=>({...k})),keyMsg,meta:files.map(f=>({name:f.name,meta:{...f.meta},status:f.status,generatedMouseID:f.generatedMouseID??null})),overrides:[...overrides],duplicateExclusions:[...duplicateReviewExclusions],sources:[...loadedSources],count:files.length};
 }
 function recordingSnapshot(f){
  const snapshot={name:f.name,rows:f.rows,baseMeta:{...f.baseMeta},sessionType:f.sessionType,secondsOK:f.secondsOK,contentFingerprint:f.contentFingerprint};
@@ -233,7 +234,7 @@ async function loadLastDataset(){
   // Pooling confirmation applies only to the currently loaded dataset.
   endDemoPreferences();
   const rememberedDiscovery=state.discovery??discoveryPreferenceSnapshot();
-  approvedMixed.clear();resetCrossTaskDatasetState();restoreDiscoveryPreferences(rememberedDiscovery);
+  approvedMixed.clear();resetCrossTaskDatasetState();restoreDiscoveryPreferences(rememberedDiscovery);restoreGroupFilters(state.hiddenGroupFilters);
   files=restored;restoreMixedApprovals(state.mixedApprovals);key=state.key||[];keyMsg=state.keyMsg||'';loadedSources=state.sources||[];logs=[];uploadWarnings=[];demoMode=false;focusTask='';idx=0;
   overrides.clear();for(const [name,value] of state.overrides||[])overrides.set(name,value);
   duplicateReviewExclusions.clear();for(const name of state.duplicateExclusions||[])duplicateReviewExclusions.add(name);

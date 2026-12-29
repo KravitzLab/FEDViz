@@ -17,6 +17,7 @@ function emptyAnalysisReasons(fs){
   const rs=failures(f);
   if(rs.length){for(const reason of rs)add('Quality Control: '+reason);continue}
   if(overrides.get(f.name)??keyExcludes(f)){add(overrides.get(f.name)===true?'Manually excluded':'Excluded in metadata key');continue}
+  if(hiddenByGroup(f)){add('Hidden by group selection');continue}
   add('No eligible data after filtering');
  }
  return [...counts];
@@ -28,9 +29,10 @@ function showEmptyAnalysis(){
  const alignment= reasons.some(([reason])=>reason.startsWith('Circadian synchronization'));
  const selection=alignment||reasons.some(([reason])=>reason.startsWith('Data selection'));
  const qcIssue=reasons.some(([reason])=>reason.startsWith('Quality Control')||reason.includes('excluded')||reason.includes('Excluded'));
- $('body').innerHTML='<h2>No eligible recordings</h2>'+((fs.length||beam)?'<p>Here is why recordings are not available in the current analysis:</p><ul>'+reasons.map(([reason,n])=>'<li><strong>'+n+' of '+(beam?beamSourceGroups().length:fs.length)+'</strong> — '+esc(reason)+'</li>').join('')+'</ul><p>A recording can have more than one quality control issue. FEDViz checks your time alignment and filters before applying quality control exclusions.</p>':'<p>Select a task on the Load data tab.</p>')+(alignment?'<p>For short behavioral sessions, try turning off clock alignment so trials are kept at their original recording times.</p>':'')+'<div class="actions">'+(alignment?btn('Turn off clock alignment','emptyDisableSync'):'')+(selection?btn('Review filters','emptySelection'):'')+(qcIssue?btn('Review quality control','emptyQC'):'')+(!fs.length?btn('Go to Load data','emptyUpload'):'')+'</div>';
+ $('body').innerHTML='<h2>No eligible recordings</h2>'+((fs.length||beam)?'<p>Here is why recordings are not available in the current analysis:</p><ul>'+reasons.map(([reason,n])=>'<li><strong>'+n+' of '+(beam?beamSourceGroups().length:fs.length)+'</strong> — '+esc(reason)+'</li>').join('')+'</ul><p>A recording can have more than one quality control issue. FEDViz checks your time alignment and filters before applying quality control exclusions.</p>':'<p>Select a task on the Load data tab.</p>')+(alignment?'<p>For short behavioral sessions, try turning off clock alignment so trials are kept at their original recording times.</p>':'')+'<div class="actions">'+(alignment?btn('Turn off clock alignment','emptyDisableSync'):'')+(selection?btn('Review filters','emptySelection'):'')+(qcIssue?btn('Review quality control','emptyQC'):'')+(hiddenGroupFilters.size?btn('Select all groups','emptyGroupFilters'):'')+(!fs.length?btn('Go to Load data','emptyUpload'):'')+'</div>';
  if($('emptyDisableSync'))bind('emptyDisableSync',()=>{slice.syncManual=true;slice.syncMode='None';savePreferences();render()});
  if($('emptySelection'))bind('emptySelection',()=>{view='Data Selection';render()});
+ if($('emptyGroupFilters'))bind('emptyGroupFilters',()=>{hiddenGroupFilters.clear();groupFiltersChanged()});
  if($('emptyQC'))bind('emptyQC',()=>{view='Quality Control';render()});
  if($('emptyUpload'))bind('emptyUpload',()=>switchTab(0));
 }

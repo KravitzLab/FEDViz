@@ -693,3 +693,13 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 .clock-option-heading{display:flex;align-items:center;gap:6px}.clock-option-heading .meal-warning-help{font-size:11px;color:var(--mute);cursor:help;flex:none}.selection-filter-sidebar .clock-alignment-label{justify-content:flex-end}.selection-filter-sidebar .clock-disabled{opacity:.45}.selection-filter-sidebar .clock-disabled input{cursor:not-allowed}
 
 #uploadPreviewControls .upload-axis-switch .fed-analytics-track{background:#6488dc}#uploadPreviewControls .upload-axis-switch input:checked+.fed-analytics-track{background:#38ad86}#uploadPreviewControls .upload-axis-switch input{width:42px;height:24px;min-height:0}#uploadPreviewControls .upload-axis-switch .fed-analytics-track{flex:none}
+
+/* Shared reversible cohort visibility controls. */
+#analysisFilters .fed-group-selection-controls{display:flex;gap:6px;margin:4px 0}
+#analysisFilters .fed-group-selection-controls button{font-size:12px;padding:3px 7px;min-height:0}
+#analysisFilters .fed-group-filter-summary{display:block;margin:2px 0;color:var(--mute,#8293a8)}
+#analysisFilters .fed-group-filter-summary:empty{display:none}
+#analysisFilters .fed-group-toggle{display:flex;align-items:center;gap:5px;flex:1;min-width:0;cursor:pointer;margin:0}
+#analysisFilters .fed-group-toggle input{flex:none;margin:0}
+#analysisFilters .fed-group-toggle .fed-order-label{cursor:pointer;touch-action:auto;user-select:auto}
+#analysisFilters .group-hidden .fed-color-swatch,#analysisFilters .group-hidden .fed-order-label,#analysisFilters .group-hidden .group-count{opacity:.45}
