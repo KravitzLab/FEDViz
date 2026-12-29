@@ -78,7 +78,8 @@ export async function checkScopedAndSupplementalKeys({fresh,tab}){
  assert.deepEqual((await read()).records[4].slice(1,4),['Matched','M1','Het']);
  // A single drag selects both gene lines for a single replace import. Both Keys
  // must be applied independently even though the lines share Mouse_ID M1.
- await p.locator('#replaceFEDData').check();
+ await p.locator('label[for="replaceFEDData"]').click();
+ assert.ok(await p.locator('#replaceFEDData').isChecked());
  await p.locator('#sspDriveGene').click();
  await p.locator('[data-gene="002_B"]').click(); // clear previous selection
  await p.waitForFunction(()=>$('sspDriveImport').disabled);
