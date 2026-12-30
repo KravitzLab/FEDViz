@@ -138,13 +138,43 @@ function circPhaseValue(o,metric,p){
  if(isBeam(o.f)?weight<circPhaseMinimumHours:coverage<circPhaseMinimumHours-1e-9)return NaN;
  return circMedianMetrics.has(metric)?median(samples):weight>0?sum/weight*(circCountMetrics.has(metric)?12:1):NaN;
 }
-function phasePlotDiv(id){return '<div class="circ-phase-scroll">'+plotDiv(id)+'</div>'}
-function circPhaseLabelLayout(cells,width){const common=cells.length>1&&cells[0].g!==null&&cells[0].h!==null&&cells.every(c=>c.g===cells[0].g&&c.h!==null)?cells[0].g:null,short=s=>s.length>24?s.slice(0,23)+'…':s,names=cells.map(c=>short(common?c.h:c.name));const cellWidth=Math.max(76,...names.map(s=>s.length*6.6+14)),minWidth=Math.ceil(72+Math.max(1,cells.length)*cellWidth),compact=cells.length>2||width<minWidth;return {common:common===null?null:short(common),names,minWidth,compact}}
+function phasePlotDiv(id){return '<div class="circ-phase-fit">'+plotDiv(id)+'</div>'}
+function circPhaseLabelLayout(cells,width){
+ const common=cells.length>1&&cells[0].g!==null&&cells[0].h!==null&&cells.every(c=>c.g===cells[0].g&&c.h!==null)?cells[0].g:null;
+ const short=s=>s.length>24?s.slice(0,23)+'…':s,names=cells.map(c=>short(common?c.h:c.g!==null&&c.g===c.h?c.g:c.name));
+ const left=width<380?48:60,right=8,cellWidth=Math.max(1,(width-left-right)/Math.max(1,cells.length)),barWidth=cellWidth/3;
+ const tickFont=barWidth<18?8:barWidth<26?9:11,tickAngle=barWidth<36?-90:barWidth<47?-60:0;
+ const groupFont=cellWidth<32?8:cellWidth<60?9:11,longest=Math.max(0,...names.map(s=>s.length*groupFont*.6));
+ const groupAngle=longest+8<=cellWidth?0:longest*.5+groupFont+4<=cellWidth?-60:-90;
+ const titleHeight=groupAngle?Math.ceil(longest*Math.sin(Math.abs(groupAngle)*Math.PI/180))+8:groupFont+6;
+ return {common:common===null?null:short(common),names,left,right,tickFont,tickAngle,groupFont,groupAngle,titleHeight};
+}
+function circPhaseDecorations(cells,width,counts){
+ const l=circPhaseLabelLayout(cells,width),top=28+l.titleHeight+(l.common?20:0),bottom=l.tickAngle?77:60;
+ return {height:Math.max(370,285+top+bottom),margin:{l:l.left,r:l.right,t:top,b:bottom},tickangle:l.tickAngle,tickfont:{size:l.tickFont},
+ ticktext:counts.map((n,i)=>(i%2?'Night':'Day')+(l.tickAngle?' · n='+n:'<br><span style="font-size:10px">n='+n+'</span>')),
+ annotations:[...(l.common?[{xref:'paper',yref:'paper',x:.5,y:1,yshift:l.titleHeight+10,yanchor:'bottom',text:esc(l.common),showarrow:false,font:{size:12}}]:[]),...cells.map((cell,i)=>({x:i*3+.5,y:1,yshift:4,xref:'x',yref:'paper',yanchor:'bottom',text:esc(l.names[i]),hovertext:esc(cell.name),showarrow:false,textangle:l.groupAngle,font:{size:l.groupFont}}))]};
+}
+// Plotly resizes its drawing area automatically; also recalculate label angles
+// when the chart column changes width (including sidebar and viewport changes).
+function watchCircPhaseWidth(gd,cells,counts,initialWidth){
+ gd._circPhaseObserver?.disconnect();
+ if(typeof ResizeObserver==='undefined')return;
+ let lastWidth=initialWidth;
+ const observer=new ResizeObserver(()=>{
+  if(!gd.isConnected){observer.disconnect();return}
+  const width=gd.parentElement.clientWidth;if(!width||width===lastWidth||!gd._fullLayout)return;
+  lastWidth=width;const d=circPhaseDecorations(cells,width,counts);
+  const extra=(gd.layout.annotations||[]).filter(a=>a.name==='fedviz-synthetic-label');
+  Plotly.relayout(gd,{width,autosize:false,height:d.height,margin:d.margin,'xaxis.tickangle':d.tickangle,'xaxis.tickfont':d.tickfont,'xaxis.ticktext':d.ticktext,annotations:[...d.annotations,...extra]});
+ });
+ gd._circPhaseObserver=observer;observer.observe(gd.parentElement);
+}
 function circPhasePlot(id,profiles,metric,label){
  $(id).dataset.helpMetric=metric;$(id).dataset.helpContext='circPhase';
- const groups=uniqueGroups(profiles.map(o=>o.f),gx),hues=uniqueGroups(profiles.map(o=>o.f),gh,'secondary'),data=[],ticks=[],labels=[],cells=groupDisplayCells(profiles);
- const gd=$(id),layout=circPhaseLabelLayout(cells,gd.parentElement.clientWidth||gd.clientWidth||360);gd.style.minWidth=layout.minWidth+'px';const phase=(o,p)=>circPhaseValue(o,metric,p),crowded=multiTask()&&cells.length*2>=8;
- for(const [i,cell] of cells.entries())for(let p=0;p<2;p++){const x=i*3+p,vals=cell.a.map(o=>phase(o,p)).filter(finite);ticks.push(x);labels.push(layout.compact?(p?'N':'D')+' · n='+vals.length:(p?'Night':'Day')+'<br><span style="font-size:10px">n='+vals.length+'</span>');data.push({type:'bar',x:[x],y:[mean(vals)],marker:{color:cell.c},opacity:.45,showlegend:false,...(crowded?{error_y:{type:'data',array:[taskComparisonCI(vals)],visible:vals.length>1,thickness:1,width:3}}:{}),hovertemplate:(p?'Night':'Day')+' '+esc(cell.name)+': %{y:.2f}<extra></extra>'});}
+ const groups=uniqueGroups(profiles.map(o=>o.f),gx),hues=uniqueGroups(profiles.map(o=>o.f),gh,'secondary'),data=[],ticks=[],counts=[],cells=groupDisplayCells(profiles);
+ const gd=$(id),width=gd.parentElement.clientWidth||gd.clientWidth||360;const phase=(o,p)=>circPhaseValue(o,metric,p),crowded=multiTask()&&cells.length*2>=8;
+ for(const [i,cell] of cells.entries())for(let p=0;p<2;p++){const x=i*3+p,vals=cell.a.map(o=>phase(o,p)).filter(finite);ticks.push(x);counts.push(vals.length);data.push({type:'bar',x:[x],y:[mean(vals)],marker:{color:cell.c},opacity:.45,showlegend:false,...(crowded?{error_y:{type:'data',array:[taskComparisonCI(vals)],visible:vals.length>1,thickness:1,width:3}}:{}),hovertemplate:(p?'Night':'Day')+' '+esc(cell.name)+': %{y:.2f}<extra></extra>'});}
  if(!crowded)for(const [i,cell] of cells.entries())for(const [j,o] of cell.a.entries()){const a=phase(o,0),b=phase(o,1),dx=((j*.61803399)%1-.5)*.25;if(!finite(a)&&!finite(b))continue;const g=group(o.f,gx),h=group(o.f,gh,'secondary'),hi=Math.max(0,hues.indexOf(h));data.push({type:'scatter',mode:'lines+markers',x:[i*3+dx,i*3+1+dx],y:[finite(a)?a:null,finite(b)?b:null],name:esc(o.f.name)+(gh?' · '+esc(h):''),customdata:[{fedRecording:o.f.name},{fedRecording:o.f.name}],showlegend:false,line:{color:seriesGroupColor(g,h),width:0.5},marker:groupMarker(color(g),h,hi,{size:8,opacity:.85}),opacity:.65});}
  // For BEAM environmental measurements, zoom to the observed paired values.
  // Keep a zero baseline for activity, inactivity and all existing FED plots.
@@ -152,6 +182,8 @@ function circPhasePlot(id,profiles,metric,label){
  const values=zoom?profiles.flatMap(o=>[phase(o,0),phase(o,1)]).filter(finite):[];
  const lo=values.length?Math.min(...values):0,hi=values.length?Math.max(...values):0,pad=hi>lo?(hi-lo)*.15:Math.max(Math.abs(lo)*.025,.01);
  const phaseRange=values.length?{range:[lo-pad,hi+pad],autorange:false}:{rangemode:'tozero'};
- plot(id,data,'',label,{height:layout.compact?400:370,margin:{l:60,r:12,t:layout.common?62:45,b:layout.compact?92:85},xaxis:{tickmode:'array',tickvals:ticks,ticktext:labels,tickangle:layout.compact?-60:0,tickfont:{size:11},automargin:true,showgrid:false,zeroline:false},yaxis:{title:label,...phaseRange,showgrid:false,showline:true,zeroline:false},annotations:[...(layout.common?[{xref:'paper',yref:'paper',x:.5,y:1.13,text:esc(layout.common),showarrow:false,font:{size:13}}]:[]),...cells.map((cell,i)=>({x:i*3+.5,y:1.035,xref:'x',yref:'paper',text:esc(layout.names[i]),hovertext:esc(cell.name),showarrow:false,font:{size:11}}))],bargap:.35},{traceFaithful:true,paired:true,groups,colors:groups.map(color),label,secondary:gh?'secondary_group':null,rows:profiles.flatMap(o=>[0,1].map(p=>({filename:o.f.name,group:group(o.f,gx),secondary_group:group(o.f,gh,'secondary'),phase:p?'Night':'Day',value:phase(o,p)}))).filter(r=>finite(r.value))});
+ const d=circPhaseDecorations(cells,width,counts);
+ plot(id,data,'',label,{width,autosize:false,height:d.height,margin:d.margin,xaxis:{tickmode:'array',tickvals:ticks,ticktext:d.ticktext,tickangle:d.tickangle,tickfont:d.tickfont,automargin:false,showgrid:false,zeroline:false},yaxis:{title:label,...phaseRange,showgrid:false,showline:true,zeroline:false},annotations:d.annotations,bargap:.25},{traceFaithful:true,paired:true,groups,colors:groups.map(color),label,secondary:gh?'secondary_group':null,rows:profiles.flatMap(o=>[0,1].map(p=>({filename:o.f.name,group:group(o.f,gx),secondary_group:group(o.f,gh,'secondary'),phase:p?'Night':'Day',value:phase(o,p)}))).filter(r=>finite(r.value))});
+ watchCircPhaseWidth(gd,cells,counts,width);
 }
 

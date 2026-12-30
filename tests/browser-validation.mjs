@@ -1325,8 +1325,12 @@ try{
    await tab(page,'Analysis');
    await page.getByRole('checkbox',{name:'Include Other in analyses',exact:true}).uncheck();
    await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===8);
-   const labels=await page.evaluate(()=>{const gd=$('beamActivityPhase');return {names:gd.layout.annotations.map(a=>a.text),angle:gd.layout.xaxis.tickangle,ticks:gd.layout.xaxis.ticktext,width:parseInt(gd.style.minWidth)}});
-   assert.deepEqual(labels.names,['CDKL5','Wt','Hemi','Het','Hom']);assert.equal(labels.angle,-60);assert.ok(labels.ticks.every(t=>/^[DN] · n=/.test(t)));assert.ok(labels.width>=376);
+   // Exercise a real narrow chart column without changing the selected cohort.
+   await page.evaluate(()=>{$('beamActivityPhase').parentElement.style.width='280px'});
+   await page.waitForFunction(()=>{const gd=$('beamActivityPhase');return Math.abs(gd._fullLayout.width-280)<=2&&gd.layout.xaxis.tickangle===-90});
+   const labels=await page.evaluate(()=>{const gd=$('beamActivityPhase'),wrap=gd.parentElement;return {names:gd.layout.annotations.map(a=>a.text),angle:gd.layout.xaxis.tickangle,ticks:gd.layout.xaxis.ticktext,width:gd._fullLayout.width,clientWidth:wrap.clientWidth,scrollWidth:wrap.scrollWidth}});
+   assert.deepEqual(labels.names,['CDKL5','Wt','Hemi','Het','Hom']);assert.equal(labels.angle,-90);assert.ok(labels.ticks.every(t=>/^(Day|Night) · n=/.test(t)));assert.equal(labels.ticks.length,8);assert.ok(labels.scrollWidth<=labels.clientWidth+1);assert.ok(labels.width<=labels.clientWidth+1);
+   await page.evaluate(()=>{$('beamActivityPhase').parentElement.style.width='';});
    await page.locator('#joinGroups').click();assert.equal(await page.locator('#joinScope option:checked').textContent(),'Gene = CDKL5');
    await page.locator('#joinValues label').filter({hasText:'Hemi'}).locator('input').check();await page.locator('#joinValues label').filter({hasText:'Hom'}).locator('input').check();await page.locator('#joinLabel').fill('Hom + Hemi');await page.locator('#applyJoin').click();
    await page.waitForFunction(()=>$('beamActivityPhase')?.data?.filter(t=>t.type==='bar').length===6);

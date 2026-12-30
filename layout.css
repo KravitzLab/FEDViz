@@ -708,8 +708,8 @@ label:has(> #projectAutosave){color:var(--mute,#8993a1)!important;font-size:11px
 #analysisFilters .fed-color-swatch.inherited-color{background:repeating-linear-gradient(135deg,#8795a5 0 3px,transparent 3px 6px);border:1px dashed #8795a5}
 .fed-color-inherit{width:100%;margin-top:8px;font-size:11px;padding:4px 7px}
 
-#plots .circ-phase-scroll{min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden}
-#plots .circ-phase-scroll>.plot{width:100%;max-width:none}
+#plots .circ-phase-fit{min-width:0;max-width:100%;overflow:hidden}
+#plots .circ-phase-fit>.plot{width:100%;min-width:0;max-width:100%}
 #analysisFilters .fed-group-joins{display:flex;flex-direction:column;gap:5px}
 #analysisFilters .fed-join-button{font-size:12px;min-height:0;padding:5px 8px}
 #analysisFilters .fed-join-row{display:flex;align-items:center;gap:6px;font-size:12px}
